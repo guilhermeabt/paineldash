@@ -860,6 +860,7 @@ async function readDirHandle(h){
   catch(err){ toast('Não consegui ler a pasta: '+(err&&err.message||err)); return; }
   files=await expandShopZips(files);
   if(!files.length){ toast('Nenhuma planilha (.xlsx/.xls/.csv) encontrada na pasta.'); return; }
+  if(APPMODE==='base'){ try{ var cr=await consConsolidar(h,files); if(cr.feito){ files=[]; await collectFiles(h,files,0); files=await expandShopZips(files); } }catch(e){ toast('Não consegui juntar os arquivos por ano: '+((e&&e.message)||e)); } }
   scanFolder(files);
 }
 async function pickFolder(){
@@ -1056,10 +1057,99 @@ function renderNav(){
 }
 
 /* ---- Base de Dados view ---- */
+/* ===== Consolidação da pasta da Base (só na Base de Dados, ao "Ler a pasta"):
+   relatórios de histórico viram 1 arquivo por ano (ex.: "09_Faturamento 2026.xlsx"); quando a mesma chave
+   (NF, pedido, OP…) aparece em mais de um arquivo, vale o arquivo mais novo. Os arquivos juntados vão para a
+   subpasta "_originais (já consolidados)" — nada é apagado. */
+var CONS_SUB='_originais (já consolidados)';
+var CONS={
+  faturamento_mes:{pref:'09_Faturamento',key:['nf_saida','Série'],data:'Emissão',janela:0,filtro:'data de emissão da NF'},
+  aprovados:{pref:'12_Pedidos Aprovados e Encerrados',key:['Pedido'],data:'Cadastramento',janela:45,filtro:'data de cadastramento do pedido'},
+  nao_aprovados:{pref:'11_Pedidos NÃO Aprovados e Encerrados',key:['Pedido'],data:'Cadastramento',janela:45,filtro:'data de cadastramento do pedido'},
+  vendas:{pref:'16_Vendas por ref',key:['Nº Pedido','Referência','Cor'],data:'Cadastrado em',janela:45,filtro:'data de cadastro do pedido'},
+  pe_lista:{pref:'20_Pedidos Pronta Entrega Total',key:['Pedido'],data:'Cadastramento',janela:45,filtro:'data de cadastramento do pedido'},
+  entrada:{pref:'07_Entrada no Estoque',key:['OP'],data:'Cadastramento OP',janela:90,filtro:'data de cadastramento da OP'},
+  datas_ops:{pref:'05_Data das Ops',key:['OP'],data:'Inicio da Produção',janela:90,filtro:'data de início da produção'},
+  pilotos:{pref:'14_Ops Piloto',key:['OP'],data:'Inicio da Produção',janela:90,filtro:'data de início da produção'},
+  clientes:{pref:'21_Cadastro de Clientes',key:['Código'],data:null,janela:0,filtro:'código do cliente'}
+};
+function _consEsc(s){ return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }
+function consPadrao(k,nome){ var c=CONS[k], A=new Date().getFullYear(); if(!c.data) return new RegExp('^'+_consEsc(c.pref)+'\\.xlsx$','i').test(nome)?{b:'0'}:null;
+  var m=new RegExp('^'+_consEsc(c.pref)+' (\\d{4})(?:-(\\d{2}))?\\.xlsx$','i').exec(nome); if(!m) return null;
+  if(m[2]&&+m[1]===A) return {b:m[1]+'-'+m[2]}; if(!m[2]&&+m[1]<A) return {b:m[1]}; return null; } // ano fechado: 1 arquivo; ano atual: 1 por mês
+var CONS_WORKER_SRC="self.onmessage=function(e){try{importScripts('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');}catch(err){postMessage({ok:0,err:'xlsx'});return;}"
+ +"var d=e.data,c=d.cfg,cel=function(v){return String(v==null?'':v).trim();},ano0=new Date().getFullYear();"
+ +"var dataDe=function(v){if(v instanceof Date)return v;var s=cel(v),m=/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})/.exec(s);if(m)return new Date(+m[3],+m[2]-1,+m[1]);m=/^(\\d{4})-(\\d{2})-(\\d{2})/.exec(s);if(m)return new Date(+m[1],+m[2]-1,+m[3]);return null;};"
+ +"var ler=function(f){var wb=XLSX.read(new Uint8Array(f.buf),{type:'array',cellDates:true});var R=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:null,raw:true});"
+ +"var hi=R.findIndex(function(r){return r&&r.some(function(v){return cel(v)===c.key[0];});});if(hi<0)return null;var H=R[hi].map(cel);var ki=c.key.map(function(k){return H.indexOf(k);});if(ki.some(function(i){return i<0;}))return null;"
+ +"var di=c.data?H.indexOf(c.data):-1,fy=/(20\\d\\d)/.exec(f.name),anoF=fy?+fy[1]:ano0;"
+ +"var linhas=[];R.slice(hi+1).forEach(function(r){if(!r||!r.some(function(v){return v!=null&&cel(v)!=='';}))return;var k=ki.map(function(i){return cel(r[i]);}).join('|');if(!k.replace(/\\|/g,''))return;var dt=di>=0?dataDe(r[di]):null;var yy=dt?dt.getFullYear():anoF,mm=dt?dt.getMonth()+1:new Date().getMonth()+1;linhas.push({k:k,r:r,dt:dt,b:!c.data?'0':(yy<ano0?String(yy):yy+'-'+('0'+mm).slice(-2))});});"
+ +"return {topo:R[0]||[],H:R[hi],Hn:H,linhas:linhas};};"
+ +"var maxD=0,maxC=0;"
+ +"if(d.modo==='anos'){var out=d.files.map(function(f){var t=null;try{t=ler(f);}catch(err){}if(!t)return {name:f.name,ok:0};var A={};t.linhas.forEach(function(l){A[l.b]=(A[l.b]||0)+1;if(l.dt&&l.dt.getTime()>maxD)maxD=l.dt.getTime();if(!c.data){var n=+l.k.replace(/\\D/g,'');if(n>maxC)maxC=n;}});return {name:f.name,ok:1,anos:A,n:t.linhas.length};});postMessage({ok:1,files:out,maxD:maxD,maxC:maxC});return;}"
+ // merge: os arquivos vêm do mais velho para o mais novo; para cada chave vale o grupo de linhas do arquivo mais novo
+ +"var T=[];d.files.forEach(function(f){var t=null;try{t=ler(f);}catch(err){}if(t)T.push(t);});if(!T.length){postMessage({ok:0,err:'cabeçalho não encontrado'});return;}"
+ +"var alvo=T[T.length-1],HA=alvo.H,occ=function(H){var c2={};return H.map(function(h){var n=cel(h);c2[n]=(c2[n]||0)+1;return n+'#'+c2[n];});},HAo=occ(HA),pos={};HAo.forEach(function(h,i){pos[h]=i;});"
+ +"var G={},ordem=[],tot=0;T.forEach(function(t){var mesmo=JSON.stringify(t.H)===JSON.stringify(HA),Ho=mesmo?null:occ(t.H),porK={};"
+ +"t.linhas.forEach(function(l){if(d.b&&l.b!==d.b)return;tot++;var r=l.r;if(!mesmo){var r2=new Array(HA.length).fill(null);Ho.forEach(function(h,i){if(h in pos)r2[pos[h]]=r[i];});r=r2;}(porK[l.k]=porK[l.k]||[]).push({r:r,dt:l.dt});});"
+ +"Object.keys(porK).forEach(function(k){if(!(k in G))ordem.push(k);G[k]=porK[k];});});"
+ +"var rows=[];ordem.forEach(function(k){G[k].forEach(function(x){rows.push(x);if(x.dt&&x.dt.getTime()>maxD)maxD=x.dt.getTime();});if(!c.data){var n=+k.replace(/\\D/g,'');if(n>maxC)maxC=n;}});"
+ +"if(c.data)rows.sort(function(a,b){return (a.dt?a.dt.getTime():0)-(b.dt?b.dt.getTime():0);});"
+ +"var aoa=[alvo.topo,HA].concat(rows.map(function(x){return x.r;}));var ws=XLSX.utils.aoa_to_sheet(aoa,{cellDates:false,dateNF:'dd/mm/yyyy'});var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Planilha1');"
+ +"var buf=XLSX.write(wb,{type:'array',bookType:'xlsx',compression:true,bookSST:true});postMessage({ok:1,buf:buf,n:rows.length,dup:tot-rows.length,maxD:maxD,maxC:maxC},[buf]);};";
+function _consRodar(msg){ return new Promise(function(ok,ko){ var w=new Worker(URL.createObjectURL(new Blob([CONS_WORKER_SRC],{type:'text/javascript'})));
+  w.onmessage=function(e){ w.terminate(); if(e.data&&e.data.ok) ok(e.data); else ko(new Error((e.data&&e.data.err)||'falhou')); };
+  w.onerror=function(e){ w.terminate(); ko(new Error((e&&e.message)||'falhou')); }; w.postMessage(msg); }); }
+function consAteGuardar(k,maxD,maxC){ try{ var o=JSON.parse(localStorage.getItem('cons_ate')||'{}'); var a=o[k]||{}; if(maxD&&maxD>(a.d||0)) a.d=maxD; if(maxC&&maxC>(a.c||0)) a.c=maxC; a.ts=Date.now(); o[k]=a; localStorage.setItem('cons_ate',JSON.stringify(o)); }catch(e){} }
+function consAte(k){ try{ return (JSON.parse(localStorage.getItem('cons_ate')||'{}'))[k]||null; }catch(e){ return null; } }
+function consAteTxt(k){ var c=CONS[k]; if(!c) return ''; var a=consAte(k); if(!a) return '<div style="font-size:12px;color:var(--muted);margin-top:3px">Clique em <b>Ler a pasta</b> para o painel juntar este relatório por ano e dizer a partir de quando baixar.</div>';
+  var dm=function(t){ return new Date(t).toLocaleDateString('pt-BR'); };
+  if(!c.data) return a.c?'<div style="font-size:12px;color:var(--ink);background:rgba(74,163,223,.12);border:1px solid rgba(74,163,223,.4);border-radius:8px;padding:5px 9px;margin-top:5px;display:inline-block;font-weight:400">Tenho até o código <b>'+a.c+'</b>. No Matriz, baixe a partir do código <b>'+(a.c+1)+'</b> e jogue na pasta.</div>':'';
+  if(!a.d) return ''; var de=new Date(a.d); de.setDate(de.getDate()-c.janela);
+  return '<div style="font-size:12px;color:var(--ink);background:rgba(74,163,223,.12);border:1px solid rgba(74,163,223,.4);border-radius:8px;padding:5px 9px;margin-top:5px;display:inline-block;font-weight:400">Tenho até <b>'+dm(a.d)+'</b>. No Matriz, baixe pela '+c.filtro+' <b>de '+dm(de.getTime())+' até hoje</b> e jogue na pasta'+(c.janela?' <span style="color:var(--muted)">(inclui os últimos '+c.janela+' dias para pegar o que mudou)</span>':'')+'.</div>'; }
+async function consConsolidar(h,files){ if(!h||!h.requestPermission) return {feito:false};
+  // separa por relatório e vê o que precisa juntar
+  var por={}; files.forEach(function(f){ var k=matchSlot(f.name); if(k&&CONS[k]) (por[k]=por[k]||[]).push(f); });
+  var tarefas=Object.keys(por).filter(function(k){ return por[k].some(function(f){ return !consPadrao(k,f.name); }); });
+  if(!tarefas.length) return {feito:false};
+  var pm='prompt'; try{ pm=await h.queryPermission({mode:'readwrite'}); if(pm!=='granted') pm=await h.requestPermission({mode:'readwrite'}); }catch(e){ pm='erro'; }
+  if(pm!=='granted'){ toast('Sem permissão para gravar na pasta: os arquivos não foram juntados por ano.'); return {feito:false}; }
+  var box=document.createElement('div'); box.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:40px 12px;overflow:auto';
+  box.innerHTML='<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;max-width:680px;width:100%;padding:18px 20px;color:var(--ink)"><div style="font-size:18px;font-weight:650;margin-bottom:6px">🗂 Juntando os arquivos por ano…</div><div id="consLog" style="font-size:13px;line-height:1.6;color:var(--muted)"></div><div id="consFim"></div></div>';
+  document.body.appendChild(box); var log=function(t,cor){ var d=document.createElement('div'); d.innerHTML=t; if(cor) d.style.color=cor; $('consLog').appendChild(d); };
+  var sub=await h.getDirectoryHandle(CONS_SUB,{create:true}), resumo=[];
+  for(var ti=0;ti<tarefas.length;ti++){ var k=tarefas[ti], c=CONS[k], lista=por[k];
+    try{ log('<b style="color:var(--ink)">'+escapeHtml(slotLabel(k))+'</b> — '+lista.length+' arquivo'+(lista.length===1?'':'s')+'…');
+      var novos=lista.filter(function(f){ return !consPadrao(k,f.name); }), padrao=lista.filter(function(f){ return consPadrao(k,f.name); });
+      var bufs={}; for(var i=0;i<lista.length;i++) bufs[lista[i].name]=await lista[i].arrayBuffer();
+      var A=await _consRodar({modo:'anos',cfg:c,files:novos.map(function(f){ return {name:f.name,buf:bufs[f.name].slice(0)}; })});
+      var ruins=A.files.filter(function(x){ return !x.ok; }).map(function(x){ return x.name; });
+      if(ruins.length) log('⚠ Não reconheci o cabeçalho de: '+ruins.map(escapeHtml).join(', ')+' — esses ficam como estão.','#f5a524');
+      var okNovos=novos.filter(function(f){ return ruins.indexOf(f.name)<0; }); if(!okNovos.length) continue;
+      var anos={}; A.files.forEach(function(x){ if(x.ok) Object.keys(x.anos).forEach(function(y){ anos[y]=1; }); });
+      var listaAnos=c.data?Object.keys(anos).sort():['0'], gerados=[];
+      for(var ai=0;ai<listaAnos.length;ai++){ var y=listaAnos[ai], nome=c.data?c.pref+' '+y+'.xlsx':c.pref+'.xlsx';
+        var entra=okNovos.filter(function(f){ var x=A.files.filter(function(z){ return z.name===f.name; })[0]; return x&&x.ok&&(!c.data||x.anos[y]); }).concat(padrao.filter(function(f){ var m=consPadrao(k,f.name); return m&&m.b===y; }));
+        entra.sort(function(a,b){ return (a.lastModified||0)-(b.lastModified||0); });
+        var R=await _consRodar({modo:'merge',cfg:c,b:c.data?y:'',files:entra.map(function(f){ return {name:f.name,buf:bufs[f.name].slice(0)}; })});
+        var fh=await h.getFileHandle(nome,{create:true}), wr=await fh.createWritable(); await wr.write(R.buf); await wr.close();
+        consAteGuardar(k,R.maxD,R.maxC); gerados.push(nome+' ('+R.n.toLocaleString('pt-BR')+' linhas'+(R.dup?', '+R.dup.toLocaleString('pt-BR')+' repetidas descartadas':'')+')'); }
+      // os originais juntados vão para a subpasta (nada é apagado)
+      for(var oi=0;oi<okNovos.length;oi++){ var f=okNovos[oi];
+        var dest=f.name; try{ await sub.getFileHandle(dest); dest=dest.replace(/(\.\w+)$/,' ('+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+')$1'); }catch(e){}
+        var ok=false; try{ var src=await h.getFileHandle(f.name); if(src.move){ await src.move(sub,dest); ok=true; } }catch(e){ ok=false; }
+        if(!ok){ var dh=await sub.getFileHandle(dest,{create:true}), w2=await dh.createWritable(); await w2.write(bufs[f.name]); await w2.close(); await h.removeEntry(f.name); } }
+      log('✓ '+gerados.map(escapeHtml).join(' · '),'#4ecb8f'); resumo.push(k); }
+    catch(err){ log('⚠ '+escapeHtml(slotLabel(k))+': não consegui juntar ('+escapeHtml((err&&err.message)||String(err))+'). Os arquivos ficaram como estavam.','#e5484d'); } }
+  $('consFim').innerHTML='<div style="margin-top:12px;font-size:13px;color:var(--ink)">Pronto. Os arquivos que foram juntados estão na subpasta <b>'+escapeHtml(CONS_SUB)+'</b> (nada foi apagado).</div><button class="ubtn" id="consOk" style="margin-top:10px">Continuar</button>';
+  await new Promise(function(ok){ $('consOk').onclick=function(){ box.remove(); ok(); }; });
+  return {feito:resumo.length>0}; }
+
 /* De quanto em quanto tempo cada arquivo precisa ser atualizado (1 = todo dia útil, 7 = toda semana, 30 = todo mês) */
 var SLOT_FREQ={ops:1,sistema:1,pronta:1,controle:1,aprovados:1,nao_aprovados:1,faturamento_mes:1,shopify:1,ops_aberto:1,clientes:7,vendas:7,entrada:7,datas_ops:7,pilotos:7,controle_compras:7,estoque_pe:7,transito_pe:7,produtos_pe:30,pe_lista:30};
 var SLOT_FREQ_TXT={1:'todo dia útil',7:'toda semana',30:'todo mês'};
-function slotFresh(k){ var f=SLOT_FREQ[k], ult=Math.max(slotNewest(k)||0,(PUB.pubLm&&PUB.pubLm[k])||0); if(!ult&&!PUB.pubLmTodos) slotLmCarregar(); // data do arquivo carregado ou do arquivo publicado if(!f) return {st:'livre',ult:ult};
+function slotFresh(k){ var f=SLOT_FREQ[k], ult=Math.max(slotNewest(k)||0,(PUB.pubLm&&PUB.pubLm[k])||0);
+  if(CONS[k]&&CONS[k].data){ var dAte=Math.max((PUB.manifest&&PUB.manifest.slots&&PUB.manifest.slots[k]&&PUB.manifest.slots[k].ate)||0,(APPMODE==='base'&&consAte(k)&&consAte(k).d)||0); if(dAte) ult=dAte; } if(!ult&&!PUB.pubLmTodos) slotLmCarregar(); // data do arquivo carregado ou do arquivo publicado if(!f) return {st:'livre',ult:ult};
   if(!ult) return {st:'falta',f:f}; var prox=new Date(ult); prox.setHours(0,0,0,0);
   if(f===1){ do{ prox.setDate(prox.getDate()+1); }while(prox.getDay()===0||prox.getDay()===6); } else prox.setDate(prox.getDate()+f);
   var hj=new Date(); hj.setHours(0,0,0,0); return {st:hj>prox?'atraso':'ok',ult:ult,prox:prox.getTime(),f:f}; }
@@ -1099,6 +1189,7 @@ function panelFileRows(pk){
   pslots.forEach(s=>{
     const a=filesArr(s.key); const has=a.length>0; const newest=slotNewest(s.key); const multi=isMulti(s.key);
     // arquivos que somam (ex.: 21 Cadastro de Clientes): não precisa subir tudo de novo, só o que é novo
+    const consTxt=(APPMODE==='base'&&CONS[s.key])?consAteTxt(s.key):'';
     const somaTxt=s.soma?'<div style="font-size:12px;color:var(--ink);background:rgba(74,163,223,.12);border:1px solid rgba(74,163,223,.4);border-radius:8px;padding:5px 9px;margin-top:5px;display:inline-block;font-weight:400">'+(!has?'Primeira vez: suba o cadastro completo. Depois, só os clientes novos.'
         :(s.key==='clientes'?(function(){ var c=cliEstado(); return c.max?'Já estão aqui os clientes até o código <b>'+c.max+'</b>. Suba só os clientes <b>do código '+(c.max+1)+' em diante</b> — soma ao que já existe.':(c.st==='erro'?'Não consegui ler o último código de cliente.':'Lendo o último código de cliente…'); })()
           :'Suba só o que é novo — soma ao que já existe.'))+'</div>':'';
@@ -1119,7 +1210,7 @@ function panelFileRows(pk){
         (loc?'<span class="rm" data-lrev="'+s.key+'" title="Voltar a usar o arquivo publicado">voltar ao publicado</span>':'')+'</span></div>';
       return;
     }
-    rows+='<div class="frow '+cls+'"><span class="fl">'+s.label+(isReq?'':' <i>(opcional)</i>')+nomeTxt+avisoDup+frescor+somaTxt+'</span>'+stat+
+    rows+='<div class="frow '+cls+'"><span class="fl">'+s.label+(isReq?'':' <i>(opcional)</i>')+nomeTxt+avisoDup+frescor+(consTxt||somaTxt)+'</span>'+stat+
       '<span class="fact"><label class="miniup">'+(has?(multi?'+ arquivo':'trocar'):'subir')+'<input type="file"'+(multi?' multiple':'')+' accept="'+s.accept+'" data-slot="'+s.key+'"></label>'+
       (has?(multi?'<span class="rm" data-clearslot="'+s.key+'">limpar</span>':'<span class="rm" data-rm="'+s.key+'">remover</span>'):'')+'</span></div>';
   });
@@ -2621,7 +2712,7 @@ async function publishData(){
             var bl2=await gh('/git/blobs',{method:'POST',body:{content:b64e(pe.ct),encoding:'base64'}}); newBlobs[pp]=bl2.sha; ent.pp=pp; ent.piv=pe.iv; ent.pv=2; ent.psz=pe.ct.length; nPre++; }
           catch(e){ delete ent.pp; delete ent.piv; delete ent.pv; } }
         meta.push(ent); }
-      if(meta.length) slots[s.key]={ts:Date.now(),n:meta.length,ps:[].concat.apply([],meta.map(function(x){ return x.pp?[x.p,x.pp]:[x.p]; })),m:await encJSON(raw,{files:meta})}; }
+      if(meta.length){ slots[s.key]={ts:Date.now(),n:meta.length,ps:[].concat.apply([],meta.map(function(x){ return x.pp?[x.p,x.pp]:[x.p]; })),m:await encJSON(raw,{files:meta})}; var ateC=CONS[s.key]&&CONS[s.key].data?consAte(s.key):null; if(ateC&&ateC.d) slots[s.key].ate=ateC.d; } }
     if(miss.length) throw new Error('não consegui ler: '+miss.join(', ')+'. Isso acontece quando o arquivo é salvo de novo (ou o OneDrive o atualiza) depois de ler a pasta, ou quando ele está só na nuvem. Clique em Ler a pasta / Atualizar e publique de novo; se continuar, abra a pasta no Windows e escolha "Sempre manter neste dispositivo".');
     var who=(current&&current.name)||currentUserKey;
     var man={v:1,ts:Date.now(),by:who,slots:slots,up:loaded.map(function(s){return s.key;})};
