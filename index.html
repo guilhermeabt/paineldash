@@ -1115,11 +1115,13 @@ async function consConsolidar(h,files){ if(!h||!h.requestPermission) return {fei
   var pm='prompt'; try{ pm=await h.queryPermission({mode:'readwrite'}); if(pm!=='granted') pm=await h.requestPermission({mode:'readwrite'}); }catch(e){ pm='erro'; }
   if(pm!=='granted'){ toast('Sem permissão para gravar na pasta: os arquivos não foram juntados por ano.'); return {feito:false}; }
   var box=document.createElement('div'); box.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:40px 12px;overflow:auto';
-  box.innerHTML='<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;max-width:680px;width:100%;padding:18px 20px;color:var(--ink)"><div style="font-size:18px;font-weight:650;margin-bottom:6px">🗂 Juntando os arquivos por ano…</div><div id="consLog" style="font-size:13px;line-height:1.6;color:var(--muted)"></div><div id="consFim"></div></div>';
+  box.innerHTML='<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;max-width:680px;width:100%;padding:18px 20px;color:var(--ink)"><div id="consTit" style="font-size:18px;font-weight:650;margin-bottom:6px">🗂 Juntando os arquivos por ano…</div><div id="consAnd" style="margin:0 0 10px;padding:8px 12px;border-radius:9px;background:rgba(245,165,36,.12);border:1px solid rgba(245,165,36,.45);font-size:13px;color:#f5a524">⏳ Trabalhando… não feche a página. O botão <b>Continuar</b> aparece no final.</div><div id="consLog" style="font-size:13px;line-height:1.6;color:var(--muted)"></div><div id="consFim"></div></div>';
   document.body.appendChild(box); var log=function(t,cor){ var d=document.createElement('div'); d.innerHTML=t; if(cor) d.style.color=cor; $('consLog').appendChild(d); };
+  var t0=Date.now(), passo='', andar=function(t){ if(t!=null) passo=t; var s2=Math.round((Date.now()-t0)/1000); if($('consAnd')) $('consAnd').innerHTML='⏳ Trabalhando… '+(passo?escapeHtml(passo)+' · ':'')+(s2>=60?Math.floor(s2/60)+' min '+(s2%60)+' s':s2+' s')+'. Não feche a página — o botão <b>Continuar</b> aparece no final.'; };
+  var relogio=setInterval(function(){ andar(); },1000);
   var sub=await h.getDirectoryHandle(CONS_SUB,{create:true}), resumo=[];
   for(var ti=0;ti<tarefas.length;ti++){ var k=tarefas[ti], c=CONS[k], lista=por[k];
-    try{ log('<b style="color:var(--ink)">'+escapeHtml(slotLabel(k))+'</b> — '+lista.length+' arquivo'+(lista.length===1?'':'s')+'…');
+    try{ log('<b style="color:var(--ink)">'+escapeHtml(slotLabel(k))+'</b> — '+lista.length+' arquivo'+(lista.length===1?'':'s')+'…'); andar('Relatório '+(ti+1)+' de '+tarefas.length+': '+slotLabel(k)+' — lendo os arquivos');
       var novos=lista.filter(function(f){ return !consPadrao(k,f.name); }), padrao=lista.filter(function(f){ return consPadrao(k,f.name); });
       var bufs={}; for(var i=0;i<lista.length;i++) bufs[lista[i].name]=await lista[i].arrayBuffer();
       var A=await _consRodar({modo:'anos',cfg:c,files:novos.map(function(f){ return {name:f.name,buf:bufs[f.name].slice(0)}; })});
@@ -1131,6 +1133,7 @@ async function consConsolidar(h,files){ if(!h||!h.requestPermission) return {fei
       for(var ai=0;ai<listaAnos.length;ai++){ var y=listaAnos[ai], nome=c.data?c.pref+' '+y+'.xlsx':c.pref+'.xlsx';
         var entra=okNovos.filter(function(f){ var x=A.files.filter(function(z){ return z.name===f.name; })[0]; return x&&x.ok&&(!c.data||x.anos[y]); }).concat(padrao.filter(function(f){ var m=consPadrao(k,f.name); return m&&m.b===y; }));
         entra.sort(function(a,b){ return (a.lastModified||0)-(b.lastModified||0); });
+        andar('Relatório '+(ti+1)+' de '+tarefas.length+': '+slotLabel(k)+' — gerando '+nome+' ('+(ai+1)+' de '+listaAnos.length+')');
         var R=await _consRodar({modo:'merge',cfg:c,b:c.data?y:'',files:entra.map(function(f){ return {name:f.name,buf:bufs[f.name].slice(0)}; })});
         var fh=await h.getFileHandle(nome,{create:true}), wr=await fh.createWritable(); await wr.write(R.buf); await wr.close();
         consAteGuardar(k,R.maxD,R.maxC); gerados.push(nome+' ('+R.n.toLocaleString('pt-BR')+' linhas'+(R.dup?', '+R.dup.toLocaleString('pt-BR')+' repetidas descartadas':'')+')'); }
@@ -1141,6 +1144,7 @@ async function consConsolidar(h,files){ if(!h||!h.requestPermission) return {fei
         if(!ok){ var dh=await sub.getFileHandle(dest,{create:true}), w2=await dh.createWritable(); await w2.write(bufs[f.name]); await w2.close(); await h.removeEntry(f.name); } }
       log('✓ '+gerados.map(escapeHtml).join(' · '),'#4ecb8f'); resumo.push(k); }
     catch(err){ log('⚠ '+escapeHtml(slotLabel(k))+': não consegui juntar ('+escapeHtml((err&&err.message)||String(err))+'). Os arquivos ficaram como estavam.','#e5484d'); } }
+  clearInterval(relogio); if($('consTit')) $('consTit').textContent='✓ Pronto — arquivos juntados'; if($('consAnd')) $('consAnd').remove();
   $('consFim').innerHTML='<div style="margin-top:12px;font-size:13px;color:var(--ink)">Pronto. Os arquivos que foram juntados estão na subpasta <b>'+escapeHtml(CONS_SUB)+'</b> (nada foi apagado).</div><button class="ubtn" id="consOk" style="margin-top:10px">Continuar</button>';
   await new Promise(function(ok){ $('consOk').onclick=function(){ box.remove(); ok(); }; });
   return {feito:resumo.length>0}; }
