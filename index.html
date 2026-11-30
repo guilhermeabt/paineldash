@@ -3488,7 +3488,7 @@ function parsePecas(aoa){
   var hi=findHeader(aoa,['referencia','necessidade']); if(hi<0)return {};
   var m=colmap(aoa,hi); function g(r,k){var i=m[k];return i==null?'':r[i];}
   var out={};
-  for(var i=hi+1;i<aoa.length;i++){ var r=aoa[i]||[]; var ref=String(g(r,'referencia')||'').trim(); if(!ref)continue; var nec=parseInt(g(r,'necessidade'),10)||0; var o=out[ref]||(out[ref]={nec:0,desc:String(g(r,'descricao')||'').trim()}); o.nec+=nec; }
+  for(var i=hi+1;i<aoa.length;i++){ var r=aoa[i]||[]; var ref=String(g(r,'referencia')||'').trim(); if(!ref)continue; var nec=parseInt(g(r,'necessidade'),10)||0, prd=parseInt(g(r,'qtdeproduzindo'),10)||0; var o=out[ref]||(out[ref]={nec:0,prd:0,desc:String(g(r,'descricao')||'').trim()}); o.nec+=nec; o.prd=(o.prd||0)+prd; }
   return out;
 }
 function parseFicha(aoa){ // valor: 'Sim'/'Não' (impressa) + '|sem' quando a ficha não tem material principal (sem consumo)
@@ -3676,7 +3676,7 @@ function comprasInner(){
 }
 function fichaInner(){
   var R=computeFicha();
-  function tb(list){ if(!list.length)return '<p class="empty">Nenhuma.</p>'; return '<table><thead><tr><th>Referência</th><th>Descrição</th><th style="text-align:right">Necessidade</th></tr></thead><tbody>'+list.map(function(r){return '<tr><td>'+_e0(r)+'</td><td>'+_e0((R.pec[r]&&R.pec[r].desc)||'')+'</td><td style="text-align:right">'+((R.pec[r]&&R.pec[r].nec)||'')+'</td></tr>';}).join('')+'</tbody></table>'; }
+  function tb(list){ if(!list.length)return '<p class="empty">Nenhuma.</p>'; return '<table><thead><tr><th>Referência</th><th>Descrição</th><th style="text-align:right">Necessidade</th><th style="text-align:right">Produzindo</th></tr></thead><tbody>'+list.map(function(r){return '<tr><td>'+_e0(r)+'</td><td>'+_e0((R.pec[r]&&R.pec[r].desc)||'')+'</td><td style="text-align:right">'+((R.pec[r]&&R.pec[r].nec)||'')+'</td><td style="text-align:right">'+((R.pec[r]&&R.pec[r].prd)||'')+'</td></tr>';}).join('')+'</tbody></table>'; }
   return '<h1>Ficha técnica</h1><p class="sub">Dash · '+_dstamp()+' · '+R.prod.length+' refs a produzir · '+R.falta.length+' sem ficha · '+R.semc.length+' sem consumo · '+R.naoimp.length+' não impressa</p>'
     +'<h2>Sem ficha técnica ('+R.falta.length+')</h2>'+tb(R.falta)
     +'<h2>Com ficha, mas sem consumo — sem material principal ('+R.semc.length+')</h2>'+tb(R.semc)
@@ -4045,7 +4045,7 @@ function renderCompras(){
 }
 function computeFicha(){
   var pec=window.__PROG_PECAS||{}, fic=window.__PROG_FICHA||{};
-  var prod=Object.keys(pec).filter(function(r){return pec[r].nec>0;});
+  var prod=Object.keys(pec).filter(function(r){return pec[r].nec>0||(pec[r].prd||0)>0;});
   var falta=prod.filter(function(r){return !(r in fic);});
   var semc=prod.filter(function(r){return (r in fic) && /\|sem$/.test(String(fic[r]));});
   var naoimp=prod.filter(function(r){return (r in fic) && String(fic[r]).replace(/\|sem$/,'').toLowerCase()!=='sim';});
@@ -4055,8 +4055,8 @@ function computeFicha(){
 function exportFichaXlsx(){
   var R=computeFicha(); ensureXLSX(function(){
     var wb=XLSX.utils.book_new();
-    var s=[['Referência','Descrição','Necessidade','Situação']];
-    R.prod.forEach(function(r){ var sit=R.falta.indexOf(r)>=0?'SEM FICHA TÉCNICA':R.semc.indexOf(r)>=0?'FICHA SEM CONSUMO (sem material principal)':(R.naoimp.indexOf(r)>=0?'Ficha não impressa':'OK'); s.push([r, R.pec[r].desc||'', R.pec[r].nec, sit]); });
+    var s=[['Referência','Descrição','Necessidade','Produzindo','Situação']];
+    R.prod.forEach(function(r){ var sit=R.falta.indexOf(r)>=0?'SEM FICHA TÉCNICA':R.semc.indexOf(r)>=0?'FICHA SEM CONSUMO (sem material principal)':(R.naoimp.indexOf(r)>=0?'Ficha não impressa':'OK'); s.push([r, R.pec[r].desc||'', R.pec[r].nec, R.pec[r].prd||0, sit]); });
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s),'Ficha técnica');
     XLSX.writeFile(wb,'Ficha_Tecnica.xlsx');
   }, function(){ alert('Não consegui carregar a biblioteca de Excel.'); });
@@ -4067,11 +4067,11 @@ function fichaBody(){
   var h='<h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Ficha técnica</h2>';
   if(!Object.keys(pec).length) return h+'<div style="padding:40px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)">Carregue o <b>05 - Peças Produção</b> em Input de arquivos.</div>';
   var R=computeFicha();
-  function tbl(list){ if(!list.length)return '<div style="color:var(--f-green);font-size:13px;padding:6px 0">Nenhuma.</div>'; return '<div style="overflow:auto;border:1px solid var(--line);border-radius:10px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="color:var(--muted);text-align:left;background:var(--surface2)"><th style="padding:7px 8px">Referência</th><th style="padding:7px 8px">Descrição</th><th style="padding:7px 8px;text-align:right">Necessidade</th></tr></thead><tbody>'+list.map(function(r){return '<tr style="border-bottom:1px solid var(--line)"><td style="padding:5px 8px;font-weight:600">'+r+'</td><td style="padding:5px 8px;color:var(--muted)">'+uEsc((R.pec[r].desc||'').slice(0,40))+'</td><td style="padding:5px 8px;text-align:right">'+R.pec[r].nec+'</td></tr>';}).join('')+'</tbody></table></div>'; }
+  function tbl(list){ if(!list.length)return '<div style="color:var(--f-green);font-size:13px;padding:6px 0">Nenhuma.</div>'; return '<div style="overflow:auto;border:1px solid var(--line);border-radius:10px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="color:var(--muted);text-align:left;background:var(--surface2)"><th style="padding:7px 8px">Referência</th><th style="padding:7px 8px">Descrição</th><th style="padding:7px 8px;text-align:right">Necessidade</th><th style="padding:7px 8px;text-align:right">Produzindo</th></tr></thead><tbody>'+list.map(function(r){return '<tr style="border-bottom:1px solid var(--line)"><td style="padding:5px 8px;font-weight:600">'+r+'</td><td style="padding:5px 8px;color:var(--muted)">'+uEsc((R.pec[r].desc||'').slice(0,40))+'</td><td style="padding:5px 8px;text-align:right">'+R.pec[r].nec+'</td><td style="padding:5px 8px;text-align:right">'+(R.pec[r].prd||0)+'</td></tr>';}).join('')+'</tbody></table></div>'; }
   var _etxt='Luiza, bom dia\n\nGentileza providenciar ficha técnica das referências abaixo.\n'+(R.falta.length?R.falta.join('\n'):'(nenhuma referência sem ficha no momento)')+(R.semc.length?'\n\nE incluir o consumo (material principal) nas fichas destas referências:\n'+R.semc.join('\n'):'')+'\nDesde já agradeço\nBom dia. ótimo trabalho';
   var _email=('<h3 style="color:var(--ink);font-weight:600;margin:18px 0 6px;font-size:15px">E-mail para a Luiza (ficha técnica)</h3><pre id="fcEmailTxt" style="white-space:pre-wrap;background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:14px;color:var(--ink);font-family:inherit;font-size:14px;line-height:1.5;margin:0">'+uEsc(_etxt)+'</pre><div style="margin-top:10px"><button id="fcEmailCopy" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">Copiar</button> <span id="fcEmailOk" style="color:var(--f-green);font-size:13px;margin-left:8px;display:none">copiado!</span></div>');
   return h
-    +'<p style="color:var(--muted);margin:0 0 14px">Refs com Necessidade &gt; 0 no 05 que não têm ficha técnica no 06, ou que têm ficha mas sem consumo (sem material principal no 06). O arquivo de ficha pode ser uma versão antiga.</p>'
+    +'<p style="color:var(--muted);margin:0 0 14px">Refs com Necessidade &gt; 0 ou já produzindo (OP emitida) no 05 que não têm ficha técnica no 06, ou que têm ficha mas sem consumo (sem material principal no 06). O arquivo de ficha pode ser uma versão antiga.</p>'
     +(R.hasFicha?'':'<div style="border:1px solid var(--f-amber);border-radius:10px;padding:10px 14px;margin-bottom:14px;color:var(--f-amber);font-size:13px">Nenhum arquivo de ficha técnica carregado — carregue o 06 em Input de arquivos (pode ser uma versão antiga).</div>')
     +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'+kpiBox('Refs a produzir',R.prod.length)+kpiBox('Sem ficha',R.falta.length,'')+kpiBox('Sem consumo',R.semc.length)+kpiBox('Ficha não impressa',R.naoimp.length)+'</div>'
     +'<button id="fcXlsx" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600;padding:9px 16px;margin-bottom:16px">⬇ Baixar Excel</button>'
