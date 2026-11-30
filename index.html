@@ -994,7 +994,7 @@ var HUB_REPORTS=[
 ];
 function hubItemsFor(){ var out=[]; HUB_REPORTS.forEach(function(g){ var its=g.items.filter(function(it){ return it.panels.every(function(p){ return allowedPanels(current).indexOf(p)>=0; }); }); if(its.length)out.push({grp:g.grp,items:its}); }); return out; }
 function hubAvailable(){ return current && hubItemsFor().length>0; }
-function showImpressoes(){ try{$("app").classList.remove("navopen");}catch(e){} $("baseView").style.display="none"; Object.keys(iframes).forEach(function(k){iframes[k].classList.remove("show");}); $("impView").style.display="block"; renderImpressoes(); setActive("imp");
+function showImpressoes(){ try{$("app").classList.remove("navopen");}catch(e){} $("baseView").style.display="none"; try{$("kanView").style.display="none";}catch(e){} Object.keys(iframes).forEach(function(k){iframes[k].classList.remove("show");}); $("impView").style.display="block"; renderImpressoes(); setActive("imp");
   try{ var need={}; hubItemsFor().forEach(function(g){g.items.forEach(function(it){it.reqs.forEach(function(r){need[r.panel]=1;});});}); Object.keys(need).forEach(function(pk){ try{ensureIframe(pk);}catch(e){} });
     if(typeof applyAll==="function" && typeof FILES!=="undefined" && FILES && Object.keys(FILES).length && (typeof applied==="undefined"||!applied||!Object.keys(applied).length)){ try{applyAll();}catch(e){} } }catch(e){}
 }
@@ -5644,7 +5644,7 @@ function procDocHTML(d){ var x=d.x||{}, T=x.tables||[], tipo=d.tipo, h='', sub=[
 /* ===== módulo Expedição: relatório de expedição (vem dos Relatórios) + localização do estoque ===== */
 var EXP_ABA='';
 function expNavRender(){ var nav=$('expNav'); if(!nav) return; var it=[];
-  if(_temExpRel(current)){ it.push(['kanban','Kanban de pedidos']); it.push(['hist','Histórico de movimentações']); it.push(['rel','Relatório de expedição']); if(canLocalUp(current)||isAdmin(current)) it.push(['dados','Dados do relatório']); }
+  if(_temExpRel(current)){ it.push(['kanban','Kanban de pedidos']); it.push(['hist','Histórico de movimentações']); it.push(['rel','Relatório de expedição']); it.push(['imp','Impressões']); if(canLocalUp(current)||isAdmin(current)) it.push(['dados','Dados do relatório']); }
   if(userModules(current).indexOf('estoque')>=0) it.push(['estoque','Localização do estoque']);
   nav.innerHTML=it.map(function(x){ return '<button class="'+(EXP_ABA===x[0]?'active':'')+'" data-a="'+x[0]+'">'+x[1]+(x[0]==='kanban'&&kbBkAlerta()?' <span title="Backup do Kanban em atraso" style="color:#e5484d;font-weight:700">⚠</span>':'')+'</button>'; }).join('');
   nav.querySelectorAll('button').forEach(function(b){ b.onclick=function(){ expAbrir(b.getAttribute('data-a')); }; }); }
@@ -5654,7 +5654,7 @@ function expAbrir(aba){ EXP_ABA=aba; SIDE.ativo='expedicao';
   else { var jaNoRel=APPMODE==='rel'&&REL_SCOPE==='exp'&&$('app').style.display!=='none';
     if(!jaNoRel){ hideAllScreens(); REL_SCOPE='exp'; enterRelatorios(current); }
     sideRender();
-    if(aba==='dados') showBase(); else if(aba==='kanban'||aba==='hist') kbMostrar(aba); else if(Object.keys(FILES).length) openPanel('expedicao'); }
+    if(aba==='dados') showBase(); else if(aba==='imp') showImpressoes(); else if(aba==='kanban'||aba==='hist') kbMostrar(aba); else if(Object.keys(FILES).length) openPanel('expedicao'); }
   expNavRender(); }
 
 /* ===== Kanban da Expedição: prontos para envio → em processo de embalagem → enviados =====
