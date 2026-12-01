@@ -1194,6 +1194,9 @@ function panelFileRows(pk){
     const a=filesArr(s.key); const has=a.length>0; const newest=slotNewest(s.key); const multi=isMulti(s.key);
     // arquivos que somam (ex.: 21 Cadastro de Clientes): não precisa subir tudo de novo, só o que é novo
     const consTxt=(APPMODE==='base'&&CONS[s.key])?consAteTxt(s.key):'';
+    // como baixar: retrato (inteiro todo dia) ou planilha fora do Matriz (quando mudar)
+    const RETRATO={ops:1,sistema:1,pronta:1,ops_aberto:1,estoque_pe:1,transito_pe:1}, FORA={controle:1,controle_compras:1,shopify:1,produtos_pe:1,financeiro:1,faccao:1};
+    const comoTxt=(APPMODE==='base'&&!CONS[s.key]&&!s.soma&&(RETRATO[s.key]||FORA[s.key]))?'<div style="font-size:12px;color:var(--ink);background:rgba(140,140,150,.14);border:1px solid rgba(140,140,150,.4);border-radius:8px;padding:5px 9px;margin-top:5px;display:inline-block;font-weight:400">'+(RETRATO[s.key]?'<b>Completo</b> — baixe o relatório inteiro todo dia (é o retrato de hoje) e substitua o arquivo na pasta.':'Não vem do Matriz — atualize quando a planilha mudar.')+'</div>':'';
     const somaTxt=s.soma?'<div style="font-size:12px;color:var(--ink);background:rgba(74,163,223,.12);border:1px solid rgba(74,163,223,.4);border-radius:8px;padding:5px 9px;margin-top:5px;display:inline-block;font-weight:400">'+(!has?'Primeira vez: suba o cadastro completo. Depois, só os clientes novos.'
         :(s.key==='clientes'?(function(){ var c=cliEstado(); return c.max?'Já estão aqui os clientes até o código <b>'+c.max+'</b>. Suba só os clientes <b>do código '+(c.max+1)+' em diante</b> — soma ao que já existe.':(c.st==='erro'?'Não consegui ler o último código de cliente.':'Lendo o último código de cliente…'); })()
           :'Suba só o que é novo — soma ao que já existe.'))+'</div>':'';
@@ -1214,7 +1217,7 @@ function panelFileRows(pk){
         (loc?'<span class="rm" data-lrev="'+s.key+'" title="Voltar a usar o arquivo publicado">voltar ao publicado</span>':'')+'</span></div>';
       return;
     }
-    rows+='<div class="frow '+cls+'"><span class="fl">'+s.label+(isReq?'':' <i>(opcional)</i>')+nomeTxt+avisoDup+frescor+(consTxt||somaTxt)+'</span>'+stat+
+    rows+='<div class="frow '+cls+'"><span class="fl">'+s.label+(isReq?'':' <i>(opcional)</i>')+nomeTxt+avisoDup+frescor+(consTxt||somaTxt||comoTxt)+'</span>'+stat+
       '<span class="fact"><label class="miniup">'+(has?(multi?'+ arquivo':'trocar'):'subir')+'<input type="file"'+(multi?' multiple':'')+' accept="'+s.accept+'" data-slot="'+s.key+'"></label>'+
       (has?(multi?'<span class="rm" data-clearslot="'+s.key+'">limpar</span>':'<span class="rm" data-rm="'+s.key+'">remover</span>'):'')+'</span></div>';
   });
