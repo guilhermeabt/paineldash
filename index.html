@@ -6292,7 +6292,7 @@ function kbItensLer(){ var sg=kbItensSig(); if(KB_ITENS_P&&KB_ITENS_SIG===sg) re
       +"if(tipo==='ops'){var iO=ix('OP'),iP=ix('Pedido'),iR=ix('Referencia'),iC=ix('Cor'),iD=ix('Desc Cor'),iF=ix('Descr Fase'),iQ=ix('Qtd Total');var P=[],T=[];for(var k=1;k<=10;k++){P.push(ix('P'+k));T.push(ix('T'+k));}"
       +"R.slice(hi+1).forEach(function(r){if(!r)return;var rf=cel(r[iR]);if(rf&&!gr[rf]){var gl=[];for(var k=0;k<10;k++)gl.push(cel(r[T[k]]));gr[rf]=gl;}var ped=cel(r[iP]).replace(/\\D/g,'');if(!ped)return;var tam=[];for(var k=0;k<10;k++){var q=+r[P[k]]||0;if(q>0)tam.push([cel(r[T[k]])||('T'+(k+1)),q]);}"
       +"(it[ped]=it[ped]||[]).push({op:cel(r[iO]),ref:cel(r[iR]),cor:cel(r[iC]),desc:cel(r[iD]),fase:cel(r[iF]),qtd:+r[iQ]||tam.reduce(function(a,t){return a+t[1];},0),tam:tam});});}"
-      +"else{var iP2=ix('Pedido'),iK=ix('Cód'),iQo=ix('Qtde Orig. Sem Brindes'),iVo=ix('Vr Orig. sem Brindes'),iVd=ix('Vr Descontos'),iRp=ix('Representante'),iQe=ix('Qtde Entregar'),iVe=ix('Vr Entregar');if(iK<0)return;R.slice(hi+1).forEach(function(r){if(!r)return;var ped=cel(r[iP2]).replace(/\\D/g,''),c=cel(r[iK]);if(ped&&c&&!cod[ped])cod[ped]=c;if(ped&&iRp>=0&&!rp[ped]&&cel(r[iRp]))rp[ped]=cel(r[iRp]);if(ped&&!qv[ped]&&iQo>=0)qv[ped]={q:+r[iQo]||0,v:Math.round((+r[iVo]||0)*100)/100,qe:iQe>=0?+r[iQe]||0:null,ve:iVe>=0?Math.round((+r[iVe]||0)*100)/100:null};});}};"
+      +"else{var iP2=ix('Pedido'),iK=ix('Cód'),iQo=ix('Qtde Orig. Sem Brindes'),iVo=ix('Vr Orig. sem Brindes'),iVd=ix('Vr Descontos'),iRp=ix('Representante'),iQe=ix('Qtde Entregar'),iVe=ix('Vr Entregar'),iQf=ix('Qtde Faturado'),iCad=ix('Cadastramento');if(iK<0)return;R.slice(hi+1).forEach(function(r){if(!r)return;var ped=cel(r[iP2]).replace(/\\D/g,''),c=cel(r[iK]);if(ped&&c&&!cod[ped])cod[ped]=c;if(ped&&iRp>=0&&!rp[ped]&&cel(r[iRp]))rp[ped]=cel(r[iRp]);if(ped&&!qv[ped]&&iQo>=0)qv[ped]={q:+r[iQo]||0,v:Math.round((+r[iVo]||0)*100)/100,qe:iQe>=0?+r[iQe]||0:null,ve:iVe>=0?Math.round((+r[iVe]||0)*100)/100:null,f:iQf>=0?+r[iQf]||0:null,cad:iCad>=0&&r[iCad] instanceof Date?r[iCad].getTime():0};});}};"
       +"var i=0;var prox=function(){if(i>=L.length){postMessage({ok:1,it:it,cod:cod,qv:qv,rp:rp,gr:gr});return;}var x=L[i++];var fim=function(wb){try{um(wb,x.tipo);}catch(e){}prox();};"
       +"if(x.gz){new Response(new Blob([x.gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(function(t){var wb=null;try{wb=PRE_WB(JSON.parse(t),{cellDates:true},XLSX);}catch(e){}if(wb)fim(wb);else prox();},function(){prox();});}"
       +"else{var wb=null;try{wb=XLSX.read(new Uint8Array(x.buf),{type:'array',cellDates:true});}catch(e){}if(wb)fim(wb);else prox();}};prox();};";
@@ -6431,6 +6431,22 @@ function kbFatCliPreenche(n,digitou){ var z=$('kbFatM'); if(!z||z.getAttribute('
   if(el){ el.style.color=r.st==='ok'?'#4ecb8f':r.st==='lendo'?'var(--muted)':'#e5484d'; el.style.fontWeight=r.st==='fora'||r.st==='semcod'||r.st==='sem21'?'700':'400'; el.textContent=r.t; }
   if(r.st==='ok'&&r.cad.t){ var marc=z.querySelector('input[name="fDoc"]:checked'); if(!marc){ var rd=z.querySelector('input[name="fDoc"][value="'+r.cad.t+'"]'); if(rd){ rd.checked=true; rd.dispatchEvent(new Event('change',{bubbles:true})); } } } }
 var KB_DIFAL_MENSAL=['PR','RS','SC','SP','RJ','MG'];
+function kbFatSaldoHTML(n,x){ var nk=String(n).replace(/\D/g,''), qv=(KB.pedQV||{})[nk], V=(KB_V16.map||{})[nk]||[], oc=kbOpsConta(x);
+  var tot=qv?qv.q:0, fat=qv?(qv.f!=null?qv.f:(qv.qe!=null?qv.q-qv.qe:0)):0, falta=qv&&qv.qe!=null?qv.qe:Math.max(0,tot-fat);
+  if(!qv||!tot) return '';
+  if(!((fat>0&&falta>0)||oc.faltam>0)) return '';
+  var ag={}, ord=[]; V.forEach(function(v){ var k=(v.ref+'|'+v.cor).toUpperCase(); if(!ag[k]){ ag[k]={ref:v.ref,cor:v.cor,corD:v.corD,q:0,qe:0}; ord.push(k); } ag[k].q+=(+v.tot||0); ag[k].qe+=(v.qe||[]).reduce(function(a,b){ return a+(+b||0); },0); });
+  var ops=x.ops||[], s16=0;
+  var rows=ord.map(function(k){ var a=ag[k], f16=Math.max(0,a.q-a.qe); s16+=f16; var op=ops.filter(function(o){ return _nzC(o.ref)===_nzC(a.ref)&&(!o.cor||_nzC(o.cor)===_nzC(a.cor)); });
+    var prod=op.length?(op.every(function(o){ return o.ok; })?'<span style="color:#4ecb8f">✓ pronta</span>':'<span style="color:#d99a52">⏳ '+uEsc(op.filter(function(o){ return !o.ok; }).map(function(o){ return 'OP '+o.op+' · '+(o.fases||[]).map(function(f){ return f.charAt(0)+f.slice(1).toLowerCase(); }).join(', '); }).join(' / '))+'</span>'):'<span style="color:var(--muted)">sem OP aberta</span>';
+    var td='padding:5px 6px;border-bottom:1px solid var(--line);font-size:12.5px;vertical-align:top';
+    return '<tr><td style="'+td+'"><button type="button" class="kbCpRef" data-r="'+uEsc(a.ref)+'" title="Clique para copiar" style="font-family:ui-monospace,Consolas,monospace;font-weight:700;background:var(--surface2);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:2px 7px;cursor:pointer">'+uEsc(a.ref)+' ⧉</button></td><td style="'+td+'">'+uEsc(a.cor)+(a.corD?' <span style="color:var(--muted)">'+uEsc(a.corD)+'</span>':'')+'</td><td style="'+td+';text-align:right">'+a.q+'</td><td style="'+td+';text-align:right;color:#4ecb8f">'+(f16||'—')+'</td><td style="'+td+';text-align:right;color:'+(a.qe?'#f5a524':'var(--muted)')+';font-weight:700">'+(a.qe||'—')+'</td><td style="'+td+'">'+prod+'</td></tr>'; }).join('');
+  var th='text-align:left;padding:4px 6px;font-size:11px;color:var(--muted);text-transform:uppercase;border-bottom:1px solid var(--line)';
+  return '<div style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(245,165,36,.45);background:rgba(245,165,36,.07)">'
+    +'<div style="font-size:14px;font-weight:700;color:var(--ink)">📊 '+(fat>0?'Faturamento parcial':'Pedido incompleto')+' — pedido de '+tot+' peça'+(tot===1?'':'s')+'</div>'
+    +'<div style="font-size:13px;margin-top:3px"><span style="color:#4ecb8f">✓ '+fat+' já faturada'+(fat===1?'':'s')+'</span> · <span style="color:#f5a524;font-weight:700">'+falta+' falta'+(falta===1?'':'m')+' faturar</span>'+(oc.faltam?' · <span style="color:#d99a52">'+uEsc(oc.txt)+' (ainda na produção)</span>':'')+'</div>'
+    +(rows?'<div style="overflow-x:auto;margin-top:8px"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="'+th+'">Ref.</th><th style="'+th+'">Cor</th><th style="'+th+';text-align:right">Pedido</th><th style="'+th+';text-align:right">Já faturado</th><th style="'+th+';text-align:right">Falta</th><th style="'+th+'">Produção</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+      +(s16!==fat?'<div style="font-size:11.5px;color:var(--muted);margin-top:5px">O total (02/12) diz '+fat+' já faturada'+(fat===1?'':'s')+'; o detalhe por item vem do 16 e pode estar desatualizado — baixe o 16 de novo para acertar.</div>':''):'<div style="font-size:12px;color:var(--muted);margin-top:4px">Sem os itens deste pedido no 16 para detalhar por referência.</div>')+'</div>'; }
 function kbDifalUF(uf){ uf=String(uf||'').trim().toUpperCase(); return uf?(KB_DIFAL_MENSAL.indexOf(uf)>=0?'mensal':'diario'):''; }
 function kbFatEditar(n,pre){ var x=KB._todos&&KB._todos[n]; if(!x) return; pre=pre||{};
   var _pend=[]; if(_cliSig()&&CLI.sig!==_cliSig()) _pend.push(cliLer()); if(!KB.itensLido) _pend.push(kbItensLer());
@@ -6457,6 +6473,7 @@ function kbFatEditar(n,pre){ var x=KB._todos&&KB._todos[n]; if(!x) return; pre=p
     +'<div style="font-size:12px;color:var(--muted)">Checklist do faturamento'+' · feito por '+'<select id="kbQSel" style="margin-left:6px;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:2px 6px;font-size:12px" title="Quem fez">'+(function(){ var q=kbQuemDe('fat',n), L=kbPessoas(); if(q&&L.indexOf(q)<0) L.push(q); return L.map(function(p){ return '<option'+(p===q?' selected':'')+'>'+uEsc(p)+'</option>'; }).join(''); })()+'</select>'+'</div><div style="font-size:19px;font-weight:650;color:var(--ink)">🧾 Pedido #'+uEsc(n)+'</div><div style="font-size:13.5px;color:var(--ink)">'+uEsc(x.cli||'')+'</div>'
     +(ob.t?'<div style="font-size:12px;color:var(--muted);margin-top:4px">Embalagem: '+uEsc(kbObsTxt(ob))+'</div>':'')
     +(nfPre?'<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(245,165,36,.12);border:1px solid rgba(245,165,36,.45);font-size:13px;color:var(--ink);line-height:1.5">🧾 Este pedido já foi faturado: <b>NF '+uEsc(nfPre.nf)+'</b> emitida em <b>'+new Date(nfPre.em).toLocaleDateString('pt-BR')+'</b> · '+rs2(nfPre.vt)+(nfPre.q?' · '+nfPre.q+' pç':'')+' (relatório 09). Já preenchi a NF'+(nfPre.cod?', o código do cliente':'')+(nfPre.pe?', CNPJ/CPF':'')+(difEst?' e DIFAL':'')+' — confira o resto.'+(adiPerg?'<br><b>Confirme: esse pedido foi um adiantamento?</b>':'')+'</div>':'')
+    +'<div id="fSaldo">'+kbFatSaldoHTML(n,x)+'</div>'
     +'<div style="margin-top:10px">'
     +(adiPerg?lin('Adiantamento',pill('fAdi','sim','Sim, foi adiantamento',f.adiant==='sim')+pill('fAdi','nao','Não',f.adiant==='nao'),'faturado antes de o pedido ficar completo'):'')
     +lin('Código do cliente','<input id="fCod" value="'+uEsc(f.cod||'')+'" placeholder="ex.: 5539" style="'+inp+';width:160px"><div id="fCliSt" style="flex-basis:100%;font-size:12px"></div>')
@@ -6483,7 +6500,7 @@ function kbFatEditar(n,pre){ var x=KB._todos&&KB._todos[n]; if(!x) return; pre=p
   z.querySelectorAll('input[name="fEnv"]').forEach(function(r){ r.onchange=function(){ var o=val('fEnv')==='__outro'; $('fEnvO').style.display=o?'':'none'; if(o) $('fEnvO').focus(); }; });
   z.querySelectorAll('input[name="fDoc"]').forEach(function(r){ r.onchange=function(){ $('fItens').style.display=val('fDoc')==='cpf'?'':'none'; }; });
   var cpI=$('fItensCp'); if(cpI) cpI.onclick=function(){ kbItensCopiar(n,x,cpI); };
-  if(KB_V16.st!=='ok') kbV16Ler().then(function(){ var el=$('fItens'); if(el&&$('kbFatM')===z){ el.innerHTML=kbItensHTML(n,x); var c2=$('fItensCp'); if(c2) c2.onclick=function(){ kbItensCopiar(n,x,c2); }; } }).catch(function(){});
+  if(KB_V16.st!=='ok'||!KB.itensLido) Promise.all([kbV16Ler(),KB.itensLido?null:kbItensLer()]).then(function(){ var es=$('fSaldo'); if(es&&$('kbFatM')===z) es.innerHTML=kbFatSaldoHTML(n,x); var el=$('fItens'); if(el&&$('kbFatM')===z){ el.innerHTML=kbItensHTML(n,x); var c2=$('fItensCp'); if(c2) c2.onclick=function(){ kbItensCopiar(n,x,c2); }; } }).catch(function(){});
   z.querySelectorAll('input[name="fFat"]').forEach(function(r){ r.onchange=function(){ var o=val('fFat')!=='tudo'; $('fFatT').style.display=o?'':'none'; if(o) $('fFatT').focus(); }; });
   $('fCanc').onclick=fechar; z.onclick=function(e){ if(e.target===z) fechar(); };
   if($('fApagar')) $('fApagar').onclick=function(){ if(!confirm('Apagar o checklist de faturamento do pedido #'+n+'?')) return; fechar(); kbFatSalvar(n,null,0); };
@@ -7191,10 +7208,13 @@ function kbF09Cli(cod,nfq){ var man=PUB.manifest, e=man&&man.slots&&man.slots.fa
   }catch(err){ return []; } })(); }
 // NF do pedido: mesma empresa (código do cliente) e mesmo valor líquido (ou mesma quantidade) do pedido
 async function kbNfDoPedido(n){ var nk=String(n).replace(/\D/g,''), cod=(KB.codCli||{})[nk], qv=(KB.pedQV||{})[nk], x=(KB._todos||{})[n]||{};
-  if(!cod||!qv) return null; var L=await kbF09Cli(cod);
+  if(!cod||!qv) return null;
+  var jaFat=qv.f!=null?qv.f:(qv.qe!=null?qv.q-qv.qe:null); if(jaFat===0) return null; // o 02/12 diz que nada deste pedido foi faturado
+  var L=await kbF09Cli(cod);
   L=L.filter(function(r){ return r.nf&&!/^s/i.test(r.ca||'')&&!/devol|remessa|simples/i.test(r.tipo||''); });
-  var porV=L.filter(function(r){ return qv.v&&Math.abs(r.vl-qv.v)<=1; }), porQ=L.filter(function(r){ return qv.q&&r.q===qv.q; });
-  var C=porV.length?porV:porQ; if(!C.length) return null; C.sort(function(a,b){ return (b.em||0)-(a.em||0); }); return C[0]; }
+  if(qv.cad) L=L.filter(function(r){ return !r.em||r.em>=qv.cad-864e5; }); // NF emitida depois do cadastro do pedido
+  var vFat=qv.ve!=null?Math.round((qv.v-qv.ve)*100)/100:null;
+  var C=L.filter(function(r){ return (qv.v&&Math.abs(r.vl-qv.v)<=1)||(vFat&&Math.abs(r.vl-vFat)<=1); }); if(!C.length) return null; C.sort(function(a,b){ return (b.em||0)-(a.em||0); }); return C[0]; }
 function kbAvisoParcial(x,para,nf){ if(x._o!=='producao'||(para!=='emb'&&para!=='env')) return true;
   var ops=x.ops||[], faltam=ops.filter(function(o){ return !o.ok; }), oc=kbOpsConta(x);
   var m='⚠ O pedido #'+x.n+(x.cli?' ('+x.cli+')':'')+' ainda NÃO está completo.\n\n';
