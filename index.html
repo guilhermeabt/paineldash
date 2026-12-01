@@ -5686,7 +5686,7 @@ function kbLerPrevisoes(files){ return new Promise(function(ok,ko){
   w.onerror=function(e){ w.terminate(); ko(new Error((e&&e.message)||'falhou')); };
   Promise.all(files.map(function(f){ return f.__pre?preGz(f.__pre).then(function(g){ return {gz:g.buffer.slice(g.byteOffset,g.byteOffset+g.byteLength)}; }):f.arrayBuffer().then(function(b){ return {buf:b}; }); }))
     .then(function(L){ w.postMessage(L,L.map(function(x){ return x.gz||x.buf; })); },ko); }); }
-function kbMostrar(modo){ KB.modo=modo==='hist'?'hist':'kanban'; activeView='kanban'; setTimeout(function(){ try{ if(!KB.itensLido) kbItensLer().then(function(){ kbRender(); }); if(_cliSig()&&CLI.sig!==_cliSig()) cliLer().then(function(){ kbRender(); }); }catch(e){} },4000); _feedLazy('expedicao'); kbMovCarregar(); clearInterval(KB.iv); KB.iv=setInterval(function(){ if($('kanView').style.display==='none'){ clearInterval(KB.iv); return; } kbMovCarregar(); },60000); Object.keys(iframes).forEach(function(k){ iframes[k].classList.remove('show'); }); $('baseView').style.display='none'; $('impView').style.display='none'; $('kanView').style.display='block'; KB.tent=0; kbRender(); }
+function kbMostrar(modo){ KB.modo=modo==='hist'?'hist':'kanban'; activeView='kanban'; setTimeout(function(){ try{ if(!KB.itensLido) kbItensLer().then(function(){ kbRender(); }); if(!KB_V16.st) kbV16Ler().then(function(){ kbRender(); }); if(_cliSig()&&CLI.sig!==_cliSig()) cliLer().then(function(){ kbRender(); }); }catch(e){} },4000); _feedLazy('expedicao'); kbMovCarregar(); clearInterval(KB.iv); KB.iv=setInterval(function(){ if($('kanView').style.display==='none'){ clearInterval(KB.iv); return; } kbMovCarregar(); },60000); Object.keys(iframes).forEach(function(k){ iframes[k].classList.remove('show'); }); $('baseView').style.display='none'; $('impView').style.display='none'; $('kanView').style.display='block'; KB.tent=0; kbRender(); }
 function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none') return;
   if(KB.modo==='hist'){ kbHistRender(host); return; }
   var f=FILES.controle; if(f&&KB.ctrlDe!==f&&!KB.lendo){ KB.lendo=true; KB.erro='';
@@ -5757,13 +5757,14 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
     if(feito){ rel=''; cor='var(--muted)'; } else if(dif<0){ rel=' · '+(-dif)+' dia'+(dif<-1?'s':'')+' atrasado'; cor='#e5484d'; } else if(dif===0){ rel=' · hoje'; cor='#f5a524'; } else if(dif===1){ rel=' · amanhã'; cor='#f5a524'; } else { rel=' · em '+dif+' dias'; cor='#4ecb8f'; }
     return '<div style="font-size:12.5px;font-weight:700;color:'+cor+'">📅 Entrega '+_kbDM(d)+' ('+DSEM[d.getDay()]+')'+rel+'</div>'; };
   var tags=function(x){ var I=x.I||{}, t='';
+    if(((KB.fat||{})[x.n]||{}).adiant==='sim') t+='<span style="font-size:10.5px;font-weight:700;letter-spacing:.4px;background:rgba(245,165,36,.15);color:#f5a524;border-radius:6px;padding:2px 6px">ADIANTAMENTO</span>';
     if(x.pe||I.pe) t+='<span style="font-size:10.5px;font-weight:700;letter-spacing:.4px;background:rgba(90,160,208,.15);color:#5aa0d0;border-radius:6px;padding:2px 6px">PRONTA ENTREGA</span>';
     if(I.difal) t+='<span style="font-size:10.5px;font-weight:700;letter-spacing:.4px;background:rgba(155,135,245,.15);color:#9b87f5;border-radius:6px;padding:2px 6px">DIFAL '+(I.difal==='diario'?'DIÁRIO':'MENSAL')+'</span>';
     if(I.sac) t+='<span style="font-size:10.5px;font-weight:700;background:rgba(224,138,107,.15);color:#e08a6b;border-radius:6px;padding:2px 6px">SAC</span>';
     if(I.tipo&&!I.sac) t+='<span style="font-size:10.5px;font-weight:700;background:rgba(224,138,107,.15);color:#e08a6b;border-radius:6px;padding:2px 6px">'+uEsc(I.tipo)+'</span>';
     if(I.done) t+='<span style="font-size:10.5px;font-weight:700;background:rgba(78,203,143,.15);color:#4ecb8f;border-radius:6px;padding:2px 6px">✓ TRATADO</span>';
     return t?'<div style="display:flex;gap:4px;flex-wrap:wrap">'+t+'</div>':''; };
-  var card=function(x,cor,linhas){ var mv=x._mov?'<div style="font-size:11px;color:#c9b38a">↔ movido'+(x._mov.por?' por '+uEsc(String(x._mov.por).split(' ')[0]):'')+' · '+_kbDM(new Date(x._mov.ts))+'</div>':'';
+  var card=function(x,cor,linhas){ var mv=x._mov?'<div style="font-size:11px;color:#c9b38a">↔ movido'+(x._mov.por?' por '+uEsc(String(x._mov.por).split(' ')[0]):'')+' · '+_kbDM(new Date(x._mov.ts))+(x._mov.parcial?' · <b style="color:#e5484d">⚠ PARCIAL (OPs incompletas)</b>':'')+'</div>':'';
     return '<div class="kbCard" data-n="'+uEsc(x.n)+'"'+(pode?' draggable="true"':'')+' style="background:var(--surface2);border:1px solid var(--line);border-left:3px solid '+cor+';border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;'+(pode?'cursor:grab':'')+'">'
       +'<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="color:var(--ink);font-size:14px">#'+uEsc(x.n)+'</b>'+linhas.topo+'</div>'
       +'<div style="font-size:13px;color:var(--ink);line-height:1.3">'+uEsc(x.cli||'—')+'</div>'
@@ -5777,8 +5778,8 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
   var conteudo={
     producao:function(x){ if(x.inv) return {topo:'<span style="font-size:11.5px;color:#f5a524;font-weight:700">⚠ investigar</span>',chips:chip('sem OP em nenhum relatório','#f5a524')+chip(x.valor?'R$ '+Math.round(x.valor).toLocaleString('pt-BR'):'')+chip(x.transp)};
       var tot=x.ops.length, ok=x.ops.filter(function(o){ return o.ok; }).length, falta={}; x.ops.forEach(function(o){ if(!o.ok) o.fases.forEach(function(f){ if(f!=='EXPEDICAO') falta[f]=1; }); });
-      var fs=Object.keys(falta); return {topo:'',
-        chips:chip(tot?ok+' de '+tot+' OPs concluídas':'sem OP aberta · conferir',tot&&ok<tot?'#d99a52':'#c9b38a')+(fs.length?chip('falta: '+fs.slice(0,2).map(function(f){ return f.charAt(0)+f.slice(1).toLowerCase(); }).join(', ')+(fs.length>2?'…':'')):'')+chip(x.valor?'R$ '+Math.round(x.valor).toLocaleString('pt-BR'):'')+chip(x.transp)}; },
+      var fs=Object.keys(falta), oc=kbOpsConta(x); return {topo:'',
+        chips:chip(!tot?'sem OP aberta · conferir':oc.txt,tot&&ok<tot?'#d99a52':'#c9b38a')+(fs.length?chip('falta: '+fs.slice(0,2).map(function(f){ return f.charAt(0)+f.slice(1).toLowerCase(); }).join(', ')+(fs.length>2?'…':'')):'')+chip(x.valor?'R$ '+Math.round(x.valor).toLocaleString('pt-BR'):'')+chip(x.transp)}; },
     pronto:function(x){ return {topo:'',chips:chip(x.valor?'R$ '+Math.round(x.valor).toLocaleString('pt-BR'):'')+chip(x.transp)}; },
     emb:function(x){ return {topo:'',chips:chip(x.d?'Na embalagem desde '+_kbDM(x.d):'')+chip(x.vol?String(x.vol).trim().slice(0,40):'')+chip(x.modo||x.transp)+chip(x.nf&&!x.nfFat?String(x.nf).trim().slice(0,30):'')+chip(x.valor?'R$ '+Math.round(x.valor).toLocaleString('pt-BR'):'')}; },
     env:function(x){ return {topo:x.d?'<span style="font-size:11.5px;color:#5aa0d0">saiu '+_kbDM(x.d)+'</span>':'',chips:chip(x.modo)+chip(x.nf&&!x.nfFat?String(x.nf).trim().slice(0,30):'')+chip(x.rastr?String(x.rastr).trim().slice(0,40):'')}; } };
@@ -6213,13 +6214,15 @@ function kbFatCliPreenche(n,digitou){ var z=$('kbFatM'); if(!z||z.getAttribute('
   var r=kbCliStatus(n,ci?ci.value:cs), el=$('fCliSt');
   if(el){ el.style.color=r.st==='ok'?'#4ecb8f':r.st==='lendo'?'var(--muted)':'#e5484d'; el.style.fontWeight=r.st==='fora'||r.st==='semcod'||r.st==='sem21'?'700':'400'; el.textContent=r.t; }
   if(r.st==='ok'&&r.cad.t){ var marc=z.querySelector('input[name="fDoc"]:checked'); if(!marc){ var rd=z.querySelector('input[name="fDoc"][value="'+r.cad.t+'"]'); if(rd){ rd.checked=true; rd.dispatchEvent(new Event('change',{bubbles:true})); } } } }
-function kbFatEditar(n){ var x=KB._todos&&KB._todos[n]; if(!x) return;
+function kbFatEditar(n,pre){ var x=KB._todos&&KB._todos[n]; if(!x) return; pre=pre||{};
   var _pend=[]; if(_cliSig()&&CLI.sig!==_cliSig()) _pend.push(cliLer()); if(!KB.itensLido) _pend.push(kbItensLer());
   if(_pend.length) Promise.all(_pend).then(function(){ kbFatCliPreenche(n); },function(){ kbFatCliPreenche(n); }); if(!kbPodeMover()){ alert('Para preencher o faturamento, este computador precisa do token do GitHub. Fale com o administrador.'); return; }
   var I=x.I||{}, f0=(KB.fat||{})[n], ob=(KB.obs||{})[n]||{};
   var envSug=String(x.modo||x.transp||I.transp||'').trim().toUpperCase(); if(envSug==='CORREIOS'&&!x.modo) envSug='';
   var codSug=(KB.codCli||{})[n]||'', cadCli=CLI.st==='ok'?CLI.map[String((f0&&f0.cod)||codSug).replace(/\D/g,'').replace(/^0+/,'')]:null;
   var f=f0||{cod:codSug,envio:KB_ENVIOS.indexOf(envSug)>=0?envSug:'',ri:'',doc:cadCli&&cadCli.t?cadCli.t:'',ie:'',difal:I.difal==='diario'?'diario':I.difal==='mensal'?'mensal':'',simples:'',boleto:'',fatModo:ob.fat||'tudo',fatTxt:ob.fatTxt||'',nf:'',obs:''};
+  var nfPre=pre.nf||null; if(nfPre&&!_kbNfNum(f.nf)){ f=Object.assign({},f,{nf:nfPre.nf}); }
+  var adiPerg=!!nfPre||!!f.adiant, rs2=function(v){ return 'R$ '+(+v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); };
   var z=$('kbFatM'); if(z) z.remove(); z=null; if(!z){ z=document.createElement('div'); z.id='kbFatM'; z.style.cssText='position:fixed;inset:0;z-index:97;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:30px 12px;overflow:auto'; document.body.appendChild(z); }
   var inp='width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 10px;font-family:inherit;font-size:13.5px';
   var pill=function(nm,v,t,on){ return '<label style="display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:9px;padding:6px 11px;cursor:pointer;font-size:13px;color:var(--ink);background:var(--surface2)"><input type="radio" name="'+nm+'" value="'+v+'"'+(on?' checked':'')+'>'+t+'</label>'; };
@@ -6228,7 +6231,9 @@ function kbFatEditar(n){ var x=KB._todos&&KB._todos[n]; if(!x) return;
   z.innerHTML='<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;max-width:620px;width:100%;padding:18px 20px">'
     +'<div style="font-size:12px;color:var(--muted)">Checklist do faturamento'+' · feito por '+'<select id="kbQSel" style="margin-left:6px;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:2px 6px;font-size:12px" title="Quem fez">'+(function(){ var q=kbQuemDe('fat',n), L=kbPessoas(); if(q&&L.indexOf(q)<0) L.push(q); return L.map(function(p){ return '<option'+(p===q?' selected':'')+'>'+uEsc(p)+'</option>'; }).join(''); })()+'</select>'+'</div><div style="font-size:19px;font-weight:650;color:var(--ink)">🧾 Pedido #'+uEsc(n)+'</div><div style="font-size:13.5px;color:var(--ink)">'+uEsc(x.cli||'')+'</div>'
     +(ob.t?'<div style="font-size:12px;color:var(--muted);margin-top:4px">Embalagem: '+uEsc(kbObsTxt(ob))+'</div>':'')
+    +(nfPre?'<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(245,165,36,.12);border:1px solid rgba(245,165,36,.45);font-size:13px;color:var(--ink);line-height:1.5">🧾 Este pedido já foi faturado: <b>NF '+uEsc(nfPre.nf)+'</b> emitida em <b>'+new Date(nfPre.em).toLocaleDateString('pt-BR')+'</b> · '+rs2(nfPre.vt)+(nfPre.q?' · '+nfPre.q+' pç':'')+' (relatório 09). A NF já foi preenchida abaixo.<br><b>Confirme: esse pedido foi um adiantamento?</b></div>':'')
     +'<div style="margin-top:10px">'
+    +(adiPerg?lin('Adiantamento',pill('fAdi','sim','Sim, foi adiantamento',f.adiant==='sim')+pill('fAdi','nao','Não',f.adiant==='nao'),'faturado antes de o pedido ficar completo'):'')
     +lin('Código do cliente','<input id="fCod" value="'+uEsc(f.cod||'')+'" placeholder="ex.: 5539" style="'+inp+';width:160px"><div id="fCliSt" style="flex-basis:100%;font-size:12px"></div>')
     +lin('Forma de envio',KB_ENVIOS.map(function(e){ return pill('fEnv',e,e.charAt(0)+e.slice(1).toLowerCase(),f.envio===e); }).join('')+pill('fEnv','__outro','Outra…',outro)+'<input id="fEnvO" value="'+uEsc(outro?f.envio:'')+'" placeholder="Jadlog, Braspress, DHL…" style="'+inp+';width:190px;'+(outro?'':'display:none')+'">')
     +lin('RI','<span style="display:contents">'+pill('fRi','sim','Sim',f.ri==='sim')+pill('fRi','nao','Não',f.ri==='nao')+'</span>','remessa de industrialização')
@@ -6257,10 +6262,11 @@ function kbFatEditar(n){ var x=KB._todos&&KB._todos[n]; if(!x) return;
   $('fCanc').onclick=fechar; z.onclick=function(e){ if(e.target===z) fechar(); };
   if($('fApagar')) $('fApagar').onclick=function(){ if(!confirm('Apagar o checklist de faturamento do pedido #'+n+'?')) return; fechar(); kbFatSalvar(n,null,0); };
   $('fSalvar').onclick=function(){ var env=val('fEnv'); if(env==='__outro') env=($('fEnvO').value||'').trim().toUpperCase();
-    var v={cod:($('fCod').value||'').trim(),envio:env,ri:val('fRi'),doc:val('fDoc'),ie:val('fIe'),difal:val('fDif'),simples:val('fSimp'),boleto:val('fBol'),fatModo:val('fFat')||'tudo',fatTxt:($('fFatT').value||'').trim(),nf:($('fNf').value||'').trim(),obs:($('fObs').value||'').trim(),ts:Date.now(),por:(current&&current.name)||currentUserKey||'',quem:($('kbQSel')&&$('kbQSel').value)||kbQuemDe('fat',n)};
+    var v={cod:($('fCod').value||'').trim(),envio:env,ri:val('fRi'),doc:val('fDoc'),ie:val('fIe'),difal:val('fDif'),simples:val('fSimp'),boleto:val('fBol'),fatModo:val('fFat')||'tudo',fatTxt:($('fFatT').value||'').trim(),nf:($('fNf').value||'').trim(),obs:($('fObs').value||'').trim(),adiant:val('fAdi')||(f0&&f0.adiant)||'',ts:Date.now(),por:(current&&current.name)||currentUserKey||'',quem:($('kbQSel')&&$('kbQSel').value)||kbQuemDe('fat',n)};
     if(v.nf) v.nfTs=(f0&&_kbNfNum(f0.nf)===_kbNfNum(v.nf)&&f0.nfTs)||Date.now();
     if((function(g){ return g.ok===g.tot; })(kbFatProg(v))) v.feitoTs=(f0&&f0.feitoTs)||Date.now();
     if(v.boleto==='emitir') v.bolTs=(f0&&f0.boleto==='emitir'&&f0.bolTs)||Date.now(); if(v.boleto==='emitido') v.bolEm=(f0&&f0.boleto==='emitido'&&f0.bolEm)||Date.now();
+    if(nfPre&&!v.adiant){ $('fErr').textContent='Responda se esse pedido foi um adiantamento.'; return; }
     if(v.fatModo==='tudo') v.fatTxt=''; else if(!v.fatTxt){ $('fErr').textContent='Diga quais referências '+(v.fatModo==='nao'?'não faturar':'faturar')+'.'; return; }
     fechar(); kbFatSalvar(n,v,0); };
   setTimeout(function(){ try{ $('fCod').focus(); }catch(e){} },30); }
@@ -6876,10 +6882,65 @@ async function kbBkRegistrar(tent){ var reg={ts:Date.now(),por:(current&&current
   finally{ KB_SYNC=false; }
   if(outra) return kbBkRegistrar(tent+1); }
 function kbPodeSoltar(n,para){ var x=KB._todos&&KB._todos[n]; return !!x&&!((para==='pronto'||para==='producao')&&x._o!==para); }
+// OPs do pedido: total = itens (referência + cor) do pedido no 16, pois o 01 só traz as OPs que ainda não entraram no estoque
+function kbOpsConta(x){ var ops=x.ops||[], faltam=ops.filter(function(o){ return !o.ok; }).length;
+  var V=(KB_V16.map||{})[String(x.n).replace(/\D/g,'')]||[], it={}; V.forEach(function(v){ it[(v.ref+'|'+v.cor).toUpperCase()]=1; });
+  var tot=Math.max(Object.keys(it).length,ops.length), so01=!Object.keys(it).length;
+  return {tot:tot, faltam:faltam, so01:so01, txt:faltam?faltam+' de '+tot+' OP'+(tot>1?'s':'')+' faltando'+(so01?' (só as do 01)':''):'OPs concluídas'}; }
+// 09: notas do cliente do pedido, para achar a NF que já foi emitida (pedido de adiantamento)
+var KB_F09C={sig:'',map:{},p:null};
+function kbF09Cli(cod){ var man=PUB.manifest, e=man&&man.slots&&man.slots.faturamento_mes, key=SESSION&&SESSION.slots&&SESSION.slots.faturamento_mes;
+  cod=String(cod||'').replace(/\D/g,'').replace(/^0+/,''); if(!cod||!e||!key) return Promise.resolve([]);
+  var sig=String(man.ts||''); if(KB_F09C.sig!==sig){ KB_F09C={sig:sig,map:{},p:null}; }
+  if(KB_F09C.map[cod]) return Promise.resolve(KB_F09C.map[cod]);
+  return (async function(){ try{
+    var meta=await decJSON(b64d(key),e.m), ano=new Date().getFullYear(), L=[];
+    var fs=meta.files.filter(function(f){ return f.n.indexOf(String(ano))>=0||f.n.indexOf(String(ano-1))>=0; }); if(!fs.length) fs=meta.files;
+    for(var i=0;i<fs.length;i++){ var f=fs[i];
+      if(f.pp&&f.pv===2&&!/\.csv$/i.test(f.n)){ PRE_META[f.pp]={k:'faturamento_mes',piv:f.piv,p:f.p,iv:f.iv,n:f.n,t:f.t,lm:f.lm}; var g=await preGz(f.pp); L.push({gz:g.buffer.slice(g.byteOffset,g.byteOffset+g.byteLength)}); }
+      else { var ct=await getEncBlob(f.p), pl=await decBytes(b64d(key),f.iv,ct); L.push({buf:pl.buffer.slice(pl.byteOffset,pl.byteOffset+pl.byteLength)}); } }
+    var src="var PRE_WB="+PRE_WB.toString()+";self.onmessage=function(e){try{importScripts('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');}catch(err){postMessage({ok:0});return;}"
+      +"var L=e.data.L,C=e.data.cod,out=[];var cel=function(v){return String(v==null?'':v).trim();};var nz=function(s){return cel(s).normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();};"
+      +"var um=function(wb){var R=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:null});var hi=R.findIndex(function(r){return r&&r.some(function(v){return nz(v)==='nf_saida';});});if(hi<0)return;"
+      +"var H=R[hi].map(nz),ix=function(n){return H.indexOf(n);};var c={nf:ix('nf_saida'),se:ix('serie'),cod:ix('cod. cliente'),tipo:ix('tipo nf'),em:ix('emissao'),q:ix('qtde'),vt:ix('valor total'),vl:ix('vr liquido mercadorias'),ca:ix('cancelada?')};"
+      +"R.slice(hi+1).forEach(function(r){if(!r)return;if(cel(r[c.cod]).replace(/\\D/g,'').replace(/^0+/,'')!==C)return;var em=r[c.em];var t=em instanceof Date?em.getTime():(em?Date.parse(em):0);"
+      +"out.push({nf:cel(r[c.nf]).replace(/\\D/g,'').replace(/^0+/,''),se:cel(r[c.se]),tipo:cel(r[c.tipo]),em:t,q:+r[c.q]||0,vt:+r[c.vt]||0,vl:+r[c.vl]||0,ca:cel(r[c.ca])});});};"
+      +"var i=0;var prox=function(){if(i>=L.length){postMessage({ok:1,out:out});return;}var x=L[i++];"
+      +"if(x.gz){new Response(new Blob([x.gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(function(t){try{um(PRE_WB(JSON.parse(t),{cellDates:true},XLSX));}catch(e){}prox();},function(){prox();});}"
+      +"else{try{um(XLSX.read(new Uint8Array(x.buf),{type:'array',cellDates:true}));}catch(e){}prox();}};prox();};";
+    var w=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+    var d=await new Promise(function(ok){ w.onmessage=function(ev){ ok(ev.data); }; w.onerror=function(){ ok(null); }; w.postMessage({L:L,cod:cod},L.map(function(x){ return x.gz||x.buf; })); });
+    try{ w.terminate(); }catch(e){}
+    var r=(d&&d.ok)?d.out:[]; KB_F09C.map[cod]=r; return r;
+  }catch(err){ return []; } })(); }
+// NF do pedido: mesma empresa (código do cliente) e mesmo valor líquido (ou mesma quantidade) do pedido
+async function kbNfDoPedido(n){ var nk=String(n).replace(/\D/g,''), cod=(KB.codCli||{})[nk], qv=(KB.pedQV||{})[nk];
+  if(!cod||!qv) return null; var L=await kbF09Cli(cod);
+  L=L.filter(function(r){ return r.nf&&!/^s/i.test(r.ca||'')&&!/devol|remessa|simples/i.test(r.tipo||''); });
+  var porV=L.filter(function(r){ return qv.v&&Math.abs(r.vl-qv.v)<=1; }), porQ=L.filter(function(r){ return qv.q&&r.q===qv.q; });
+  var C=porV.length?porV:porQ; if(!C.length) return null; C.sort(function(a,b){ return (b.em||0)-(a.em||0); }); return C[0]; }
+function kbAvisoParcial(x,para,nf){ if(x._o!=='producao'||(para!=='emb'&&para!=='env')) return true;
+  var ops=x.ops||[], faltam=ops.filter(function(o){ return !o.ok; }), oc=kbOpsConta(x);
+  var m='⚠ O pedido #'+x.n+(x.cli?' ('+x.cli+')':'')+' ainda NÃO está completo.\n\n';
+  if(!ops.length) m+='Não achei nenhuma OP dele no 01 – Ops com pedidos.\n';
+  else if(faltam.length){ m+=oc.txt.charAt(0).toUpperCase()+oc.txt.slice(1)+':\n'+faltam.map(function(o){ return '  • OP '+o.op+(o.ref?' · '+o.ref:'')+(o.cor?' '+o.cor:'')+(o.fases&&o.fases.length?' · fase: '+o.fases.map(function(f){ return f.charAt(0)+f.slice(1).toLowerCase(); }).join(', '):''); }).join('\n')+'\n'; }
+  else return true;
+  if(nf) m+='\nEsse pedido já tem a NF '+nf.nf+' emitida em '+new Date(nf.em).toLocaleDateString('pt-BR')+' — pode ter sido um adiantamento.\n';
+  m+='\nMandar agora para '+(para==='emb'?'a embalagem':'enviados')+' é um envio PARCIAL.\nVocê quer mesmo mandar esse pedido parcial?';
+  return confirm(m); }
 function kbMover(n,para){ var x=KB._todos&&KB._todos[n]; if(!x) return; var atual=x._mov?x._mov.para:x._o; if(atual===para) return;
   if(!kbPodeSoltar(n,para)){ KB.salvo={ok:false,t:(para==='producao'?'"A sair: em produção"':'"Prontos para envio"')+' vem só dos relatórios.'}; kbRender(); return; }
   if(!kbPodeMover()){ alert('Para mover os cartões, este computador precisa do token do GitHub. Fale com o administrador.'); return; }
-  var val=(para===x._o)?null:{para:para,base:x._o,ts:Date.now(),por:(current&&current.name)||currentUserKey||''};
+  if(x._o==='producao'&&(para==='emb'||para==='env')&&!kbMover._ok){ // confere OPs e NF antes de mover
+    var esp=function(p,ms){ return Promise.race([p,new Promise(function(r){ setTimeout(function(){ r(null); },ms); })]); };
+    KB.salvo={ok:true,t:'Conferindo as OPs e o faturamento do pedido #'+n+'…'}; kbRender();
+    esp(Promise.all([KB.itensLido?null:kbItensLer(),kbV16Ler()]),15000).then(function(){ return esp(kbNfDoPedido(n),20000); },function(){ return null; }).then(function(nf){
+      KB.salvo=null; if(!kbAvisoParcial(x,para,nf)){ kbRender(); return; }
+      kbMover._ok=1; try{ kbMover(n,para); } finally { kbMover._ok=0; }
+      var f0=(KB.fat||{})[n]; if(nf&&para==='emb'&&!(f0&&_kbNfNum(f0.nf))) kbFatEditar(n,{nf:nf}); });
+    return; }
+  var parcial=x._o==='producao'&&(para==='emb'||para==='env')&&(x.ops||[]).some(function(o){ return !o.ok; });
+  var val=(para===x._o)?null:{para:para,base:x._o,ts:Date.now(),por:(current&&current.name)||currentUserKey||''}; if(val&&parcial) val.parcial=1;
   KB.mov=KB.mov||{}; if(val) KB.mov[n]=val; else delete KB.mov[n];
   kbHistAdd({n:n,cli:x.cli,tipo:'mov',de:atual,para:para});
   KB.salvo={ok:true,t:'Salvando…'}; kbRender(); kbMovSalvar(n,val,0);
