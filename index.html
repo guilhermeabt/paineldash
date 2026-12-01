@@ -6076,7 +6076,13 @@ function kbBipCasa(pc,L,C){ var cand=L.filter(function(l){ return _nzC(l.ref)===
   if(pc.tam){ var ex=cand.filter(function(l){ return l.lab&&_nzC(l.lab)===_nzC(pc.tam); }); if(ex.length) cand=ex; else if(cand.every(function(l){ return l.lab; })) return {st:'tam',cand:cand}; }
   var livre=cand.filter(function(l){ return (C[l.k]||0)<l.qtd; }); if(!livre.length) return {st:'mais',cand:cand};
   return {st:'ok',l:livre[0]}; }
-function kbBeep(ok){ try{ var A=window.AudioContext||window.webkitAudioContext, a=new A(), o=a.createOscillator(), g=a.createGain(); o.type=ok?'sine':'square'; o.frequency.value=ok?880:200; g.gain.value=.12; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime+(ok?.12:.5)); setTimeout(function(){ try{ a.close(); }catch(e){} },900); }catch(e){} }
+function kbBeep(ok){ if(ok==='win') return kbBeepVitoria(); try{ var A=window.AudioContext||window.webkitAudioContext, a=new A(), o=a.createOscillator(), g=a.createGain(); o.type=ok?'sine':'square'; o.frequency.value=ok?880:200; g.gain.value=.12; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime+(ok?.12:.5)); setTimeout(function(){ try{ a.close(); }catch(e){} },900); }catch(e){} }
+// som de vitória: arpejo subindo (dó-mi-sol-dó) quando a última peça do pedido é bipada
+function kbBeepVitoria(){ try{ var A=window.AudioContext||window.webkitAudioContext, a=new A(), t=a.currentTime;
+  [523.25,659.25,783.99,1046.5].forEach(function(f,i){ var o=a.createOscillator(), g=a.createGain(), t0=t+i*0.13, d=i===3?0.55:0.16;
+    o.type='triangle'; o.frequency.value=f; g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(0.2,t0+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t0+d);
+    o.connect(g); g.connect(a.destination); o.start(t0); o.stop(t0+d+0.05); });
+  setTimeout(function(){ try{ a.close(); }catch(e){} },1500); }catch(e){} }
 function kbObsItensHTML(n,x,conf,C){ C=C||{}; var L=kbObsLinhas(n);
   if(!L.length) return '<div style="font-size:12.5px;color:var(--muted)">'+(KB_V16.st==='lendo'||!KB_V16.st?'Carregando os itens do pedido…':KB_V16.st==='sem'?'Este login não tem acesso ao 16 Vendas por ref.':'Não achei os itens deste pedido no 16 Vendas por ref (suba o 16 do mês).')+'</div>';
   var ops=x.ops||(KB._ops||{})[x.n]||[], its={}, ord=[]; L.forEach(function(l){ if(!its[l.it]){ its[l.it]={l:[]}; ord.push(l.it); } its[l.it].l.push(l); });
@@ -6145,6 +6151,8 @@ function kbObsEditar(n,doArrasto){ var x=KB._todos&&KB._todos[n]; if(!x) return;
     if(r.st==='tam'){ msg('⛔ <b>Tamanho errado:</b> '+nome+'. O pedido tem esta peça em '+r.cand.map(function(l){ return uEsc(l.lab); }).join(', ')+'.','#e5484d',false); return; }
     if(r.st==='mais'){ msg('⚠ <b>Peça a mais:</b> '+nome+' — todas as peças deste item já foram bipadas.','#f5a524',false); return; }
     B.c[r.l.k]=(B.c[r.l.k]||0)+1; bSalva(); redesenha();
+    var tudo=L.every(function(l){ return (B.c[l.k]||0)>=l.qtd; });
+    if(tudo){ msg('🎉 <b>Pedido completo!</b> Todas as '+L.reduce(function(s2,l){ return s2+l.qtd; },0)+' peças bipadas. Agora é só clicar em <b>Fechar a embalagem</b>.','#4ecb8f','win'); return; }
     msg('✓ '+nome+' — '+B.c[r.l.k]+' de '+r.l.qtd+(r.l.lab||!pc.tam?'':' <span style="color:var(--muted)">(sem grade no 01: contei no item)</span>'),'#4ecb8f',true); };
   var ensina=function(code){ var L=kbObsLinhas(n);
     msg('❓ O código <b>'+uEsc(code)+'</b> não está na base. Qual peça é? <select id="obEns" style="margin:4px 6px 0 0;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:5px 8px;font-size:13px"><option value="">— escolha —</option>'
