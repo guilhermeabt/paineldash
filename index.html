@@ -2638,7 +2638,7 @@ async function localRevert(k){
   delete LOCAL[k]; var p=PUB.files&&PUB.files[k]; if(p) FILES[k]=isMulti(k)?p.slice():p; else delete FILES[k];
   await locSave(); applyAll(); }
 async function loadPublished(){
-  if(PUB.loading) return; PUB.loading=true; PUB.err=''; PUB.noKey=[]; PUB.pubLm={}; PUB.pubLmTodos=false; _slotLmP=null; PUB.prog='Buscando a última publicação…'; renderBase(); renderNav();
+  if(PUB.loading) return; PUB.loading=true; PUB.err=''; PUB.noKey=[]; PUB.falhas=[]; PUB.pubLm={}; PUB.pubLmTodos=false; _slotLmP=null; PUB.prog='Buscando a última publicação…'; renderBase(); renderNav();
   try{
     var man=await fetchManifest(); PUB.manifest=man; PUB.fetchedAt=Date.now();
     if(!man){ PUB.err='none'; PUB.files={}; await locLoad(); if(Object.keys(LOCAL).length&&APPMODE==='rel'){ applyLocal(null); applyAll(); } return; }
@@ -2646,11 +2646,12 @@ async function loadPublished(){
     var jobs=[];
     for(var i=0;i<vis.length;i++){ var k=vis[i], e=man.slots[k]; if(!e)continue;
       if(!SESSION.slots[k]){ PUB.noKey.push(k); continue; }
-      var meta=await decJSON(b64d(SESSION.slots[k]),e.m); meta.files.forEach(function(f){ jobs.push({k:k,f:f}); });
+      var meta; try{ meta=await decJSON(b64d(SESSION.slots[k]),e.m); }catch(err){ PUB.falhas=(PUB.falhas||[]).concat([slotLabel(k)]); continue; } // chave antiga/diferente: pula só este relatório
+      meta.files.forEach(function(f){ jobs.push({k:k,f:f}); });
       PUB.pubLm[k]=Math.max.apply(null,meta.files.map(function(f){return f.lm||0;}).concat([0])); }
     var got={}, done=0, mb=0;
     PUB.prog='Baixando os dados… 0 de '+jobs.length+' arquivos'; renderBase();
-    await pool(jobs,4,async function(j,ix){ var ct;
+    await pool(jobs,4,async function(j,ix){ var ct; try{
       if(j.f.pp&&j.f.pv===2&&/\.csv$/i.test(j.f.n)){ ct=await getEncBlob(j.f.p); var plainc=await decBytes(b64d(SESSION.slots[j.k]),j.f.iv,ct); PRE_META[j.f.pp]={k:j.k,piv:j.f.piv,p:j.f.p,iv:j.f.iv,n:j.f.n,t:j.f.t,lm:j.f.lm};
         var fc=new File([plainc],j.f.n,{type:j.f.t||'',lastModified:j.f.lm||0}); try{ Object.defineProperty(fc,'__prefp',{value:j.f.pp}); }catch(e){} (got[j.k]=got[j.k]||[])[ix]=fc; }
       else if(j.f.pp&&j.f.pv===2){ ct=await getEncBlob(j.f.pp); PRE_META[j.f.pp]={k:j.k,piv:j.f.piv,p:j.f.p,iv:j.f.iv,n:j.f.n,t:j.f.t,lm:j.f.lm}; (got[j.k]=got[j.k]||[])[ix]=preMarcador(j.f.pp,j.f.n,j.f.lm); }
@@ -2658,7 +2659,7 @@ async function loadPublished(){
       done++; mb+=ct.length/1048576;
       PUB.prog='Baixando os dados… '+done+' de '+jobs.length+' arquivos ('+mb.toFixed(1)+' MB)';
       // só o texto do progresso muda: redesenhar a tela inteira tiraria o botão "trocar" da mão de quem está escolhendo um arquivo
-      var pe=$('pubProg'); if(pe) pe.textContent=PUB.prog; });
+      var pe=$('pubProg'); if(pe) pe.textContent=PUB.prog; }catch(err){ PUB.falhas=(PUB.falhas||[]).concat([slotLabel(j.k)+' ('+j.f.n+')']); } });
     var built={}; Object.keys(got).forEach(function(k){ var arr=got[k].filter(Boolean); if(arr.length) built[k]=isMulti(k)?arr:arr[0]; });
     PUB.prog=''; pruneBlobCache(man);
     if(APPMODE!=='rel'){ REL_STASH=built; REL_STASH_SCOPE=REL_SCOPE; Object.keys(applied).forEach(function(k){delete applied[k];}); return; } // saiu do módulo durante o download
@@ -2668,7 +2669,7 @@ async function loadPublished(){
     if(Object.keys(FILES).length){ applyAll(); setTimeout(xcPrune,120000); if(activeView==='base'){ var a=allowedPanels(current); if(a.length)openPanel(a[0]); } }
   }catch(e){ PUB.err=(e&&e.message)||String(e); }
   // sempre redesenha a tela Dados: se o painel abriu a Expedição sozinho, a tela ficaria parada em "Carregando…" com o botão desabilitado
-  finally{ PUB.loading=false; PUB.prog=''; renderNav(); renderBase(); }
+  finally{ PUB.loading=false; PUB.prog=''; renderNav(); renderBase(); try{ KB.tent=0; kbRender(); }catch(e){} } // o Kanban aberto antes de os dados chegarem se redesenha
 }
 async function readFileBytes(f){ for(var n=0;n<3;n++){ try{ var b=new Uint8Array(await f.arrayBuffer()); if(b.length||!f.size) return b; }catch(e){} await new Promise(function(ok){setTimeout(ok,300);}); } return null; }
 // arquivo que mudou no disco depois de lido (salvo de novo no Excel, OneDrive sincronizou): pega a versão atual na pasta
@@ -5350,7 +5351,8 @@ function atuDesenha(){ document.querySelectorAll('.sideAtu').forEach(function(b)
 async function atualizarDados(){ if(ATU.on) return; ATU.on=true; ATU.msg='buscando a última publicação'; clearTimeout(ATU.t); atuDesenha(); var novo=false, m=null;
   try{ m=await fetchManifest(); }catch(e){}
   try{ novo=!!(m&&(!PUB.manifest||m.ts>PUB.manifest.ts));
-    if(novo){ ATU.msg='baixando os dados novos'; atuDesenha();
+    var vazio=APPMODE==='rel'&&!Object.keys(FILES).length;
+    if(novo||vazio){ ATU.msg='baixando os dados novos'; atuDesenha();
       KB_ITENS_P=null; KB.itensLido=false; KB_V16.st=''; // o Kanban relê os itens com os arquivos novos
       if(PUB.loading){ for(var i=0;i<600&&PUB.loading;i++) await new Promise(function(r){ setTimeout(r,500); }); }
       await loadPublished(); }
@@ -5891,7 +5893,8 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
       +[['kbFT','transp',[['','Todas transportadoras']].concat(TRANSPS.map(function(t){ return [t,t]; }))],['kbFD','difal',[['','DIFAL: todos'],['diario','DIFAL diário'],['mensal','DIFAL mensal']]],['kbFP','tipo',[['','Tipo: todos'],['pe','Só pronta entrega'],['prod','Só produção']]],['kbFR','trat',[['','Tratado: todos'],['nao','Não tratados'],['sim','Tratados']]],['kbFF','fatst',[['','Faturamento: todos'],['pend','Faturamento pendente'],['feito','Faturamento feito'],['div','⚠ Não confere com o 09']]],['kbFE','embst',[['','Embalagem: todos'],['pend','Embalagem pendente'],['feito','Embalagem feita']]],['kbFA','atr',[['','Atrasados: todos'],['1','Só atrasados']]],['kbFU','aud',[['','Auditoria da NF: todas'],['pend','Auditoria pendente'],['atraso','Auditoria atrasada (+24h)'],['div','NF com divergência'],['alerta','Atrasada ou com divergência'],['feita','Auditoria feita'],['ign','Auditoria ignorada']]],['kbFB','bol',[['','Boletos: todos'],['emitir','Boletos a emitir'],['atraso','Boletos a emitir há +24h'],['emitido','Boletos emitidos']]]].map(function(z){ return '<select id="'+z[0]+'" data-f="'+z[1]+'" class="kbFiltro" style="background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:8px 10px;font-size:13px">'+z[2].map(function(o){ return '<option value="'+uEsc(o[0])+'"'+((F[z[1]]||'')===o[0]?' selected':'')+'>'+uEsc(o[1])+'</option>'; }).join('')+'</select>'; }).join('')
       +'<select id="kbVisao" style="background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:8px 10px;font-size:13px"><option value="colunas"'+(KB.visao!=='linhas'?' selected':'')+'>Visão: Kanban</option><option value="linhas"'+(KB.visao==='linhas'?' selected':'')+'>Visão: Lista</option></select>'
       +'<select id="kbDias" style="background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:8px 10px;font-size:13px">'+[[7,'Enviados: 7 dias'],[30,'Enviados: 30 dias'],[90,'Enviados: 90 dias'],[0,'Enviados: todos']].map(function(o){ return '<option value="'+o[0]+'"'+(KB.dias===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select></div></div>'
-    +(!Object.keys(FILES).length?'<div style="color:var(--muted);margin-bottom:12px">Carregando os dados da expedição…</div>':'')
+    +(!Object.keys(FILES).length?'<div style="color:'+(PUB.loading?'var(--muted)':'#f5a524')+';margin-bottom:12px">'+(PUB.loading?'Carregando os dados da expedição… '+uEsc(PUB.prog||''):PUB.err&&PUB.err!=='none'?'⚠ Não consegui carregar os dados: '+uEsc(PUB.err)+'. Clique em <b>↻ Atualizar dados</b> no menu.':'⚠ Os dados ainda não foram carregados. Clique em <b>↻ Atualizar dados</b> no menu.')+'</div>':'')
+    +((PUB.falhas||[]).length?'<div style="color:#f5a524;margin-bottom:12px;font-size:12.5px">⚠ Não consegui abrir: '+uEsc(PUB.falhas.join(', '))+'. Os demais relatórios carregaram.</div>':'')
     +(KB.lendo?'<div style="color:var(--muted);font-size:13px;margin-bottom:10px">Lendo o Controle de liberação de pedidos…</div>':'')
     +(KB.erro?'<div style="color:var(--danger);font-size:13px;margin-bottom:10px">Não consegui ler o Controle de liberação: '+uEsc(KB.erro)+'</div>':'')
     +(!f&&Object.keys(FILES).length?'<div style="color:var(--f-amber);font-size:13px;margin-bottom:10px">Sem o arquivo "Controle de liberação de pedidos": as colunas de embalagem e enviados ficam vazias.</div>':'')
