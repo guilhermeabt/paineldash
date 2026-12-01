@@ -6493,9 +6493,11 @@ function kbQuem(area,n,cb,forcar){ if(!kbPodeMover()){ cb(); return; }
   var desenha=function(){ var L=kbPessoas();
     z.innerHTML='<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;max-width:460px;width:100%;padding:18px 20px">'
       +'<div style="font-size:12px;color:var(--muted)">Pedido #'+uEsc(n)+'</div><div style="font-size:19px;font-weight:650;color:var(--ink);margin-bottom:12px">Quem está fazendo '+nomeA+'?</div>'
-      +'<div style="display:flex;flex-direction:column;gap:8px">'+L.map(function(p){ return '<div style="display:flex;gap:6px"><button class="ubtn kbQp" data-p="'+uEsc(p)+'" style="flex:1;text-align:left;padding:11px 14px;font-size:15px;'+(p===ult?'border-color:var(--f-green);':'')+'">'+uEsc(p)+(p===ult?' <span style="color:var(--muted);font-size:12px">· última vez</span>':'')+'</button>'+(editar?'<button class="ubtn kbQx" data-p="'+uEsc(p)+'" title="Tirar da lista" style="padding:8px 12px;color:var(--danger)">✕</button>':'')+'</div>'; }).join('')+'</div>'
+      +'<div style="display:flex;flex-direction:column;gap:8px">'+L.map(function(p){ if(editar) return '<div style="display:flex;gap:6px"><input class="kbQi" data-p="'+uEsc(p)+'" value="'+uEsc(p)+'" style="flex:1;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:10px 12px;font-size:15px"><button class="ubtn kbQx" data-p="'+uEsc(p)+'" title="Tirar da lista" style="padding:8px 12px;color:var(--danger)">✕</button></div>';
+        return '<div style="display:flex;gap:6px"><button class="ubtn kbQp" data-p="'+uEsc(p)+'" style="flex:1;text-align:left;padding:11px 14px;font-size:15px;'+(p===ult?'border-color:var(--f-green);':'')+'">'+uEsc(p)+(p===ult?' <span style="color:var(--muted);font-size:12px">· última vez</span>':'')+'</button>'+(editar?'<button class="ubtn kbQx" data-p="'+uEsc(p)+'" title="Tirar da lista" style="padding:8px 12px;color:var(--danger)">✕</button>':'')+'</div>'; }).join('')+'</div>'
       +'<div style="display:flex;gap:8px;margin-top:12px"><input id="kbQnovo" placeholder="Outra pessoa (nome)" style="flex:1;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 10px;font-size:14px"><button class="ubtn" id="kbQadd" style="padding:8px 12px">+ Incluir</button></div>'
-      +'<div style="display:flex;gap:10px;margin-top:12px;align-items:center"><button class="ubtn" id="kbQcanc" style="padding:8px 14px">Cancelar</button><button class="linkbtn" id="kbQed" style="margin-left:auto;font-size:12.5px">'+(editar?'Pronto':'Editar a lista')+'</button></div>'
+      +'<div style="display:flex;gap:10px;margin-top:12px;align-items:center"><button class="ubtn" id="kbQcanc" style="padding:8px 14px">Cancelar</button><button class="linkbtn" id="kbQed" style="margin-left:auto;font-size:12.5px">'+(editar?'✓ Salvar nomes':'Editar a lista')+'</button></div>'
+      +(editar?'<div style="font-size:12px;color:var(--muted);margin-top:8px">Corrija o nome no campo e clique em <b>Salvar nomes</b>. O ✕ tira a pessoa da lista.</div>':'')
       +'<div style="font-size:11.5px;color:var(--muted);margin-top:8px">A pessoa escolhida fica registrada no histórico de movimentações e no backup.</div></div>';
     var fechar=function(){ z.remove(); };
     var escolhe=function(p){ KB.quemSel[area+'|'+n]=p; try{ localStorage.setItem('kb_quem_'+area,p); }catch(e){} fechar(); kbAgoraSet(area,n,p); cb(); };
@@ -6503,7 +6505,13 @@ function kbQuem(area,n,cb,forcar){ if(!kbPodeMover()){ cb(); return; }
     z.querySelectorAll('.kbQx').forEach(function(b){ b.onclick=function(){ var p=b.getAttribute('data-p'); if(!confirm('Tirar '+p+' da lista da expedição?')) return; kbPessoasSalvar(kbPessoas().filter(function(x){ return x!==p; })); desenha(); }; });
     $('kbQadd').onclick=function(){ var p=($('kbQnovo').value||'').trim().replace(/\s+/g,' '); if(!p) return; p=p.charAt(0).toUpperCase()+p.slice(1); var L2=kbPessoas(); if(L2.map(function(x){ return x.toLowerCase(); }).indexOf(p.toLowerCase())<0){ L2.push(p); kbPessoasSalvar(L2); } escolhe(p); };
     $('kbQnovo').onkeydown=function(ev){ if(ev.key==='Enter') $('kbQadd').click(); };
-    $('kbQcanc').onclick=fechar; $('kbQed').onclick=function(){ editar=!editar; desenha(); };
+    $('kbQcanc').onclick=fechar;
+    $('kbQed').onclick=function(){ if(editar){ var muda={}, N=[], vis={};
+        z.querySelectorAll('.kbQi').forEach(function(i){ var de=i.getAttribute('data-p'), pa=(i.value||'').trim().replace(/\s+/g,' '); if(!pa) pa=de; pa=pa.charAt(0).toUpperCase()+pa.slice(1); if(pa!==de) muda[de]=pa; if(!vis[pa.toLowerCase()]){ vis[pa.toLowerCase()]=1; N.push(pa); } });
+        if(Object.keys(muda).length){ kbPessoasSalvar(N);
+          if(muda[ult]){ ult=muda[ult]; try{ localStorage.setItem('kb_quem_'+area,ult); }catch(e){} }
+          Object.keys(KB.quemSel||{}).forEach(function(k){ if(muda[KB.quemSel[k]]) KB.quemSel[k]=muda[KB.quemSel[k]]; }); } }
+      editar=!editar; desenha(); };
     z.onclick=function(ev){ if(ev.target===z) fechar(); }; };
   desenha(); }
 async function kbPessoasSalvar(L,tent){ var key=_kbKey(); KB.pessoas=L.slice(); if(!key||!ghToken()) return; tent=tent||0;
