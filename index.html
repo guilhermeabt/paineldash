@@ -5768,6 +5768,8 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
       if(e.desp){ x._auto='env'; if(!lim||(e.desp.ts||0)>=lim) vaiEnv.push(x); return false; }
       x._auto='etq'; dest.etq.push(x); return false; }); });
     vaiEnv.sort(function(a,b){ return (b._etapas.desp.ts||0)-(a._etapas.desp.ts||0); }); dest.env=vaiEnv.concat(dest.env); })();
+  // todas as colunas por urgência: atrasados primeiro, depois a data de entrega mais próxima; sem data no fim
+  Object.keys(dest).forEach(function(c){ dest[c].sort(function(a,b){ var da=a.data?a.data.getTime():9e15, db=b.data?b.data.getTime():9e15; return da-db||String(a.n).localeCompare(String(b.n)); }); });
   var kbAtrX=function(x){ var f=x._mov?x._mov.para:x._o, d=x.data; if(f==='env'||x.inv||!d) return false; return new Date(d.getFullYear(),d.getMonth(),d.getDate())<hoje; };
   var q=_en(KB.q||''), F=KB.f||(KB.f={});
   var flt=function(L){ return L.filter(function(x){ var I=x.I||{};
@@ -6978,7 +6980,7 @@ function verRender(){ var o=$('verApp'); if(!o) return; var tv=VER_MODO.modo==='
       +box('Prontos para retirada',B.filter(function(p){ return p.f==='ret'; }).length,'o cliente vem buscar','#9b87f5','ret')
       +box('Atrasados',atr,'ainda não enviados','#e5484d','atr')+'</div>'; }
   var MAX=tv?40:150;
-  var grade='<div style="display:grid;grid-template-columns:repeat(5,minmax(210px,1fr));gap:12px;padding:'+(tv?'14px 26px':'12px 18px')+';overflow-x:auto">'+cols.map(function(c){ var LL=L.filter(function(p){ return p.f===c[0]; }).sort(function(a,b){ return c[0]==='env'?(b.sa||'').localeCompare(a.sa||''):(a.ent||'9').localeCompare(b.ent||'9'); });
+  var grade='<div style="display:grid;grid-template-columns:repeat(5,minmax(210px,1fr));gap:12px;padding:'+(tv?'14px 26px':'12px 18px')+';overflow-x:auto">'+cols.map(function(c){ var LL=L.filter(function(p){ return p.f===c[0]; }).sort(function(a,b){ return (a.ent||'9').localeCompare(b.ent||'9'); });
       if(tv) LL.sort(function(a,b){ return (agN[b.n]?1:0)-(agN[a.n]?1:0); });
       return '<div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;min-height:120px"><div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)"><span style="width:9px;height:9px;border-radius:50%;background:'+c[2]+'"></span><b style="flex:1;font-size:'+(tv?'16px':'14px')+'">'+c[1]+'</b><span style="font-weight:700">'+LL.length+'</span></div>'
         +'<div style="padding:8px;display:flex;flex-direction:column;gap:7px">'+(LL.length?LL.slice(0,MAX).map(card).join('')+(LL.length>MAX?'<div style="text-align:center;color:var(--muted);font-size:12px">+ '+(LL.length-MAX)+'</div>':''):'<div style="color:var(--muted);text-align:center;padding:12px;font-size:13px">Nenhum.</div>')+'</div></div>'; }).join('')+'</div>';
