@@ -6899,7 +6899,7 @@ async function nfLerArquivo(f){ var nome=f.name||''; if(/\.xml$/i.test(nome)||/^
 /* ===== Auditoria da NF: depois do faturamento feito (até 24h), sobe o PDF ou o XML da nota e o painel confere
    contra o pedido (02/12: peças e valor; 16: itens por referência/cor/tamanho), o cadastro de clientes (21), o checklist do
    faturamento, a embalagem e o relatório 09. Resultado guardado em exp/kanban.json (g.aud) — vale para todos. */
-var KB_AUD_H=24, KB_EMIT_OK=/MOD AMONT|DASH/i;
+var KB_AUD_H=24, KB_EMIT_OK=/MOD AMONT|DASH/i, KB_EMIT_CPF={cnpj:'04750901000232',fmt:'04.750.901/0002-32',nome:'Dash e-commerce'}, KB_EMIT_CNPJ={cnpj:'04750901000151',fmt:'04.750.901/0001-51',nome:'Mod Amont'};
 function kbAudBase(f){ if(!f) return 0; var g=kbFatProg(f); if(g.ok<g.tot) return 0; return f.feitoTs||f.nfTs||f.ts||0; }
 function kbAudSit(n){ var f=(KB.fat||{})[n], a=(KB.aud||{})[n], b=kbAudBase(f); if(!b) return {st:''}; if(a&&a.ign) return {st:'ign',a:a};
   if(a&&a.ts&&_kbNfNum(a.nf)===_kbNfNum(f.nf)){ var d=kbAudDiv(a); return {st:d.length?'div':'ok',a:a,div:d}; }
@@ -6941,7 +6941,10 @@ async function kbAudCalc(n,nf){ var f=(KB.fat||{})[n]||{}, x=(KB._todos||{})[n]|
   add('nf',fN?nfN===fN:null,'Número da NF: '+(nfN||'?')+(fN?(nfN===fN?' (igual ao lançado no faturamento)':' — no faturamento está '+fN):' — ainda não lançado no faturamento'));
   var mp=/pedido\s*:?\s*(\d{4,})/i.exec(nf.inf||''), pNF=mp?mp[1]:'';
   add('pedido',pNF?pNF===String(n).replace(/\D/g,''):null,pNF?'Pedido na NF: '+pNF+(pNF===String(n).replace(/\D/g,'')?'':' — este cartão é o #'+n):'A NF não informa o número do pedido nas informações complementares');
-  add('emit',KB_EMIT_OK.test(nf.emit.nome||'')?true:(nf.emit.nome?false:null),'Emitente: '+(nf.emit.nome||'?')+' · CNPJ '+(nf.emit.cnpj||'?'));
+  // emitente: venda para CPF sai do CNPJ da Dash e-commerce (filial 0002-32); para CNPJ, da Mod Amont (matriz 0001-51)
+  (function(){ var ehCpf=((nf.dest||{}).tipo==='cpf')||(!(nf.dest||{}).tipo&&f.doc==='cpf'), esp=ehCpf?KB_EMIT_CPF:KB_EMIT_CNPJ, ce=String(nf.emit.cnpj||'').replace(/\D/g,'');
+    var ok=ce?ce===esp.cnpj:(KB_EMIT_OK.test(nf.emit.nome||'')?null:(nf.emit.nome?false:null));
+    add('emit',ok,'Emitente: '+(nf.emit.nome||'?')+' · CNPJ '+(nf.emit.cnpj||'?')+(ce&&ce!==esp.cnpj?' — venda para '+(ehCpf?'CPF':'CNPJ')+' deve sair do CNPJ '+esp.fmt+' ('+esp.nome+')':' ('+esp.nome+', venda para '+(ehCpf?'CPF':'CNPJ')+')')); })();
   var cod=String(f.cod||(KB.codCli||{})[n]||'').replace(/\D/g,'').replace(/^0+/,''), cad=CLI.st==='ok'?CLI.map[cod]:null, D=nf.dest||{};
   if(!cad&&CLI.st==='ok'&&_nfDig(D.doc)){ var dd=_nfDig(D.doc), kc=Object.keys(CLI.map).filter(function(k){ var c=CLI.map[k]; return (c.cnpj&&c.cnpj===dd)||(c.cpf&&c.cpf===dd); })[0];
     if(kc){ cad=CLI.map[kc]; add('cod',cod?cod===kc:null,'Cliente achado no cadastro pelo '+(D.tipo==='cpf'?'CPF':'CNPJ')+' da NF: código '+kc+(cod&&cod!==kc?' — no faturamento está '+cod:(cod?'':' (o código do cliente não estava no faturamento)'))); } }
