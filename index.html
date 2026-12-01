@@ -236,6 +236,8 @@ body.hasSide{padding-left:232px}
 #sideNav .sideNm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 #sideNav .sideSair{background:none;border:1px solid var(--line);color:var(--muted);border-radius:7px;padding:4px 8px;font-size:11px;cursor:pointer}
 #sideNav .sideSair:hover{color:var(--ink);border-color:var(--muted)}
+#sideNav .sideAtu{width:100%;margin:0 0 8px;background:var(--surface2);border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:8px 10px;font-size:12.5px;font-weight:600;cursor:pointer;text-align:left;font-family:inherit}
+#sideNav .sideAtu:hover{border-color:var(--muted)}#sideNav .sideAtu small{display:block;font-weight:400;color:var(--muted);font-size:11px;margin-top:2px}
 #sideTop{display:none}
 #sideBack{display:none}
 /* cada módulo ocupa a área da direita, sem o cabeçalho antigo (voltar/Sair ficam na barra) */
@@ -5338,6 +5340,26 @@ var SIDE_ICO=(function(){ var w=function(d){ return '<svg viewBox="0 0 24 24" fi
     usuarios:w('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>') }; })();
 function sideOn(){ return !!(current&&!SNAP_MODE); }
 function sideClose(){ document.body.classList.remove('sideOpen'); }
+// botão "Atualizar dados": busca a última publicação (Base de Dados), o Kanban e o checklist da Programação, sem recarregar a página
+var ATU={on:false,msg:'',t:null};
+function atuTexto(){ if(ATU.on) return '⏳ Atualizando…<small>'+escapeHtml(ATU.msg||'buscando os dados novos')+'</small>';
+  if(ATU.msg) return ATU.msg;
+  return '↻ Atualizar dados'+(PUB.manifest&&PUB.manifest.ts?'<small>dados de '+escapeHtml(fmtTs(PUB.manifest.ts))+'</small>':''); }
+function atuDesenha(){ document.querySelectorAll('.sideAtu').forEach(function(b){ b.innerHTML=atuTexto(); b.disabled=ATU.on; }); }
+async function atualizarDados(){ if(ATU.on) return; ATU.on=true; ATU.msg='buscando a última publicação'; clearTimeout(ATU.t); atuDesenha(); var novo=false, m=null;
+  try{ m=await fetchManifest(); }catch(e){}
+  try{ novo=!!(m&&(!PUB.manifest||m.ts>PUB.manifest.ts));
+    if(novo){ ATU.msg='baixando os dados novos'; atuDesenha();
+      KB_ITENS_P=null; KB.itensLido=false; KB_V16.st=''; // o Kanban relê os itens com os arquivos novos
+      if(PUB.loading){ for(var i=0;i<600&&PUB.loading;i++) await new Promise(function(r){ setTimeout(r,500); }); }
+      await loadPublished(); }
+    ATU.msg='Kanban e checklist'; atuDesenha();
+    try{ if(_kbKey()&&_temExpRel(current)) await kbMovCarregar(); }catch(e){}
+    try{ if(CKS.on) await ckSyncRun(); }catch(e){}
+    try{ var kv=$('kanView'); if(kv&&kv.style.display!=='none'){ if(!KB.itensLido) kbItensLer().then(function(){ kbRender(); }); if(!KB_V16.st) kbV16Ler().then(function(){ kbRender(); }); kbRender(); } }catch(e){}
+    ATU.on=false; ATU.msg=novo?'✓ Dados atualizados<small>publicação de '+escapeHtml(fmtTs(m.ts))+(m.by?' por '+escapeHtml(m.by):'')+'</small>':(m?'✓ Já está com os dados mais novos<small>publicação de '+escapeHtml(fmtTs(m.ts))+'</small>':'⚠ Não consegui buscar<small>confira a internet e tente de novo</small>');
+  }catch(e){ ATU.on=false; ATU.msg='⚠ Não consegui atualizar<small>'+escapeHtml((e&&e.message)||String(e))+'</small>'; }
+  atuDesenha(); ATU.t=setTimeout(function(){ ATU.msg=''; atuDesenha(); },8000); }
 function sideRender(){
   var sb=$('sideNav'), hold=$('sideHold'); if(!sb||!hold) return;
   if(!sideOn()){ document.body.classList.remove('hasSide','sideOpen'); return; }
@@ -5351,10 +5373,11 @@ function sideRender(){
   var nm=(current&&current.name)||currentUserKey||'', ini=nm.split(/\s+/).map(function(x){ return x.charAt(0); }).join('').slice(0,2).toUpperCase()||'?';
   sb.innerHTML='<div class="sideBrand"><span class="logo-dash">Dash<sup>&reg;</sup></span></div>'
     +'<div class="sideList">'+item('inicio')+lista.map(item).join('')+'</div>'
-    +'<div class="sideFoot">'+(temCfg?item('usuarios'):'')+'<div class="sideUser"><span class="sideAv">'+uEsc(ini)+'</span><span class="sideNm">'+uEsc(nm)+'</span><button type="button" class="sideSair" title="Sair do painel">Sair</button></div></div>';
+    +'<div class="sideFoot">'+(temCfg?item('usuarios'):'')+'<button type="button" class="sideAtu" title="Busca os dados que alguém acabou de publicar, sem sair do painel">'+atuTexto()+'</button><div class="sideUser"><span class="sideAv">'+uEsc(ini)+'</span><span class="sideNm">'+uEsc(nm)+'</span><button type="button" class="sideSair" title="Sair do painel">Sair</button></div></div>';
   var slot=sb.querySelector('.sideSub'); if(slot){ var sub=$(SIDE_SUB[SIDE.ativo]); if(sub) slot.appendChild(sub); }
   sb.querySelectorAll('.sideItem').forEach(function(b){ b.onclick=function(){ var k=b.getAttribute('data-k'); sideClose(); if(k==='inicio') showModules(); else openModule(k); }; });
   if(slot) slot.addEventListener('click',function(e){ if(e.target.closest('button')) setTimeout(sideClose,50); });
+  sb.querySelector('.sideAtu').onclick=function(){ atualizarDados(); };
   sb.querySelector('.sideSair').onclick=function(){ sideClose(); var lb=$('logoutBtn'); if(lb) lb.click(); };
 }
 /* Início: boas-vindas + uma mensagem leve do dia. Muda a cada login (e no botão "Quero uma mensagem nova"); nunca repete a anterior. */
