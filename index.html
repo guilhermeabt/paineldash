@@ -543,7 +543,7 @@ const SNAP_MODE=!!SNAPSHOT;
    Nesta primeira versão o app mostra só os Relatórios → Faturamento (baixa só os 3 arquivos dele). O site no navegador continua igual. */
 const APP_STANDALONE=(function(){ try{ return /[?&]app=1/.test(location.search)||matchMedia('(display-mode: standalone)').matches||navigator.standalone===true; }catch(e){ return false; } })();
 const APP_MODE=APP_STANDALONE&&(function(){ try{ return matchMedia('(pointer: coarse)').matches||Math.min(screen.width,screen.height)<900; }catch(e){ return true; } })();
-const APP_PANELS=['faturamento'], APP_MODULES=['relatorios'];
+// o app mostra tudo o que o usuário pode ver (mesmas regras do site); só a tela é ajustada para o celular
 const SNAP_PANELS=(SNAPSHOT&&SNAPSHOT.panels)||null;
 let currentUserKey='';
 function fileToB64(f){return new Promise(function(res){
@@ -745,7 +745,7 @@ function panelURL(key){
   const blob=new Blob([bytes],{type:'text/html'});
   const url=URL.createObjectURL(blob);urlCache[key]=url;return url;
 }
-function allowedPanels(u){const p=u.panels;let ks=(p==='*'||(APPMODE==='base'&&u===current))?Object.keys(PANELS):p;ks=ks.filter(k=>PANELS[k]);if(SNAP_PANELS)ks=ks.filter(k=>SNAP_PANELS.indexOf(k)>=0);if(APP_MODE&&APPMODE==='rel')ks=ks.filter(k=>APP_PANELS.indexOf(k)>=0);if(APPMODE==='rel'&&!SNAP_MODE)ks=ks.filter(k=>REL_SCOPE==='exp'?k==='expedicao':k!=='expedicao');return ks;}
+function allowedPanels(u){const p=u.panels;let ks=(p==='*'||(APPMODE==='base'&&u===current))?Object.keys(PANELS):p;ks=ks.filter(k=>PANELS[k]);if(SNAP_PANELS)ks=ks.filter(k=>SNAP_PANELS.indexOf(k)>=0);if(APPMODE==='rel'&&!SNAP_MODE)ks=ks.filter(k=>REL_SCOPE==='exp'?k==='expedicao':k!=='expedicao');return ks;}
 function dynAllowed(u){return allowedPanels(u).filter(k=>!(PANELCFG[k]&&PANELCFG[k].static));}
 function visibleSlots(u){const alp=allowedPanels(u);return SLOTS.filter(s=>s.panels.some(p=>alp.indexOf(p)>-1));}
 function relevantSlots(pk){return SLOTS.filter(s=>s.panels.indexOf(pk)>-1);}
@@ -1230,7 +1230,6 @@ function renderRelStatus(){
   let html='<div class="base-head"><h1>Dados do painel</h1><p>'+(up
     ?'Os relatórios usam os dados publicados pelo administrador. Para atualizar mais rápido, aponte a <b>sua pasta</b> de arquivos e clique em <b>Atualizar pela pasta</b>: vale <b>só no seu painel</b>, e só para arquivos mais novos que os publicados.'
     :'Os relatórios usam os dados publicados na Base de Dados. Quando avisarem que o painel foi atualizado, é só dar F5.')+'</p>'
-    +(APP_MODE?'<p style="margin-top:6px">📱 No app do celular, por enquanto, aparece só o <b>Faturamento</b> (carrega mais rápido). Os demais relatórios continuam no site.</p>':'')
     +(PUB.manifest?'<div style="margin-top:10px">'+slotsAvisoHTML(visibleSlots(current).map(function(z){ return z.key; }).filter(function(k){ return SLOT_FREQ[k]; }),'deste painel')+'</div>':'')
     +((up&&PUB.stale&&PUB.stale.length)?'<p style="margin-top:6px;color:var(--f-amber)">Saiu uma publicação mais nova de: <b>'+escapeHtml(PUB.stale.map(slotLabel).join(', '))+'</b> — o seu arquivo foi substituído por ela.</p>':'')+'</div>';
   if(SNAP_MODE){
@@ -1442,11 +1441,10 @@ function showModules(){
   APPMODE='';
   hideAllScreens();
   SIDE.ativo='inicio'; var mods=navModules(current), todos=mods;
-  if(APP_MODE){ mods=mods.filter(function(k){ return APP_MODULES.indexOf(k)>=0; });
-    if(mods.length===1&&!showModules._ja){ showModules._ja=1; openModule(mods[0]); return; } } // no app, vai direto para o que existe nele
+  if(APP_MODE&&mods.length===1&&!showModules._ja){ showModules._ja=1; openModule(mods[0]); return; } // no app, com um módulo só, vai direto para ele
   var w=$('modWho'); if(w)w.textContent=current?current.name:'';
   var box=$('modGrid');
-  box.innerHTML=mods.length?'':'<div style="color:var(--muted);padding:20px">'+(APP_MODE&&todos.length?'Por enquanto o app do celular tem só os <b>Relatórios (Faturamento)</b>. Os seus módulos continuam no site, pelo navegador.':'Nenhum módulo liberado para este usuário. Fale com o administrador.')+'</div>';
+  box.innerHTML=mods.length?'':'<div style="color:var(--muted);padding:20px">'+'Nenhum módulo liberado para este usuário. Fale com o administrador.'+'</div>';
   box.innerHTML+=mods.map(function(k){var m=MODMETA[k];
     return '<button class="modcard" data-mod="'+k+'" style="width:240px;text-align:left;background:var(--surface2);border:1px solid var(--line);border-radius:14px;padding:22px;cursor:pointer;color:var(--ink);transition:.15s;display:flex;flex-direction:column;gap:8px">'
       +'<div style="font-size:30px">'+m.icon+'</div>'
@@ -5345,7 +5343,7 @@ function sideRender(){
   if(!sideOn()){ document.body.classList.remove('hasSide','sideOpen'); return; }
   document.body.classList.add('hasSide');
   Object.keys(SIDE_SUB).forEach(function(k){ var e=$(SIDE_SUB[k]); if(e&&e.parentNode!==hold) hold.appendChild(e); });
-  var mods=navModules(current); if(APP_MODE) mods=mods.filter(function(k){ return APP_MODULES.indexOf(k)>=0; });
+  var mods=navModules(current);
   var temCfg=mods.indexOf('usuarios')>=0, lista=mods.filter(function(k){ return k!=='usuarios'; });
   var alerta=function(k){ try{ if(k==='gestao'&&_concStatus('gest').atraso) return _concIcone(); if(k==='expedicao'&&kbBkAlerta()) return '<span title="Backup do Kanban em atraso" style="margin-left:auto;color:#e5484d;font-size:15px;font-weight:700">⚠</span>'; }catch(e){} return ''; };
   var item=function(k){ return '<button type="button" class="sideItem'+(SIDE.ativo===k?' on':'')+'" data-k="'+k+'">'+(SIDE_ICO[k]||'')+'<span>'+(k==='inicio'?'Início':SIDE_NOME[k]||(MODMETA[k]&&MODMETA[k].name)||k)+'</span><span class="sideAl">'+alerta(k)+'</span></button>'
