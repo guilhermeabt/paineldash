@@ -6330,9 +6330,9 @@ function kbObsEditar(n,doArrasto){ var x=KB._todos&&KB._todos[n]; if(!x) return;
   z.querySelectorAll('input[name="obP"]').forEach(function(r){ r.onchange=function(){ $('obPW').style.display=val('obP')==='1'?'':'none'; if(val('obP')==='1') $('obPT').focus(); }; });
   var marcaQ=function(){ var q=+$('obQ').value||0; z.querySelectorAll('.obQB').forEach(function(b){ var on=+b.getAttribute('data-q')===q; b.style.borderColor=on?'#4ecb8f':'var(--line)'; b.style.background=on?'rgba(78,203,143,.18)':'var(--surface2)'; }); };
   z.querySelectorAll('.obQB').forEach(function(b){ b.onclick=function(){ $('obQ').value=b.getAttribute('data-q'); marcaQ(); }; }); $('obQ').addEventListener('input',marcaQ);
-  var redesenha=function(){ var el=$('obItens'); if(el&&$('kbObsM')===z) el.innerHTML=kbObsItensHTML(n,x,null,B.c); };
+  var redesenha=function(){ var el=$('obItens'); if(el&&$('kbObsM')===z) el.innerHTML=kbObsItensHTML(n,x,null,B.c); kbAgoraProg(n,B); };
   var cbSt=function(){ var e=$('obCbSt'); if(!e) return; var na=Object.keys(KB.cb||{}).length; e.textContent=KB_CB.st==='ok'?'Base de códigos: '+KB_CB.n.toLocaleString('pt-BR')+' etiquetas'+(na?' + '+na+' aprendidas':'')+'.':KB_CB.st==='lendo'?'Lendo a base de códigos de barras…':'Sem a base de códigos de barras (suba "Códigos de barras das etiquetas" na Base de Dados)'+(na?' · '+na+' códigos aprendidos':'')+'. Código desconhecido: o painel pergunta qual peça é e aprende.'; };
-  var msg=function(h,cor,som){ var e=$('obBipMsg'); if(e){ e.style.color=cor; e.innerHTML=h; } if(som!=null) kbBeep(som); };
+  var msg=function(h,cor,som){ var e=$('obBipMsg'); if(e){ e.style.color=cor; e.innerHTML=h; } if(som!=null) kbBeep(som); if(som!=null){ var tmp=document.createElement('div'); tmp.innerHTML=h; kbAgoraProg(n,B,(tmp.textContent||'').slice(0,140),som!==false); } };
   var foco=function(){ setTimeout(function(){ try{ $('obBip').focus(); }catch(e){} },30); };
   var conta=function(pc,code){ var L=kbObsLinhas(n); if(!L.length){ msg('Os itens do pedido ainda não carregaram. Espere um pouco e bipe de novo.','#f5a524',false); return; }
     var nome=uEsc(pc.ref)+' · '+uEsc(pc.corD||pc.cor||'')+(pc.tam?' · tam '+uEsc(pc.tam):'');
@@ -6905,6 +6905,10 @@ async function kbPessoasSalvar(L,tent){ var key=_kbKey(); KB.pessoas=L.slice(); 
    Quem usa o Kanban publica um retrato (exp/visao.json, cifrado com a chave do link) — sem valores em R$, sem faturamento interno.
    A chave fica dentro do exp/kanban.json (g.viewKey); o link leva a chave depois do # (não vai para o servidor). */
 var KB_VIS={ult:0,hash:'',busy:false,t:null,agora:null,online:0};
+function kbAgoraProg(n,B,ult,ok){ var A=KB_VIS.agora; if(!A||A.area!=='emb'||A.n!==String(n)) return;
+  var L=kbObsLinhas(n), it=L.map(function(l){ return {r:l.ref,c:l.corD||l.cor,t:l.lab||('T'+(l.pos+1)),q:l.qtd,b:Math.min((B.c||{})[l.k]||0,l.qtd)}; });
+  A.prog={tot:it.reduce(function(a,x){ return a+x.q; },0),feito:it.reduce(function(a,x){ return a+x.b; },0),it:it.slice(0,40),ini:B.ini||A.ts,ult:ult||(A.prog&&A.prog.ult)||'',ok:ult?!!ok:(A.prog?A.prog.ok:true),ts:Date.now()};
+  kbVisaoAgendar(false); }
 function kbAgoraSet(area,n,p){ KB_VIS.agora={area:area,n:String(n),pessoa:p,ts:Date.now()}; kbVisaoAgendar(true); }
 function kbAgoraFim(){ if(!KB_VIS.agora) return; KB_VIS.agora=null; kbVisaoAgendar(true); }
 function kbVisaoAgendar(forca){ if(KB.destaque&&Date.now()-KB.destaque.ts<15000) forca=true; if(!kbPodeMover()) return; clearTimeout(KB_VIS.t); KB_VIS.t=setTimeout(function(){ kbVisaoPublicar(forca); },forca?400:2500); }
@@ -6993,7 +6997,7 @@ function verRender(){ var o=$('verApp'); if(!o) return; var tv=VER_MODO.modo==='
   if(!d){ o.innerHTML=cab+'<div style="padding:30px;color:'+(VER.erro?'var(--danger)':'var(--muted)')+';font-size:15px">'+(VER.erro?uEsc(VER.erro):'Carregando…')+'</div>'; verWire(); return; }
   var L=d.ped.filter(function(p){ var q=_en(F.q||''); if(q&&_en(p.n+' '+p.cli+' '+p.nf+' '+p.ra).indexOf(q)<0) return false; if(F.rep&&p.rep!==F.rep) return false; if(F.col&&p.f!==F.col) return false; if(F.hoje&&!(p.f==='env'&&p.sa===_calISO(new Date()))) return false;
     if(F.atr){ var e=dt(p.ent); if(p.f==='env'||!e||e>=hoje) return false; } return true; });
-  var ag=(d.agora||[]).filter(function(a){ return Date.now()-a.ts<20*60000; }), agN={}; ag.forEach(function(a){ agN[a.n]=a; });
+  var ag=(d.agora||[]).filter(function(a){ return Date.now()-((a.prog&&a.prog.ts)||a.ts)<20*60000; }), agN={}; ag.forEach(function(a){ agN[a.n]=a; });
   var cols=[['pronto','Pronto para envio','#4ecb8f'],['emb','Em embalagem','#d99a52'],['etq','Aguardando etiqueta / coleta','#e0b84f'],['ret','Pronto para retirada','#9b87f5'],['env','Enviado','#5aa0d0']];
   var nomeCol=function(k){ return (cols.filter(function(c){ return c[0]===k; })[0]||[0,k])[1]; }, MU=VER.mud||{}, achou=_en(F.q||'');
   var card=function(p){ var e=dt(p.ent), atr=p.f!=='env'&&e&&e<hoje?Math.round((hoje-e)/864e5):0, a=tv?agN[p.n]:null, mu=MU[p.n]&&Date.now()-MU[p.n].ts<20*60000?MU[p.n]:null, br=!!(achou&&mu==null&&tv); // quem está fazendo aparece só na TV
@@ -7037,6 +7041,28 @@ function verRender(){ var o=$('verApp'); if(!o) return; var tv=VER_MODO.modo==='
       if(tv) LL.sort(function(a,b){ return (agN[b.n]?1:0)-(agN[a.n]?1:0); });
       return '<div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;min-height:120px"><div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)"><span style="width:9px;height:9px;border-radius:50%;background:'+c[2]+'"></span><b style="flex:1;font-size:'+(tv?'16px':'14px')+'">'+c[1]+'</b><span style="font-weight:700">'+LL.length+'</span></div>'
         +'<div style="padding:8px;display:flex;flex-direction:column;gap:7px">'+(LL.length?LL.slice(0,MAX).map(card).join('')+(LL.length>MAX?'<div style="text-align:center;color:var(--muted);font-size:12px">+ '+(LL.length-MAX)+'</div>':''):'<div style="color:var(--muted);text-align:center;padding:12px;font-size:13px">Nenhum.</div>')+'</div></div>'; }).join('')+'</div>';
+  if(tv){ VER.abre=VER.abre||{};
+    var lista=function(k){ return L.filter(function(p){ return p.f===k; }).sort(function(a,b){ return (a.ent||'9').localeCompare(b.ent||'9'); }); };
+    var colN=function(c){ var LL=lista(c[0]); if(c[0]==='emb') LL.sort(function(a,b){ return (agN[b.n]?1:0)-(agN[a.n]?1:0); });
+      return '<div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;min-height:120px"><div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)"><span style="width:9px;height:9px;border-radius:50%;background:'+c[2]+'"></span><b style="flex:1;font-size:16px">'+c[1]+'</b><span style="font-weight:700">'+LL.length+'</span></div>'
+        +'<div style="padding:8px;display:flex;flex-direction:column;gap:7px">'+(LL.length?LL.slice(0,MAX).map(card).join(''):'<div style="color:var(--muted);text-align:center;padding:12px;font-size:13px">Nenhum.</div>')+'</div></div>'; };
+    var secao=function(c){ var LL=lista(c[0]), ab=!!VER.abre[c[0]]||(!!F.q&&LL.length>0);
+      return '<div style="background:var(--surface);border:1px solid var(--line);border-radius:12px"><div class="verSec" data-k="'+c[0]+'" style="cursor:pointer;display:flex;align-items:center;gap:8px;padding:10px 12px;'+(ab?'border-bottom:1px solid var(--line)':'')+'"><span style="width:9px;height:9px;border-radius:50%;background:'+c[2]+'"></span><b style="flex:1;font-size:15px">'+c[1]+'</b><span style="font-weight:700">'+LL.length+'</span><span style="color:var(--muted);font-size:13px">'+(ab?'▾':'▸')+'</span></div>'
+        +(ab?'<div style="padding:8px;display:flex;flex-direction:column;gap:7px">'+(LL.length?LL.slice(0,MAX).map(card).join(''):'<div style="color:var(--muted);text-align:center;padding:10px;font-size:13px">Nenhum.</div>')+'</div>':'')+'</div>'; };
+    var mm=function(ms){ var m=Math.max(0,Math.round(ms/60000)); return m<60?m+' min':Math.floor(m/60)+'h'+('0'+(m%60)).slice(-2); };
+    var agEmb=ag.filter(function(a){ return a.area==='emb'; });
+    var agora='<div style="background:var(--surface);border:2px solid rgba(217,154,82,.55);border-radius:12px;display:flex;flex-direction:column"><div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)"><span style="font-size:16px">📦</span><b style="flex:1;font-size:16px">Agora na embalagem</b><span style="font-weight:700">'+agEmb.length+'</span></div><div style="padding:10px;display:flex;flex-direction:column;gap:10px">'
+      +(agEmb.length?agEmb.map(function(a){ var pp=(d.ped||[]).filter(function(p){ return p.n===a.n; })[0]||{}, g=a.prog||{}, pc=g.tot?Math.round(100*g.feito/g.tot):0;
+        return '<div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface2)">'
+          +'<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:20px">#'+uEsc(a.n)+'</b><span style="font-size:13px;color:#f5a524;font-weight:700">⏱ '+mm(Date.now()-(g.ini||a.ts))+'</span></div>'
+          +'<div style="font-size:14px">'+uEsc(pp.cli||'')+'</div><div style="font-size:13px;color:var(--muted);margin-top:2px">por <b style="color:var(--ink)">'+uEsc(a.pessoa||'')+'</b></div>'
+          +(g.tot?'<div style="margin-top:8px;height:10px;border-radius:999px;background:var(--line);overflow:hidden"><div style="height:100%;width:'+pc+'%;background:'+(pc>=100?'#4ecb8f':'#d99a52')+'"></div></div><div style="font-size:14px;font-weight:700;margin-top:4px;color:'+(pc>=100?'#4ecb8f':'var(--ink)')+'">'+(pc>=100?'🎉 Pedido completo · ':'')+g.feito+' de '+g.tot+' peças bipadas</div>'
+            +'<div style="margin-top:6px;display:flex;flex-direction:column;gap:3px">'+(g.it||[]).map(function(i){ var ok=i.b>=i.q; return '<div style="font-size:12.5px;display:flex;gap:6px;color:'+(ok?'#4ecb8f':'var(--ink)')+'"><span style="width:14px">'+(ok?'✓':'○')+'</span><span style="flex:1"><b>'+uEsc(i.r)+'</b> · '+uEsc(i.c)+' · '+uEsc(i.t)+'</span><span>'+i.b+'/'+i.q+'</span></div>'; }).join('')+'</div>'
+            +(g.ult?'<div style="margin-top:6px;font-size:12.5px;color:'+(g.ok?'#4ecb8f':'#e5484d')+'">Último bip: '+uEsc(g.ult)+'</div>':'')
+            :'<div style="font-size:13px;color:var(--muted);margin-top:6px">Abriu a embalagem — ainda sem bipagem.</div>')+'</div>'; }).join('')
+        :'<div style="color:var(--muted);text-align:center;padding:16px;font-size:14px">Ninguém embalando agora.</div>')+'</div></div>';
+    grade='<div style="display:grid;grid-template-columns:repeat(3,minmax(220px,1fr)) minmax(280px,1.2fr);gap:12px;padding:14px 26px;align-items:start;overflow-x:auto">'
+      +colN(cols[0])+colN(cols[1])+'<div style="display:flex;flex-direction:column;gap:10px">'+secao(cols[2])+secao(cols[3])+secao(cols[4])+'</div>'+agora+'</div>'; }
   var foco=document.activeElement&&document.activeElement.id==='verQ';
   o.innerHTML=cab+tira+filtros+tot+grade+(tv?'':'<div style="padding:4px 18px 20px;font-size:12px;color:var(--muted)">Enviados dos últimos 30 dias. Valores não aparecem neste link.</div>'); verWire();
   if(foco&&$('verQ')){ $('verQ').focus(); var v=$('verQ').value; $('verQ').setSelectionRange(v.length,v.length); } }
@@ -7045,6 +7071,7 @@ function verWire(){ var F=VER.f;
   if($('verFull')) $('verFull').onclick=function(){ var el=document.documentElement; (el.requestFullscreen||el.webkitRequestFullscreen||function(){}).call(el); };
   if($('verQ')) $('verQ').oninput=function(){ F.q=this.value; clearTimeout(VER.tq); VER.tq=setTimeout(verRender,250); };
   if($('verQx')) $('verQx').onclick=function(){ F.q=''; verRender(); };
+  document.querySelectorAll('.verSec').forEach(function(h){ h.onclick=function(){ var k=h.getAttribute('data-k'); VER.abre=VER.abre||{}; VER.abre[k]=!VER.abre[k]; verRender(); }; });
   if($('verRep')) $('verRep').onchange=function(){ F.rep=this.value; verRender(); };
   if($('verCol')) $('verCol').onchange=function(){ F.col=this.value; verRender(); };
   if($('verAtr')) $('verAtr').onchange=function(){ F.atr=this.checked; verRender(); };
