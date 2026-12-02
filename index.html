@@ -884,7 +884,7 @@ async function txtsDoMatriz(files){ var out=[]; for(var i=0;i<files.length;i++){
     var sk=matchSlot(f.name); if(!sk||CONS[sk]) continue; // por enquanto só os relatórios inteiros (01, 02, 03, 10, 18…); os por período seguem em Excel
     try{ await new Promise(function(ok,ko){ ensureXLSX(ok,ko); }); var aoa=txtParaAoa(new TextDecoder('windows-1252').decode(await f.arrayBuffer()),f.lastModified,TXT_TIPOS[sk]);
       var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),'Planilha1');
-      out.push(new File([XLSX.write(wb,{type:'array',bookType:'xlsx'})],f.name.replace(/\.txt$/i,'.xlsx'),{lastModified:f.lastModified})); }catch(e){ toast('Não consegui ler '+f.name+': '+((e&&e.message)||e)); } }
+      var nf=new File([XLSX.write(wb,{type:'array',bookType:'xlsx'})],f.name.replace(/\.txt$/i,'.xlsx'),{lastModified:f.lastModified}); try{ Object.defineProperty(nf,'__orig',{value:f.name}); }catch(e){} out.push(nf); }catch(e){ toast('Não consegui ler '+f.name+': '+((e&&e.message)||e)); } }
   return out; }
 async function readDirHandle(h){
   toast('Lendo a pasta…');
@@ -1237,7 +1237,7 @@ function panelFileRows(pk){
     let stat,cls;
     if(!has){ stat='<span class="fx miss">\u2717 falta subir</span>'; cls='missing'; }
     else { const t=isToday(newest); stat='<span class="fx '+(t?'ok':'old')+'">'+(t?'\u2713':'\u26a0')+' '+(multi?a.length+' arq. · ':'')+fmtDay(newest)+(t?' (hoje)':' (antigo)')+'</span>'; cls=t?'okrow':'oldrow'; }
-    var nomes = has ? a.map(function(f){return f.name;}) : [], frescor=slotFreshTxt(s.key);
+    var nomes = has ? a.map(function(f){return f.__orig?f.__orig+' (convertido)':f.name;}) : [], frescor=slotFreshTxt(s.key);
     var disputa = (window.__SLOT_DISPUTA||{})[s.key];
     var avisoDup = (disputa&&disputa.length>1) ? '<div class="fdup" title="'+escapeHtml(disputa.join(' · '))+'">\u26a0 '+disputa.length+' arquivos da pasta casam com este slot — foi usado o mais recente</div>' : '';
     var nomeTxt = nomes.length ? '<div class="fname" title="'+escapeHtml(nomes.join(' · '))+'">'+escapeHtml(nomes.length>1?(nomes[0]+' +'+(nomes.length-1)):nomes[0])+'</div>' : '';
@@ -2686,6 +2686,7 @@ async function loadPublished(){
         var fc=new File([plainc],j.f.n,{type:j.f.t||'',lastModified:j.f.lm||0}); try{ Object.defineProperty(fc,'__prefp',{value:j.f.pp}); }catch(e){} (got[j.k]=got[j.k]||[])[ix]=fc; }
       else if(j.f.pp&&j.f.pv===2){ ct=await getEncBlob(j.f.pp); PRE_META[j.f.pp]={k:j.k,piv:j.f.piv,p:j.f.p,iv:j.f.iv,n:j.f.n,t:j.f.t,lm:j.f.lm}; (got[j.k]=got[j.k]||[])[ix]=preMarcador(j.f.pp,j.f.n,j.f.lm); }
       else { ct=await getEncBlob(j.f.p); var plain=await decBytes(b64d(SESSION.slots[j.k]),j.f.iv,ct); (got[j.k]=got[j.k]||[])[ix]=new File([plain],j.f.n,{type:j.f.t||'',lastModified:j.f.lm||0}); }
+      if(j.f.orig){ var _g=got[j.k]; if(_g&&_g[ix]) try{ Object.defineProperty(_g[ix],'__orig',{value:j.f.orig}); }catch(e){} }
       done++; mb+=ct.length/1048576;
       PUB.prog='Baixando os dados… '+done+' de '+jobs.length+' arquivos ('+mb.toFixed(1)+' MB)';
       // só o texto do progresso muda: redesenhar a tela inteira tiraria o botão "trocar" da mão de quem está escolhendo um arquivo
@@ -2739,12 +2740,12 @@ async function publishData(){
         var h=hexOf(await crypto.subtle.digest('SHA-256',bytes));
         var same=old.filter(function(x){return x.h===h&&prevSha[x.p];})[0];
         var ent;
-        if(same){ ent=Object.assign({},same,{n:nmP,lm:f.lastModified||same.lm}); nSame++; }
+        if(same){ ent=Object.assign({},same,{n:nmP,lm:f.lastModified||same.lm}); if(f.__orig) ent.orig=f.__orig; else delete ent.orig; nSame++; }
         else { var enc=await encBytes(raw,bytes); var p='f/'+hexOf(rnd(16))+'.bin';
           pubDataStatus('Enviando '+step+' de '+total+': '+uEsc(f.name)+' ('+(f.size/1048576).toFixed(1)+' MB)…');
           var bl=await gh('/git/blobs',{method:'POST',body:{content:b64e(enc.ct),encoding:'base64'}});
           newBlobs[p]=bl.sha; nUp++;
-          ent={n:nmP,t:nmP===f.name?(f.type||''):'application/octet-stream',lm:f.lastModified||0,sz:bytes.length,h:h,p:p,iv:enc.iv}; }
+          ent={orig:f.__orig||undefined,n:nmP,t:nmP===f.name?(f.type||''):'application/octet-stream',lm:f.lastModified||0,sz:bytes.length,h:h,p:p,iv:enc.iv}; }
         // dados prontos: o Excel é lido aqui, uma vez, e quem abre o painel recebe o resultado (não lê Excel nenhum)
         if(/\.(xlsx|xls|xlsm|csv)$/i.test(f.name)&&!(ent.pp&&prevSha[ent.pp]&&ent.pv===2)){
           pubDataStatus('Preparando os dados prontos '+step+' de '+total+': '+uEsc(f.name)+'…');
@@ -6918,7 +6919,7 @@ function kbVisaoMontar(){ var T=KB._todos||{}, R=KB.pedRep||{}, out=[], lim=Date
     var nfF=(KB.fat||{})[k], nf=nfF&&kbNfsDe(nfF.nf).length?kbNfsDe(nfF.nf).join(' / '):String(x.nf||'').replace(/[^0-9]/g,'');
     out.push({n:String(x.n),cli:x.cli||'',f:f,ent:x.data?_calISO(x.data):'',pe:(x.pe||(x.I||{}).pe)?1:0,tr:String((nfF&&nfF.envio)||x.modo||x.transp||(x.I||{}).transp||'').trim(),nf:nf,ra:String((D&&(D.rastreio||(D.retirada?'retirado'+(D.quemRet?' por '+D.quemRet:''):'')))||x.rastr||'').trim(),sa:sai?_calISO(sai):'',rep:R[String(x.n).replace(/\D/g,'')]||''}); });
   return out; }
-async function kbVisaoPublicar(forca){ var key=_kbKey(); if(!key||!ghToken()||KB_VIS.busy) return;
+async function kbVisaoPublicar(forca){ var key=_kbKey(); if(!key||!ghToken()||KB_VIS.busy||PUB.loading) return;
   var vk=KB.viewKey; if(!vk) return; // sem link criado ainda: nada a publicar
   var ped=kbVisaoMontar(); if(!ped.length) return; var hash=JSON.stringify(ped).length+':'+ped.map(function(p){ return p.n+p.f+p.nf+p.ra; }).join('').length+':'+JSON.stringify(KB_VIS.agora);
   var ag=Date.now(); if(!forca&&hash===KB_VIS.hash&&ag-KB_VIS.ult<10*60000) return;
@@ -6926,10 +6927,14 @@ async function kbVisaoPublicar(forca){ var key=_kbKey(); if(!key||!ghToken()||KB
   KB_VIS.busy=true;
   try{ var vkb=b64d(vk), sha=await _ckHead(), ant=null;
     if(sha){ var b=await _ckRead('exp/visao.json',sha); if(b){ try{ ant=await decJSON(vkb,JSON.parse(new TextDecoder().decode(b))); }catch(e){ ant=null; } } }
+    // só publica quem tem os dados mais novos: um computador com dados antigos não sobrescreve a TV — ele se atualiza sozinho
+    var dados=(PUB.manifest&&PUB.manifest.ts)||0;
+    if(ant&&ant.dados&&dados<ant.dados){ if(!KB_VIS.atu){ KB_VIS.atu=1; try{ Promise.resolve(atualizarDados()).then(function(){ KB_VIS.atu=0; },function(){ KB_VIS.atu=0; }); }catch(e){ KB_VIS.atu=0; } } return; }
+    try{ await kbMovCarregar(); }catch(e){} ped=kbVisaoMontar(); if(!ped.length) return; // estado do Kanban em dia (embalagem, faturamento, despacho de outros computadores)
     var me=(current&&current.name)||currentUserKey||'', lim=ag-20*60000;
     var agora=((ant&&ant.agora)||[]).filter(function(a){ return a.login!==me&&a.ts>lim; }); if(KB_VIS.agora) agora.push(Object.assign({login:me},KB_VIS.agora));
     var online=(ant&&ant.online)||{}; Object.keys(online).forEach(function(k){ if(online[k]<ag-15*60000) delete online[k]; }); online[me]=ag;
-    var doc={v:1,ts:ag,por:me,ped:ped,agora:agora,online:online};
+    var doc={v:1,ts:ag,por:me,dados:dados,ped:ped,agora:agora,online:online};
     var bl=await gh('/git/blobs',{method:'POST',body:{content:JSON.stringify(await encJSON(vkb,doc)),encoding:'utf-8'}});
     var body={tree:[{path:'exp/visao.json',mode:'100644',type:'blob',sha:bl.sha}]}; if(sha) body.base_tree=(await gh('/git/commits/'+sha)).tree.sha;
     var tr=await gh('/git/trees',{method:'POST',body:body});
