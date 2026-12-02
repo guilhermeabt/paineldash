@@ -6280,7 +6280,7 @@ function kbObsEditar(n,doArrasto){ var x=KB._todos&&KB._todos[n]; if(!x) return;
     +'<div id="obBipMsg" style="min-height:20px;margin-top:6px;font-size:13.5px"></div><div id="obCbSt" style="font-size:11.5px;color:var(--muted)"></div>'
     +tit('Itens do pedido')+'<div id="obItens">'+kbObsItensHTML(n,x,o.conf,B.c)+'</div>'
     +tit('Volumes')+'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">'+[1,2,3,4,5,6].map(function(k){ var on=(+o.q||1)===k; return '<button type="button" class="obQB" data-q="'+k+'" style="width:44px;height:40px;border-radius:9px;border:1px solid '+(on?'#4ecb8f':'var(--line)')+';background:'+(on?'rgba(78,203,143,.18)':'var(--surface2)')+';color:var(--ink);font-size:16px;font-weight:700;cursor:pointer">'+k+'</button>'; }).join('')+'</div>'
-    +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="obQ" type="number" min="1" max="999" value="'+(+o.q||1)+'" style="'+inp+';width:80px;text-align:center;font-weight:700">'+KB_OBS_TIPOS.map(function(t){ return pill('obT',t[0],t[1],o.t===t[0]); }).join('')+'</div>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="obQ" type="number" min="1" max="999" value="'+(+o.q||1)+'" style="'+inp+';width:80px;text-align:center;font-weight:700">'+'<span style="font-size:13.5px;color:var(--ink)">caixa(s)</span>'+'</div>'
     +tit('Envio')+'<div style="display:flex;gap:8px;flex-wrap:wrap">'+pill('obP','0','Completo',!o.parc)+pill('obP','1','⚠ Parcial',!!o.parc)+'</div>'
     +'<div id="obPW" style="margin-top:8px;'+(o.parc?'':'display:none')+'"><textarea id="obPT" rows="2" placeholder="O que vai agora / o que falta (referências, OPs). Ex.: ENVIANDO OP 59015 · FALTA OP 58453" style="'+inp+';resize:vertical">'+uEsc(o.parcTxt||'')+'</textarea></div>'
     +tit('Observação')+'<textarea id="obTx" rows="2" placeholder="Opcional. Ex.: aguardando pedido 907703" style="'+inp+';resize:vertical">'+uEsc(o.txt||'')+'</textarea>'
@@ -6318,8 +6318,8 @@ function kbObsEditar(n,doArrasto){ var x=KB._todos&&KB._todos[n]; if(!x) return;
   if(KB_V16.st!=='ok'||!KB.itensLido){ Promise.all([kbV16Ler(),KB.itensLido?null:kbItensLer()]).then(redesenha).catch(function(){}); }
   $('obPular').onclick=fechar; z.onclick=function(e){ if(e.target===z) fechar(); };
   if($('obApagar')) $('obApagar').onclick=function(){ if(!confirm('Apagar os dados de embalagem do pedido #'+n+'?')) return; fechar(); kbObsSalvar(n,null,0); };
-  $('obSalvar').onclick=function(){ var q=Math.round(+$('obQ').value||0), t=val('obT');
-    if(!t){ $('obErr').textContent='Escolha Caixa, Pacote ou Volume.'; return; } if(q<1){ $('obErr').textContent='Informe quantos volumes.'; return; }
+  $('obSalvar').onclick=function(){ var q=Math.round(+$('obQ').value||0), t='CX'; // embalagem é sempre em caixa
+     if(q<1){ $('obErr').textContent='Informe quantos volumes.'; return; }
     var L=kbObsLinhas(n), falta=L.filter(function(l){ return (B.c[l.k]||0)<l.qtd; }), fTxt=falta.map(function(l){ return l.ref+' '+(l.corD||l.cor)+' '+(l.lab||('T'+(l.pos+1)))+' ('+(B.c[l.k]||0)+' de '+l.qtd+')'; });
     if(!L.length){ if(!confirm('Não consegui conferir as peças (os itens do pedido não carregaram).\n\nFechar a embalagem assim mesmo?')) return; }
     else if(falta.length){ if(!confirm('⚠ Está faltando peça:\n\n'+fTxt.map(function(t){ return '  • '+t; }).join('\n')+'\n\nÉ isso mesmo? Você confirma fechar a embalagem com peça faltando?')) { foco(); return; }
