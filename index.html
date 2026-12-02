@@ -7049,14 +7049,14 @@ function verRender(){ var o=$('verApp'); if(!o) return; var tv=VER_MODO.modo==='
   if(tv){ VER.abre=VER.abre||{};
     var lista=function(k){ return L.filter(function(p){ return p.f===k; }).sort(function(a,b){ return (a.ent||'9').localeCompare(b.ent||'9'); }); };
     var colN=function(c){ var LL=lista(c[0]); if(c[0]==='emb') LL.sort(function(a,b){ return (agN[b.n]?1:0)-(agN[a.n]?1:0); });
-      return '<div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;min-height:120px"><div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)"><span style="width:9px;height:9px;border-radius:50%;background:'+c[2]+'"></span><b style="flex:1;font-size:16px">'+c[1]+'</b><span style="font-weight:700">'+LL.length+'</span></div>'
-        +'<div style="padding:8px;display:flex;flex-direction:column;gap:7px">'+(LL.length?LL.slice(0,MAX).map(card).join(''):'<div style="color:var(--muted);text-align:center;padding:12px;font-size:13px">Nenhum.</div>')+'</div></div>'; };
+      return '<div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;height:100%;min-height:0"><div style="flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)"><span style="width:9px;height:9px;border-radius:50%;background:'+c[2]+'"></span><b style="flex:1;font-size:16px">'+c[1]+'</b><span style="font-weight:700">'+LL.length+'</span></div>'
+        +'<div style="flex:1;min-height:0;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:7px">'+(LL.length?LL.slice(0,MAX).map(card).join(''):'<div style="color:var(--muted);text-align:center;padding:12px;font-size:13px">Nenhum.</div>')+'</div></div>'; };
     var secao=function(c){ var LL=lista(c[0]), ab=!!VER.abre[c[0]]||(!!F.q&&LL.length>0);
       return '<div style="background:var(--surface);border:1px solid var(--line);border-radius:12px"><div class="verSec" data-k="'+c[0]+'" style="cursor:pointer;display:flex;align-items:center;gap:8px;padding:10px 12px;'+(ab?'border-bottom:1px solid var(--line)':'')+'"><span style="width:9px;height:9px;border-radius:50%;background:'+c[2]+'"></span><b style="flex:1;font-size:15px">'+c[1]+'</b><span style="font-weight:700">'+LL.length+'</span><span style="color:var(--muted);font-size:13px">'+(ab?'▾':'▸')+'</span></div>'
         +(ab?'<div style="padding:8px;display:flex;flex-direction:column;gap:7px">'+(LL.length?LL.slice(0,MAX).map(card).join(''):'<div style="color:var(--muted);text-align:center;padding:10px;font-size:13px">Nenhum.</div>')+'</div>':'')+'</div>'; };
     var mm=function(ms){ var m=Math.max(0,Math.round(ms/60000)); return m<60?m+' min':Math.floor(m/60)+'h'+('0'+(m%60)).slice(-2); };
     var agEmb=ag.filter(function(a){ return a.area==='emb'; });
-    var agora='<div style="background:var(--surface);border:2px solid rgba(217,154,82,.55);border-radius:12px;display:flex;flex-direction:column"><div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)"><span style="font-size:16px">📦</span><b style="flex:1;font-size:16px">Agora na embalagem</b><span style="font-weight:700">'+agEmb.length+'</span></div><div style="padding:10px;display:flex;flex-direction:column;gap:10px">'
+    var agora='<div style="background:var(--surface);border:2px solid rgba(217,154,82,.55);border-radius:12px;display:flex;flex-direction:column;height:100%;min-height:0"><div style="flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)"><span style="font-size:16px">📦</span><b style="flex:1;font-size:16px">Agora na embalagem</b><span style="font-weight:700">'+agEmb.length+'</span></div><div style="flex:1;min-height:0;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:10px">'
       +(agEmb.length?agEmb.map(function(a){ var pp=(d.ped||[]).filter(function(p){ return p.n===a.n; })[0]||{}, g=a.prog||{}, pc=g.tot?Math.round(100*g.feito/g.tot):0;
         return '<div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface2)">'
           +'<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:20px">#'+uEsc(a.n)+'</b><span style="font-size:13px;color:#f5a524;font-weight:700">⏱ '+mm(Date.now()-(g.ini||a.ts))+'</span></div>'
@@ -7066,9 +7066,11 @@ function verRender(){ var o=$('verApp'); if(!o) return; var tv=VER_MODO.modo==='
             +(g.ult?'<div style="margin-top:6px;font-size:12.5px;color:'+(g.ok?'#4ecb8f':'#e5484d')+'">Último bip: '+uEsc(g.ult)+'</div>':'')
             :'<div style="font-size:13px;color:var(--muted);margin-top:6px">Abriu a embalagem — ainda sem bipagem.</div>')+'</div>'; }).join('')
         :'<div style="color:var(--muted);text-align:center;padding:16px;font-size:14px">Ninguém embalando agora.</div>')+'</div></div>';
-    grade='<div style="display:grid;grid-template-columns:repeat(3,minmax(220px,1fr)) minmax(280px,1.2fr);gap:12px;padding:14px 26px;align-items:start;overflow-x:auto">'
-      +colN(cols[0])+colN(cols[1])+'<div style="display:flex;flex-direction:column;gap:10px">'+secao(cols[2])+secao(cols[3])+secao(cols[4])+'</div>'+agora+'</div>'; }
+    grade='<div style="flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(220px,1fr)) minmax(280px,1.2fr);grid-template-rows:minmax(0,1fr);gap:12px;padding:14px 26px;align-items:stretch">'
+      +colN(cols[0])+colN(cols[1])+'<div style="height:100%;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px">'+secao(cols[2])+secao(cols[3])+secao(cols[4])+'</div>'+agora+'</div>'; }
   var foco=document.activeElement&&document.activeElement.id==='verQ';
+  if(tv){ o.style.display='flex'; o.style.flexDirection='column'; o.style.overflow='hidden'; } else { o.style.display=''; o.style.overflow='auto'; }
+  window.__rolCols=tv?[].slice.call(o.querySelectorAll('[style*="overflow-y:auto"]')).map(function(e){ return e.scrollTop; }):null; // mantém a rolagem de cada coluna quando a TV atualiza
   o.innerHTML=cab+tira+filtros+tot+grade+(tv?'':'<div style="padding:4px 18px 20px;font-size:12px;color:var(--muted)">Enviados dos últimos 30 dias. Valores não aparecem neste link.</div>'); verWire();
   if(foco&&$('verQ')){ $('verQ').focus(); var v=$('verQ').value; $('verQ').setSelectionRange(v.length,v.length); } }
 function verWire(){ var F=VER.f;
@@ -7076,6 +7078,7 @@ function verWire(){ var F=VER.f;
   if($('verFull')) $('verFull').onclick=function(){ var el=document.documentElement; (el.requestFullscreen||el.webkitRequestFullscreen||function(){}).call(el); };
   if($('verQ')) $('verQ').oninput=function(){ F.q=this.value; clearTimeout(VER.tq); VER.tq=setTimeout(verRender,250); };
   if($('verQx')) $('verQx').onclick=function(){ F.q=''; verRender(); };
+  if(VER_MODO.modo==='tv'&&window.__rolCols){ [].slice.call(document.querySelectorAll('#verApp [style*="overflow-y:auto"]')).forEach(function(e,i){ if(window.__rolCols[i]) e.scrollTop=window.__rolCols[i]; }); }
   document.querySelectorAll('.verSec').forEach(function(h){ h.onclick=function(){ var k=h.getAttribute('data-k'); VER.abre=VER.abre||{}; VER.abre[k]=!VER.abre[k]; verRender(); }; });
   if($('verRep')) $('verRep').onchange=function(){ F.rep=this.value; verRender(); };
   if($('verCol')) $('verCol').onchange=function(){ F.col=this.value; verRender(); };
