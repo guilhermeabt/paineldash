@@ -867,16 +867,22 @@ async function expandShopZips(list){
 }
 // Relatório do Matriz em .txt (separado por |): vira planilha no mesmo formato do .xls (1ª linha = data de geração,
 // coluna A vazia, números "1.234,56" viram número, o resto fica texto). Conferido com o 01: 0 células diferentes do Excel.
-function txtParaAoa(txt,lm){ var L=txt.split(/\r?\n/), H=null, out=[], buf=null;
+var TXT_TIPOS={"ops": {"Qtd Total": "n", "P1": "n"}, "sistema": {"Cadastramento": "d", "Previsão de Entrega": "d", "Previsao Entrega2": "d", "Qtde Original": "n", "Qtde Brindes": "n", "Qtde Orig. Sem Brindes": "n", "Qtde Entregar": "n", "Qtde Cancelado": "n", "Qtde Faturado": "n", "Produção Emitida": "n", "Qtde Devolvida": "n", "Vr Original": "n", "Vr Descontos": "n", "Vr Brindes": "n", "Vr Orig. sem Brindes": "n", "Vr Entregar": "n", "Vr Cancelado": "n", "Vr Faturado": "n", "Vr Devolvido": "n", "TotalFreteNFs": "n", "VrFrete": "n", "Desconto": "n", "Desconto 2": "n", "Desconto 3": "n", "% Comissao": "n", "Qtde entrou Estoque (Somente se Ped. p/ Estoque)": "n", "Prev. Próx. Fatur. Caixa": "n", "Custo Referencias": "n", "Custo Venda Prazo": "n", "% Lucratividade": "n"}, "pronta": {"Cadastramento": "d", "Previsão de Entrega": "d", "Previsao Entrega2": "d", "Qtde Original": "n", "Qtde Brindes": "n", "Qtde Orig. Sem Brindes": "n", "Qtde Entregar": "n", "Qtde Cancelado": "n", "Qtde Faturado": "n", "Produção Emitida": "n", "Qtde Devolvida": "n", "Vr Original": "n", "Vr Descontos": "n", "Vr Brindes": "n", "Vr Orig. sem Brindes": "n", "Vr Entregar": "n", "Vr Cancelado": "n", "Vr Faturado": "n", "Vr Devolvido": "n", "TotalFreteNFs": "n", "VrFrete": "n", "Desconto": "n", "Desconto 2": "n", "Desconto 3": "n", "% Comissao": "n", "Qtde entrou Estoque (Somente se Ped. p/ Estoque)": "n", "Prev. Próx. Fatur. Caixa": "n", "Custo Referencias": "n", "Custo Venda Prazo": "n", "% Lucratividade": "n"}, "ops_aberto": {"Qtde Total": "n", "Em Aberto": "n", "Inicio da Produção": "d", "Prev. Encerramento": "d"}, "estoque_pe": {"Total": "n", "S1": "n", "Sobra": "n", "Valor Total": "n"}}; // tipo de cada coluna no Excel do Matriz (n = número, d = data), tirado dos próprios .xls
+function _txNum(v){ v=String(v).trim(); if(!v) return ''; var x=+v.replace(/\./g,'').replace(',','.'); return isNaN(x)?v:x; }
+function _txData(v){ var m=/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+(\d{1,2}):(\d{2}))?$/.exec(String(v).trim()); if(!m) return null; var y=+m[3]; if(y<100) y+=y<50?2000:1900;
+  return {t:'n',v:Date.UTC(y,+m[2]-1,+m[1],m[4]?+m[4]:0,m[5]?+m[5]:0)/864e5+25569,z:m[4]?'dd/mm/yyyy hh:mm':'dd/mm/yyyy'}; }
+function txtParaAoa(txt,lm,tipos){ tipos=tipos||{}; var L=txt.split(/\r?\n/), H=null, out=[], buf=null;
   for(var i=0;i<L.length;i++){ var l=L[i]; if(!H){ if(l.indexOf('|')<0) continue; H=l.split('|'); while(H.length&&H[H.length-1]==='') H.pop(); continue; }
     buf=buf==null?l:buf+'\n'+l; var c=buf.split('|'); if(c.length<H.length&&i<L.length-1) continue; buf=null; if(!c.join('').trim()) continue;
-    out.push([''].concat(H.map(function(h,k){ var v=c[k]==null?'':c[k]; return /^-?\d{1,3}(\.\d{3})*,\d+$|^-?\d+,\d+$/.test(v)?+v.replace(/\./g,'').replace(',','.'):v; }))); }
-  var d=new Date(lm||Date.now()), serial=(d.getTime()-d.getTimezoneOffset()*60000)/864e5+25569;
-  return [[serial]].concat([[''].concat(H||[])],out); }
+    out.push([''].concat(H.map(function(h,k){ var v=c[k]==null?'':c[k], tp=tipos[String(h).trim()];
+      if(/^30\/12\/(18)?99( 00:00)?$/.test(String(v).trim())) return ''; // data vazia do Matriz
+      if(tp==='d'||tp==='n'){ var d=_txData(v); if(d) return d; return tp==='n'?_txNum(v):v; }
+      return /^-?\d{1,3}(\.\d{3})*,\d+$|^-?\d+,\d+$/.test(v)?_txNum(v):v; }))); }
+  var d=new Date(lm||Date.now()); return [[{t:'n',v:(d.getTime()-d.getTimezoneOffset()*60000)/864e5+25569,z:'dd/mm/yyyy hh:mm'}]].concat([[''].concat(H||[])],out); }
 async function txtsDoMatriz(files){ var out=[]; for(var i=0;i<files.length;i++){ var f=files[i];
     if(!/\.txt$/i.test(f.name)||/cod.*bar/i.test(f.name)){ out.push(f); continue; }
     var sk=matchSlot(f.name); if(!sk||CONS[sk]) continue; // por enquanto só os relatórios inteiros (01, 02, 03, 10, 18…); os por período seguem em Excel
-    try{ await new Promise(function(ok,ko){ ensureXLSX(ok,ko); }); var aoa=txtParaAoa(new TextDecoder('windows-1252').decode(await f.arrayBuffer()),f.lastModified);
+    try{ await new Promise(function(ok,ko){ ensureXLSX(ok,ko); }); var aoa=txtParaAoa(new TextDecoder('windows-1252').decode(await f.arrayBuffer()),f.lastModified,TXT_TIPOS[sk]);
       var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),'Planilha1');
       out.push(new File([XLSX.write(wb,{type:'array',bookType:'xlsx'})],f.name.replace(/\.txt$/i,'.xlsx'),{lastModified:f.lastModified})); }catch(e){ toast('Não consegui ler '+f.name+': '+((e&&e.message)||e)); } }
   return out; }
