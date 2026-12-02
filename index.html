@@ -6963,6 +6963,8 @@ function kbVisaoMontar(){ var T=KB._todos||{}, R=KB.pedRep||{}, out=[], lim=Date
     var nfF=(KB.fat||{})[k], nf=nfF&&kbNfsDe(nfF.nf).length?kbNfsDe(nfF.nf).join(' / '):String(x.nf||'').replace(/[^0-9]/g,'');
     out.push({n:String(x.n),cli:x.cli||'',f:f,ent:x.data?_calISO(x.data):'',pe:(x.pe||(x.I||{}).pe)?1:0,tr:String((nfF&&nfF.envio)||x.modo||x.transp||(x.I||{}).transp||'').trim(),nf:nf,ra:String((D&&(D.rastreio||(D.retirada?'retirado'+(D.quemRet?' por '+D.quemRet:''):'')))||x.rastr||'').trim(),sa:sai?_calISO(sai):'',rep:R[String(x.n).replace(/\D/g,'')]||'',ju:((KB.just||{})[k]||{}).m||''}); });
   return out; }
+// versão do código que monta a TV: um computador com o painel antigo aberto não sobrescreve a TV — ele se recarrega
+var KB_CV=2;
 async function kbVisaoPublicar(forca){ var key=_kbKey(); if(!key||!ghToken()||KB_VIS.busy||PUB.loading) return;
   var vk=KB.viewKey; if(!vk) return; // sem link criado ainda: nada a publicar
   var ped=kbVisaoMontar(); if(!ped.length) return; var hash=JSON.stringify(ped).length+':'+ped.map(function(p){ return p.n+p.f+p.nf+p.ra; }).join('').length+':'+JSON.stringify(KB_VIS.agora);
@@ -6974,11 +6976,12 @@ async function kbVisaoPublicar(forca){ var key=_kbKey(); if(!key||!ghToken()||KB
     // só publica quem tem os dados mais novos: um computador com dados antigos não sobrescreve a TV — ele se atualiza sozinho
     var dados=(PUB.manifest&&PUB.manifest.ts)||0;
     if(ant&&ant.dados&&dados<ant.dados){ if(!KB_VIS.atu){ KB_VIS.atu=1; try{ Promise.resolve(atualizarDados()).then(function(){ KB_VIS.atu=0; },function(){ KB_VIS.atu=0; }); }catch(e){ KB_VIS.atu=0; } } return; }
+    if(ant&&(ant.cv||0)>KB_CV){ if(!KB_VIS.rel){ KB_VIS.rel=1; var rl=function(){ if($('kbObsM')||$('kbFatM')||$('kbDet')||$('kbDespM')||$('kbNotaM')||$('kbQuemM')||$('kbJustM')){ setTimeout(rl,30000); return; } location.reload(); }; try{ toast('O painel foi atualizado — recarregando…'); }catch(e){} setTimeout(rl,3000); } return; }
     try{ await kbMovCarregar(); }catch(e){} ped=kbVisaoMontar(); if(!ped.length) return; // estado do Kanban em dia (embalagem, faturamento, despacho de outros computadores)
     var me=(current&&current.name)||currentUserKey||'', lim=ag-20*60000;
     var agora=((ant&&ant.agora)||[]).filter(function(a){ return a.login!==me&&a.ts>lim; }); if(KB_VIS.agora) agora.push(Object.assign({login:me},KB_VIS.agora));
     var online=(ant&&ant.online)||{}; Object.keys(online).forEach(function(k){ if(online[k]<ag-15*60000) delete online[k]; }); online[me]=ag;
-    var doc={v:1,ts:ag,por:me,dados:dados,ped:ped,agora:agora,online:online};
+    var doc={v:1,cv:KB_CV,ts:ag,por:me,dados:dados,ped:ped,agora:agora,online:online};
     var bl=await gh('/git/blobs',{method:'POST',body:{content:JSON.stringify(await encJSON(vkb,doc)),encoding:'utf-8'}});
     var body={tree:[{path:'exp/visao.json',mode:'100644',type:'blob',sha:bl.sha}]}; if(sha) body.base_tree=(await gh('/git/commits/'+sha)).tree.sha;
     var tr=await gh('/git/trees',{method:'POST',body:body});
