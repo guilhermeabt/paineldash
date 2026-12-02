@@ -890,7 +890,7 @@ async function updateFromFolder(){
 }
 function scanFolder(list){
   var arr=[...list].filter(function(f){var rp=f.webkitRelativePath||'';return !rp||rp.split('/').length<=2;}); // só arquivos direto na pasta
-  const files=arr.filter(f=>/\.(xlsx|xls|csv)$/i.test(f.name));
+  const files=arr.filter(f=>/\.(xlsx|xls|csv)$/i.test(f.name)||(/\.txt$/i.test(f.name)&&/cod.*bar/i.test(f.name))); // .txt só o Cod Bar (códigos de barras)
   const vis=visibleSlots(current).map(s=>s.key);
   window.__SLOT_DISPUTA={};
   const cands={};
