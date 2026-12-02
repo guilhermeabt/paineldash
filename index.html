@@ -7017,8 +7017,6 @@ function verRender(){ var o=$('verApp'); if(!o) return; var tv=VER_MODO.modo==='
   var reps=[]; d.ped.forEach(function(p){ if(p.rep&&reps.indexOf(p.rep)<0) reps.push(p.rep); }); reps.sort();
   var sel='background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:8px 10px;font-size:13.5px';
   // TV: a busca fica na linha do "On-line agora", à direita (não ocupa espaço do Kanban)
-  var tvBusca=tv?'<div style="margin-left:auto;display:flex;gap:6px;align-items:center"><input id="verQ" type="search" placeholder="🔎 Buscar pedido, cliente, NF…" value="'+uEsc(F.q)+'" style="'+sel+';width:300px;font-size:15px;padding:7px 12px">'+(F.q?'<button class="ubtn" id="verQx" style="padding:7px 12px;font-size:13px">Limpar</button>':'')+'</div>':'';
-  var tvUlt=tv?(function(){ var R=Object.keys(MU).filter(function(n){ return Date.now()-MU[n].ts<20*60000; }).sort(function(a,b){ return MU[b].ts-MU[a].ts; }).slice(0,4); return R.length?'<div style="font-size:14px;color:var(--muted)">✨ '+R.map(function(n){ return '<b style="color:#4ecb8f">#'+uEsc(n)+'</b> → '+uEsc(nomeCol(MU[n].para)); }).join(' · ')+'</div>':''; })():'';
   var filtros=tv?''
     :'<div style="display:flex;gap:8px;flex-wrap:wrap;padding:12px 18px"><input id="verQ" type="search" placeholder="Buscar pedido, cliente, NF, rastreio…" value="'+uEsc(F.q)+'" style="'+sel+';flex:1;min-width:200px">'
     +'<select id="verRep" style="'+sel+'"><option value="">Vendedor: todos</option>'+reps.map(function(r){ return '<option'+(F.rep===r?' selected':'')+'>'+uEsc(r)+'</option>'; }).join('')+'</select>'
@@ -7027,7 +7025,20 @@ function verRender(){ var o=$('verApp'); if(!o) return; var tv=VER_MODO.modo==='
   var on=Object.keys(d.online||{}).filter(function(k){ return Date.now()-d.online[k]<15*60000; });
   var tira=tv?'<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;padding:12px 26px;border-bottom:1px solid var(--line);font-size:15px">'
       +'<div><span style="color:var(--muted)">On-line agora:</span> '+(on.length?on.map(function(n){ return '<b style="color:#4ecb8f">● '+uEsc(n)+'</b>'; }).join(' '):'<span style="color:var(--muted)">ninguém com o Kanban aberto</span>')+'</div>'
-      +(ag.length?ag.map(function(a){ return '<div style="background:rgba(245,165,36,.12);border:1px solid rgba(245,165,36,.5);border-radius:9px;padding:6px 12px">'+(a.area==='fat'?'🧾':'📦')+' <b>'+uEsc(a.pessoa)+'</b> — '+(a.area==='fat'?'faturamento':'embalagem')+' do <b>#'+uEsc(a.n)+'</b> <span style="color:var(--muted)">desde '+hm(a.ts)+'</span></div>'; }).join(''):'<div style="color:var(--muted)">Nenhum faturamento ou embalagem aberto agora.</div>')+tvUlt+tvBusca+'</div>':'';
+      +(ag.length?ag.map(function(a){ return '<div style="background:rgba(245,165,36,.12);border:1px solid rgba(245,165,36,.5);border-radius:9px;padding:6px 12px">'+(a.area==='fat'?'🧾':'📦')+' <b>'+uEsc(a.pessoa)+'</b> — '+(a.area==='fat'?'faturamento':'embalagem')+' do <b>#'+uEsc(a.n)+'</b> <span style="color:var(--muted)">desde '+hm(a.ts)+'</span></div>'; }).join(''):'<div style="color:var(--muted)">Nenhum faturamento ou embalagem aberto agora.</div>')+'</div>':'';
+  if(tv){ // TV: cabeçalho inteiro numa linha só (≈ 10% da tela)
+    var dx=new Date(), dds=['dom','seg','ter','qua','qui','sex','sáb'][dx.getDay()]+' '+('0'+dx.getDate()).slice(-2)+'/'+('0'+(dx.getMonth()+1)).slice(-2);
+    var mm2=function(ms){ var m=Math.max(0,Math.round(ms/60000)); return m<60?m+' min':Math.floor(m/60)+'h'+('0'+(m%60)).slice(-2); };
+    cab='<div style="display:flex;align-items:center;gap:12px;flex-wrap:nowrap;white-space:nowrap;padding:8px 20px;border-bottom:1px solid var(--line);overflow:hidden">'
+      +'<span class="logo-dash" style="font-size:22px">Dash<sup>&reg;</sup></span><b style="font-size:17px">Expedição ao vivo</b>'
+      +'<span style="flex:1 1 auto;min-width:0;overflow:hidden;display:flex;gap:10px;align-items:center"><span style="display:flex;gap:8px;align-items:center;font-size:13px;flex-shrink:0" title="On-line agora">'+(on.length?on.map(function(n){ return '<span style="color:#4ecb8f;font-weight:600">● '+uEsc(n)+'</span>'; }).join(''):'<span style="color:var(--muted)">ninguém on-line</span>')+'</span>'
+      +ag.map(function(a){ return '<span style="font-size:12.5px;background:rgba(245,165,36,.12);border:1px solid rgba(245,165,36,.5);border-radius:7px;padding:3px 8px">'+(a.area==='fat'?'🧾':'📦')+' <b>'+uEsc(a.pessoa)+'</b> #'+uEsc(a.n)+' <span style="color:var(--muted)">'+mm2(Date.now()-a.ts)+'</span></span>'; }).join('')+'</span>'
+      +'<span style="display:flex;gap:4px;align-items:center"><input id="verQ" type="search" placeholder="🔎 Buscar" value="'+uEsc(F.q)+'" style="'+sel+';width:170px;font-size:13px;padding:5px 9px">'+(F.q?'<button class="ubtn" id="verQx" title="Limpar" style="padding:4px 8px;font-size:12px">✕</button>':'')+'</span>'
+      +'<span style="font-size:14px;color:var(--muted)">'+dds+'</span><b style="font-size:26px;font-variant-numeric:tabular-nums">'+hm(Date.now())+'</b>'
+      +'<span style="font-size:11.5px;color:var(--muted);line-height:1.2;text-align:right">dados<br><b style="color:var(--ink)">'+(d.ts?hm(d.ts):'—')+'</b></span>'
+      +'<button class="ubtn" id="verAtu" title="Atualizar agora" style="padding:5px 9px;font-size:14px"'+(VER.buscando?' disabled':'')+'>'+(VER.buscando?'⏳':'↻')+'</button>'
+      +'<button class="ubtn" id="verFull" title="Tela cheia" style="padding:5px 9px;font-size:14px">⛶</button></div>';
+    tira=''; }
   var tot='';
   if(!tv){ var B=d.ped.filter(function(p){ var q=_en(F.q||''); if(q&&_en(p.n+' '+p.cli+' '+p.nf+' '+p.ra).indexOf(q)<0) return false; if(F.rep&&p.rep!==F.rep) return false; return true; }), hojeIso=_calISO(new Date());
     var envH=B.filter(function(p){ return p.f==='env'&&p.sa===hojeIso; }), envAtr=envH.filter(function(p){ return p.ent&&p.ent<p.sa; }).length;
