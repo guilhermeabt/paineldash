@@ -5781,6 +5781,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
   [prod,pront,emb,env].forEach(function(L){ L.forEach(function(x){ var m=M[x.n], c=x._o; x._mov=null; if(m&&m.base===x._o&&m.para!==x._o&&dest[m.para]){ c=m.para; x._mov=m; } dest[c].push(x); }); });
   Object.keys(dest).forEach(function(c){ var mv=dest[c].filter(function(x){ return x._mov; }).sort(function(a,b){ return b._mov.ts-a._mov.ts; }); dest[c]=mv.concat(dest[c].filter(function(x){ return !x._mov; })); });
   KB._todos=todos; setTimeout(function(){ kbVisaoAgendar(false); },3000);
+  setTimeout(function(){ kbNfRelBuscar(prod.concat(pront,emb).filter(function(x){ var c=x._mov?x._mov.para:x._o; return c==='pronto'||c==='emb'; })); },1500);
   // data de entrega e informações do relatório em todos os cartões
   [prod,pront,emb,env].forEach(function(L){ L.forEach(function(x){ var I=INFO[x.n]||{}; x.I=I; if(!x.ops) x.ops=OPS[x.n]||[]; x._auto=''; var faN=(KB.fat||{})[x.n]; if(faN&&String(faN.nf||'').trim()){ x.nfFat=String(faN.nf).trim(); x.nf='NF '+x.nfFat; } x.data=_kbData(I.prev)||x.prev||x.ent||x.dm||DM[x.n]||PV[x.n]||null; if(x.valor==null&&I.valor!=null) x.valor=+I.valor||0; if(!x.transp&&I.transp) x.transp=I.transp; if(!x.cli&&I.cliente) x.cli=I.cliente; }); });
   // etapas do pedido: com NF + embalagem fechada vai para "Aguardando etiqueta / coleta"; com a etiqueta (ou o ok de despacho) vai para Enviados
@@ -7337,7 +7338,7 @@ function kbAudModal(n,linhasTodas){ var a=(KB.aud||{})[n]; if(!a||!a.res) return
     var reg=Object.assign({},a,{dign:Object.assign({},a.dign||{})}); reg.dign[k]={ts:Date.now(),por:(current&&current.name)||currentUserKey||'',quem:q};
     kbAudSalvar(n,reg,{n:n,cli:((KB._todos||{})[n]||{}).cli,tipo:'auditoria',area:'Faturamento',quem:q,acao:'divergência ignorada',det:c?c.t:k}).then(function(){ kbAgoraFim(); kbAudModal(n,linhasTodas); }); }); }; }); }
 
-function kbDetBotoes(x){ var n=x.n, f=(KB.fat||{})[n], o=(KB.obs||{})[n], nfs=kbNfsDe(f&&f.nf), au=kbAudSit(n), ag=kbAgenda(n), pode=kbPodeMover();
+function kbDetBotoes(x){ var n=x.n, f=(KB.fat||{})[n], o=(KB.obs||{})[n], nfs=kbNfsDe(f&&f.nf).length?kbNfsDe(f&&f.nf):kbNfsDe(kbNfRel(n)), au=kbAudSit(n), ag=kbAgenda(n), pode=kbPodeMover();
   var fOk=nfs.length>0, eOk=!!(o&&(o.fechado||o.ts));
   var sub=function(t,c){ return '<div style="font-size:12.5px;color:'+c+';margin-top:3px;line-height:1.35">'+t+'</div>'; };
   var fSub=fOk?sub('NF '+uEsc(nfs.join(' / ')),'#4ecb8f'):f?sub('Falta: '+uEsc(kbFatPend(f).join(', ')||'a NF'),'#f5a524'):sub('Ainda não preenchido','var(--muted)');
@@ -7440,8 +7441,17 @@ function kbOpsConta(x){ var ops=x.ops||(KB._ops||{})[x.n]||[], faltam=ops.filter
 function kbDestacar(n){ KB.destaque={n:String(n),ts:Date.now(),rolou:false}; }
 function kbColunaDe(n){ var x=(KB._todos||{})[n]; if(!x) return ''; return KB_FASE[x._auto||(x._mov?x._mov.para:x._o)]||''; }
 function kbColRec(c){ if(!KB.colRec){ try{ KB.colRec=JSON.parse(localStorage.getItem('kb_col_rec')||'{}'); }catch(e){ KB.colRec={}; } } return !!KB.colRec[c]; }
+// NF do pedido achada nos relatórios do dia (09): vale como "nota feita" mesmo que ninguém tenha preenchido o faturamento
+var KB_NFREL={sig:'',map:{},fila:false};
+function kbNfRel(n){ var r=KB_NFREL.map[n]; return r&&r.nf?r.nf:''; }
+function kbNfRelBuscar(L){ var sig=String((PUB.manifest||{}).ts||''); if(KB_NFREL.sig!==sig) KB_NFREL={sig:sig,map:{},fila:false};
+  if(KB_NFREL.fila) return; var falta=L.filter(function(x){ var f=(KB.fat||{})[x.n]; return !(x.n in KB_NFREL.map)&&!kbNfsDe(f&&f.nf).length&&!x.nfFat; }); if(!falta.length) return;
+  KB_NFREL.fila=true;
+  (async function(){ var achou=false;
+    for(var i=0;i<falta.length;i++){ var n=falta[i].n; try{ var r=await kbNfDoPedido(n); KB_NFREL.map[n]=r?{nf:String(r.nf),em:r.em||0}:null; if(r) achou=true; }catch(e){ KB_NFREL.map[n]=null; } }
+    KB_NFREL.fila=false; if(achou){ try{ var kv=$('kanView'); if(kv&&kv.style.display!=='none'&&!$('kbObsM')&&!$('kbFatM')&&!$('kbDet')&&!$('kbDespM')&&!$('kbNotaM')&&!$('kbQuemM')) kbRender(); }catch(e){} } })(); }
 function kbEtapas(x){ var f=(KB.fat||{})[x.n], o=(KB.obs||{})[x.n], d=(KB.desp||{})[x.n], ret=!!(f&&/RETIRADA/i.test(f.envio||''));
-  var nf=kbNfsDe(f&&f.nf).join(' / ')||_kbNfNum(x.nfFat||'');
+  var nf=kbNfsDe(f&&f.nf).join(' / ')||_kbNfNum(x.nfFat||'')||kbNfRel(x.n);
   return {nf:nf, emb:!!(o&&(o.fechado||o.ts)), embTxt:o?_kbObsVol(o)+(o.parc?' · parcial':'')+(o.dur?' · ⏱ '+_kbDur(o.dur):''):'', desp:d||null, ret:ret}; }
 function kbEtapasHTML(x){ var e=x._etapas||kbEtapas(x), d=e.desp;
   var it=function(ok,ic,t){ return '<div style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:'+(ok?'#4ecb8f':'var(--muted)')+'"><span style="width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:'+(ok?'rgba(78,203,143,.2)':'transparent')+';border:1px solid '+(ok?'#4ecb8f':'var(--line)')+'">'+(ok?'✓':'')+'</span>'+ic+' '+t+'</div>'; };
