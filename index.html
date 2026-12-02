@@ -6892,7 +6892,7 @@ async function kbVisaoPublicar(forca){ var key=_kbKey(); if(!key||!ghToken()||KB
   var vk=KB.viewKey; if(!vk) return; // sem link criado ainda: nada a publicar
   var ped=kbVisaoMontar(); if(!ped.length) return; var hash=JSON.stringify(ped).length+':'+ped.map(function(p){ return p.n+p.f+p.nf+p.ra; }).join('').length+':'+JSON.stringify(KB_VIS.agora);
   var ag=Date.now(); if(!forca&&hash===KB_VIS.hash&&ag-KB_VIS.ult<10*60000) return;
-  if(!forca&&ag-KB_VIS.ult<4*60000) return;
+  if(!forca&&ag-KB_VIS.ult<60000) return;
   KB_VIS.busy=true;
   try{ var vkb=b64d(vk), sha=await _ckHead(), ant=null;
     if(sha){ var b=await _ckRead('exp/visao.json',sha); if(b){ try{ ant=await decJSON(vkb,JSON.parse(new TextDecoder().decode(b))); }catch(e){ ant=null; } } }
@@ -6909,7 +6909,7 @@ async function kbVisaoPublicar(forca){ var key=_kbKey(); if(!key||!ghToken()||KB
   catch(e){}
   finally{ KB_VIS.busy=false; } }
 // mantém "on-line" e o retrato em dia enquanto o Kanban está aberto
-setInterval(function(){ var kv=$('kanView'); if(kv&&kv.style.display!=='none'&&KB._todos) kbVisaoPublicar(false); },5*60000);
+setInterval(function(){ var kv=$('kanView'); if(kv&&kv.style.display!=='none'&&KB._todos) kbVisaoPublicar(false); },60000);
 async function kbViewKeySalvar(novo,tent){ var key=_kbKey(); if(!key||!ghToken()) throw new Error('sem token'); tent=tent||0;
   while(KB_SYNC) await new Promise(function(r){ setTimeout(r,400); });
   KB_SYNC=true; var outra=false;
@@ -6950,10 +6950,10 @@ async function verBuscar(){ var u='https://api.github.com/repos/'+GH_REPO.owner+
   return decJSON(b64d(VER_MODO.k),JSON.parse(txt)); }
 function verIniciar(){ document.title=VER_MODO.modo==='tv'?'Dash · Expedição ao vivo':'Dash · Onde está meu pedido';
   var o=document.createElement('div'); o.id='verApp'; o.style.cssText='position:fixed;inset:0;z-index:100000;background:var(--bg);overflow:auto;color:var(--ink)'; document.body.appendChild(o);
-  var ciclo=function(){ verBuscar().then(function(d){ var ant=VER.antF||null, novo={}; VER.mud=VER.mud||{};
+  var ciclo=function(){ VER.buscando=true; verBuscar().then(function(d){ VER.conf=Date.now(); var ant=VER.antF||null, novo={}; VER.mud=VER.mud||{};
     (d.ped||[]).forEach(function(p){ novo[p.n]=p.f; if(ant&&ant[p.n]&&ant[p.n]!==p.f) VER.mud[p.n]={de:ant[p.n],para:p.f,ts:Date.now()}; });
-    VER.antF=novo; VER.d=d; VER.erro=''; },function(e){ VER.erro=(e&&e.name==='OperationError')?'Este link não vale mais (foi gerado um novo). Peça o link atualizado.':((e&&e.message)||String(e)); }).then(verRender); };
-  ciclo(); VER.t=setInterval(ciclo,VER_MODO.modo==='tv'?60000:120000); setInterval(verRender,30000); }
+    VER.antF=novo; VER.d=d; VER.erro=''; VER.buscando=false; },function(e){ VER.buscando=false; VER.erro=(e&&e.name==='OperationError')?'Este link não vale mais (foi gerado um novo). Peça o link atualizado.':((e&&e.message)||String(e)); }).then(verRender); };
+  VER.ciclo=ciclo; ciclo(); VER.t=setInterval(ciclo,60000); setInterval(verRender,30000); }
 function verRender(){ var o=$('verApp'); if(!o) return; var tv=VER_MODO.modo==='tv', d=VER.d, F=VER.f;
   var hoje=new Date(); hoje.setHours(0,0,0,0); var dt=function(iso){ if(!iso) return null; var p=iso.split('-'); return new Date(+p[0],+p[1]-1,+p[2]); };
   var dm=function(iso){ var x=dt(iso); return x?('0'+x.getDate()).slice(-2)+'/'+('0'+(x.getMonth()+1)).slice(-2):''; };
@@ -6961,6 +6961,8 @@ function verRender(){ var o=$('verApp'); if(!o) return; var tv=VER_MODO.modo==='
   var cab='<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:'+(tv?'18px 26px':'16px 18px')+';border-bottom:1px solid var(--line)"><span class="logo-dash" style="font-size:'+(tv?'30px':'24px')+'">Dash<sup>&reg;</sup></span><div style="flex:1"><div style="font-size:'+(tv?'22px':'18px')+';font-weight:700">'+(tv?'Expedição ao vivo':'Onde está o pedido')+'</div><div style="font-size:12.5px;color:var(--muted)">'+(d?'Atualizado às '+hm(d.ts)+' · só para visualização':'')+'</div></div>'
     +'<div style="text-align:right;line-height:1.15"><div style="font-size:'+(tv?'26px':'17px')+';font-weight:600">'+uEsc((function(){ var x=new Date(), t=x.toLocaleDateString('pt-BR',{weekday:'long'})+', '+x.getDate()+' de '+x.toLocaleDateString('pt-BR',{month:'long'})+' de '+x.getFullYear(); return t.charAt(0).toUpperCase()+t.slice(1); })())+'</div>'
       +'<div style="font-size:'+(tv?'44px':'28px')+';font-weight:700;font-variant-numeric:tabular-nums">'+hm(Date.now())+'</div></div>'
+    +'<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><button class="ubtn" id="verAtu" style="padding:8px 12px"'+(VER.buscando?' disabled':'')+'>'+(VER.buscando?'⏳ Atualizando…':'↻ Atualizar agora')+'</button>'
+      +'<span style="font-size:'+(tv?'13px':'11.5px')+';color:var(--muted);text-align:right">Dados do painel: <b style="color:var(--ink)">'+(d&&d.ts?hm(d.ts):'—')+'</b>'+(VER.conf?' · conferido '+hm(VER.conf):'')+'</span></div>'
     +(tv?'<button class="ubtn" id="verFull" style="padding:8px 12px">⛶ Tela cheia</button>':'')+'</div>';
   if(!d){ o.innerHTML=cab+'<div style="padding:30px;color:'+(VER.erro?'var(--danger)':'var(--muted)')+';font-size:15px">'+(VER.erro?uEsc(VER.erro):'Carregando…')+'</div>'; verWire(); return; }
   var L=d.ped.filter(function(p){ var q=_en(F.q||''); if(q&&_en(p.n+' '+p.cli+' '+p.nf+' '+p.ra).indexOf(q)<0) return false; if(F.rep&&p.rep!==F.rep) return false; if(F.col&&p.f!==F.col) return false; if(F.hoje&&!(p.f==='env'&&p.sa===_calISO(new Date()))) return false;
@@ -7011,6 +7013,7 @@ function verRender(){ var o=$('verApp'); if(!o) return; var tv=VER_MODO.modo==='
   o.innerHTML=cab+tira+filtros+tot+grade+(tv?'':'<div style="padding:4px 18px 20px;font-size:12px;color:var(--muted)">Enviados dos últimos 30 dias. Valores não aparecem neste link.</div>'); verWire();
   if(foco&&$('verQ')){ $('verQ').focus(); var v=$('verQ').value; $('verQ').setSelectionRange(v.length,v.length); } }
 function verWire(){ var F=VER.f;
+  if($('verAtu')) $('verAtu').onclick=function(){ if(VER.ciclo&&!VER.buscando){ VER.ciclo(); verRender(); } };
   if($('verFull')) $('verFull').onclick=function(){ var el=document.documentElement; (el.requestFullscreen||el.webkitRequestFullscreen||function(){}).call(el); };
   if($('verQ')) $('verQ').oninput=function(){ F.q=this.value; clearTimeout(VER.tq); VER.tq=setTimeout(verRender,250); };
   if($('verQx')) $('verQx').onclick=function(){ F.q=''; verRender(); };
