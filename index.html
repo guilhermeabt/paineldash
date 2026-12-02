@@ -6255,11 +6255,11 @@ function kbBipCasa(pc,L,C){ var cand=L.filter(function(l){ return _refSemPE(l.re
   if(pc.tam){ var ex=cand.filter(function(l){ return l.lab&&_nzC(l.lab)===_nzC(pc.tam); }); if(ex.length) cand=ex; else if(cand.every(function(l){ return l.lab; })) return {st:'tam',cand:cand}; }
   var livre=cand.filter(function(l){ return (C[l.k]||0)<l.qtd; }); if(!livre.length) return {st:'mais',cand:cand};
   return {st:'ok',l:livre[0]}; }
-function kbBeep(ok){ if(ok==='win') return kbBeepVitoria(); try{ var A=window.AudioContext||window.webkitAudioContext, a=new A(), o=a.createOscillator(), g=a.createGain(); o.type=ok?'sine':'square'; o.frequency.value=ok?880:200; g.gain.value=.12; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime+(ok?.12:.5)); setTimeout(function(){ try{ a.close(); }catch(e){} },900); }catch(e){} }
+function kbBeep(ok){ if(ok==='win') return kbBeepVitoria(); try{ var A=window.AudioContext||window.webkitAudioContext, a=new A(), o=a.createOscillator(), g=a.createGain(); o.type=ok?'sine':'square'; o.frequency.value=ok?880:200; g.gain.value=.156; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime+(ok?.12:.5)); setTimeout(function(){ try{ a.close(); }catch(e){} },900); }catch(e){} }
 // som de vitória: arpejo subindo (dó-mi-sol-dó) quando a última peça do pedido é bipada
 function kbBeepVitoria(){ try{ var A=window.AudioContext||window.webkitAudioContext, a=new A(), t=a.currentTime;
   [523.25,659.25,783.99,1046.5].forEach(function(f,i){ var o=a.createOscillator(), g=a.createGain(), t0=t+i*0.13, d=i===3?0.55:0.16;
-    o.type='triangle'; o.frequency.value=f; g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(0.2,t0+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t0+d);
+    o.type='triangle'; o.frequency.value=f; g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(0.26,t0+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t0+d);
     o.connect(g); g.connect(a.destination); o.start(t0); o.stop(t0+d+0.05); });
   setTimeout(function(){ try{ a.close(); }catch(e){} },1500); }catch(e){} }
 function kbObsItensHTML(n,x,conf,C){ C=C||{}; var L=kbObsLinhas(n);
