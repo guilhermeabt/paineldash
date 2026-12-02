@@ -823,7 +823,7 @@ function _bigDel(k){ _bigTx(function(st){ st.delete(k); }).catch(function(){}); 
     .then(function(){ BIG_ON=true; clearTimeout(t); fim(); }, function(e){ BIG_MEM={}; try{ console.warn('IndexedDB indisponível, sigo no localStorage:',e); }catch(x){} clearTimeout(t); fim(); }); }); })();
 async function collectFiles(handle,acc,depth){
   for await (const e of handle.values()){
-    if(e.kind==='file'){ if(/\.(xlsx|xls|csv)$/i.test(e.name)||(/\.txt$/i.test(e.name)&&/cod.*bar/i.test(e.name))||SHOP_ZIPS.some(z=>z.re.test(e.name))){ try{ acc.push(await e.getFile()); }catch(_){}} }
+    if(e.kind==='file'){ if(/\.(xlsx|xls|csv)$/i.test(e.name)||(/\.txt$/i.test(e.name)&&(/cod.*bar/i.test(e.name)||/^\d{2}_/.test(e.name)))||SHOP_ZIPS.some(z=>z.re.test(e.name))){ try{ acc.push(await e.getFile()); }catch(_){}} }
   }
 }
 /* Zips baixados do Shopify: o painel abre o zip e usa o CSV de dentro, com o nome da Base.
@@ -865,14 +865,29 @@ async function expandShopZips(list){
   if(bad.length) toast('Não consegui abrir: '+bad.join(', '));
   return out;
 }
+// Relatório do Matriz em .txt (separado por |): vira planilha no mesmo formato do .xls (1ª linha = data de geração,
+// coluna A vazia, números "1.234,56" viram número, o resto fica texto). Conferido com o 01: 0 células diferentes do Excel.
+function txtParaAoa(txt,lm){ var L=txt.split(/\r?\n/), H=null, out=[], buf=null;
+  for(var i=0;i<L.length;i++){ var l=L[i]; if(!H){ if(l.indexOf('|')<0) continue; H=l.split('|'); while(H.length&&H[H.length-1]==='') H.pop(); continue; }
+    buf=buf==null?l:buf+'\n'+l; var c=buf.split('|'); if(c.length<H.length&&i<L.length-1) continue; buf=null; if(!c.join('').trim()) continue;
+    out.push([''].concat(H.map(function(h,k){ var v=c[k]==null?'':c[k]; return /^-?\d{1,3}(\.\d{3})*,\d+$|^-?\d+,\d+$/.test(v)?+v.replace(/\./g,'').replace(',','.'):v; }))); }
+  var d=new Date(lm||Date.now()), serial=(d.getTime()-d.getTimezoneOffset()*60000)/864e5+25569;
+  return [[serial]].concat([[''].concat(H||[])],out); }
+async function txtsDoMatriz(files){ var out=[]; for(var i=0;i<files.length;i++){ var f=files[i];
+    if(!/\.txt$/i.test(f.name)||/cod.*bar/i.test(f.name)){ out.push(f); continue; }
+    var sk=matchSlot(f.name); if(!sk||CONS[sk]) continue; // por enquanto só os relatórios inteiros (01, 02, 03, 10, 18…); os por período seguem em Excel
+    try{ await new Promise(function(ok,ko){ ensureXLSX(ok,ko); }); var aoa=txtParaAoa(new TextDecoder('windows-1252').decode(await f.arrayBuffer()),f.lastModified);
+      var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),'Planilha1');
+      out.push(new File([XLSX.write(wb,{type:'array',bookType:'xlsx'})],f.name.replace(/\.txt$/i,'.xlsx'),{lastModified:f.lastModified})); }catch(e){ toast('Não consegui ler '+f.name+': '+((e&&e.message)||e)); } }
+  return out; }
 async function readDirHandle(h){
   toast('Lendo a pasta…');
   let files=[];
   try{ await collectFiles(h,files,0); }
   catch(err){ toast('Não consegui ler a pasta: '+(err&&err.message||err)); return; }
-  files=await expandShopZips(files);
+  files=await expandShopZips(files); files=await txtsDoMatriz(files);
   if(!files.length){ toast('Nenhuma planilha (.xlsx/.xls/.csv) encontrada na pasta.'); return; }
-  if(APPMODE==='base'){ try{ var cr=await consConsolidar(h,files); if(cr.feito){ files=[]; await collectFiles(h,files,0); files=await expandShopZips(files); } }catch(e){ toast('Não consegui juntar os arquivos por ano: '+((e&&e.message)||e)); } }
+  if(APPMODE==='base'){ try{ var cr=await consConsolidar(h,files); if(cr.feito){ files=[]; await collectFiles(h,files,0); files=await expandShopZips(files); files=await txtsDoMatriz(files); } }catch(e){ toast('Não consegui juntar os arquivos por ano: '+((e&&e.message)||e)); } }
   scanFolder(files);
 }
 async function pickFolder(){
