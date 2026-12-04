@@ -12,6 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Dash">
+<script>try{ if(localStorage.getItem('tema_ult')==='claro') document.documentElement.setAttribute('data-tema','claro'); }catch(e){}</script>
 <style>
   :root{
     --bg:#1c1a18; --surface:#232120; --surface2:#2b2926; --elev:#33302c;
@@ -276,6 +277,34 @@ body.hasSide .appInstall{max-width:900px;width:100%;margin:0 auto;text-align:lef
   body.hasSide #modules{padding:24px 16px!important}
   body.hasSide #modProd>div>main,body.hasSide #gestContent{padding:16px!important}
 }
+
+/* ===== Tema claro (Configurações → Aparência), escolhido por usuário */
+:root{color-scheme:dark}
+html[data-tema="claro"]{color-scheme:light;
+  --bg:#f3f0ea; --surface:#ffffff; --surface2:#f8f6f2; --elev:#ebe6de;
+  --ink:#24211d; --muted:#6c665d; --line:#dcd5ca;
+  --danger:#c0532f; --f-grey:#8a847b; --f-amber:#b8741c; --f-green:#1e9862; --f-blue:#2f78ad;}
+html[data-tema="claro"] #login{background:radial-gradient(900px 600px at 50% -10%,#ffffff,var(--bg))}
+html[data-tema="claro"] .login-card{box-shadow:0 30px 80px rgba(0,0,0,.12)}
+html[data-tema="claro"] .field input{background:#fff}
+html[data-tema="claro"] .field input:focus{background:#fbfaf7}
+html[data-tema="claro"] .login-btn{color:#fff}
+html[data-tema="claro"] header .frow .fdup{color:#b56d00}
+html[data-tema="claro"] .verstamp{border-color:#c9c2b6}
+html[data-tema="claro"] .tag.share{background:#e3f3ea;color:#1d6e48}
+html[data-tema="claro"] .tag.opt{background:#f5ecdf;color:#8a5a1c}
+html[data-tema="claro"] .tag.inc{background:#e2eef7;color:#2a628c}
+html[data-tema="claro"] .resolve{background:#fbf3e6}
+html[data-tema="claro"] .ckrow.ckalt{background:rgba(0,0,0,.025)}
+html[data-tema="claro"] body.hasSide #sideNav,html[data-tema="claro"] body.hasSide #sideTop,html[data-tema="claro"] body.hasSide.sideRecolhido #sideAbrir{background:#ece8e1}
+html[data-tema="claro"] #sideNav .sideItem{color:#3a3631}
+html[data-tema="claro"] #sideNav .sideItem:hover{background:#e0dad0;color:var(--ink)}
+html[data-tema="claro"] #sideNav .sideItem.on{background:#d6cfc3;color:#1c1a18}
+html[data-tema="claro"] #sideNav .sideSub button:hover{background:#e0dad0!important}
+html[data-tema="claro"] #sideNav .sideSub button.active,html[data-tema="claro"] #sideNav .sideSub button[style*="var(--elev)"]{background:#d6cfc3!important;color:#1c1a18!important}
+html[data-tema="claro"] img.logo-inv{filter:invert(1)}
+#sideNav .sideCfg{background:none;border:1px solid var(--line);color:var(--muted);border-radius:7px;padding:3px 7px;font-size:13px;cursor:pointer;line-height:1}
+#sideNav .sideCfg:hover{color:var(--ink);border-color:var(--muted)}
 </style>
 </head>
 <body>
@@ -466,7 +495,7 @@ body.hasSide .appInstall{max-width:900px;width:100%;margin:0 auto;text-align:lef
   <header>
     <button class="navtoggle" id="navToggle" aria-label="Menu">☰</button>
     <div class="brand"><span class="logo-dash">Dash<sup>&reg;</sup></span><span class="subtag">Painel Operacional</span><span class="verstamp" id="verStamp" title="Versão do arquivo. Se duas pessoas veem números diferentes, estão em arquivos diferentes.">2026-09-14 · v16</span></div>
-    <div class="who"><span class="hello">Olá, <b id="whoName"></b></span> <button class="logout" id="toModules" style="margin-right:6px">Módulos</button><button class="logout" id="logoutBtn">Sair</button></div>
+    <div class="who"><span class="hello">Olá, <b id="whoName"></b></span> <button class="logout" id="cfgBtn" style="margin-right:6px" title="Configurações (aparência)" onclick="cfgAbrir()">⚙</button><button class="logout" id="toModules" style="margin-right:6px">Módulos</button><button class="logout" id="logoutBtn">Sair</button></div>
   </header>
   <nav id="nav"></nav>
   <div class="navbackdrop" id="navBackdrop"></div>
@@ -5422,12 +5451,13 @@ function sideRender(){
   var nm=(current&&current.name)||currentUserKey||'', ini=nm.split(/\s+/).map(function(x){ return x.charAt(0); }).join('').slice(0,2).toUpperCase()||'?';
   sb.innerHTML='<div class="sideBrand"><span class="logo-dash">Dash<sup>&reg;</sup></span><button type="button" class="sideRec" title="Recolher o menu (mais espaço para o painel)">«</button></div>'
     +'<div class="sideList">'+item('inicio')+lista.map(item).join('')+'</div>'
-    +'<div class="sideFoot">'+(temCfg?item('usuarios'):'')+'<button type="button" class="sideAtu" title="Busca os dados que alguém acabou de publicar, sem sair do painel">'+atuTexto()+'</button><div class="sideUser"><span class="sideAv">'+uEsc(ini)+'</span><span class="sideNm">'+uEsc(nm)+'</span><button type="button" class="sideSair" title="Sair do painel">Sair</button></div></div>';
+    +'<div class="sideFoot">'+(temCfg?item('usuarios'):'')+'<button type="button" class="sideAtu" title="Busca os dados que alguém acabou de publicar, sem sair do painel">'+atuTexto()+'</button><div class="sideUser"><span class="sideAv">'+uEsc(ini)+'</span><span class="sideNm">'+uEsc(nm)+'</span><button type="button" class="sideCfg" title="Configurações (aparência clara ou escura)">⚙</button><button type="button" class="sideSair" title="Sair do painel">Sair</button></div></div>';
   var slot=sb.querySelector('.sideSub'); if(slot){ var sub=$(SIDE_SUB[SIDE.ativo]); if(sub) slot.appendChild(sub); }
   sb.querySelectorAll('.sideItem').forEach(function(b){ b.onclick=function(){ var k=b.getAttribute('data-k'); sideClose(); if(k==='inicio') showModules(); else openModule(k); }; });
   if(slot) slot.addEventListener('click',function(e){ if(e.target.closest('button')) setTimeout(sideClose,50); });
   sb.querySelector('.sideAtu').onclick=function(){ atualizarDados(); };
   sb.querySelector('.sideRec').onclick=function(){ sideRecolher(true); };
+  sb.querySelector('.sideCfg').onclick=function(){ sideClose(); cfgAbrir(); };
   sb.querySelector('.sideSair').onclick=function(){ sideClose(); var lb=$('logoutBtn'); if(lb) lb.click(); };
 }
 /* Início: boas-vindas + uma mensagem leve do dia. Muda a cada login (e no botão "Quero uma mensagem nova"); nunca repete a anterior. */
@@ -7688,7 +7718,23 @@ async function kbMovSalvar(n,val,tent){ var key=_kbKey(); KB_SYNC=true; var outr
   if(outra) return kbMovSalvar(n,val,tent+1);
   kbRender(); setTimeout(function(){ if(KB.salvo&&KB.salvo.ok){ KB.salvo=null; kbRender(); } },4000); }
 window.addEventListener('message',function(ev){ var m=ev.data||{}; if(m.__dash==='fed'&&m.panel==='expedicao'&&$('kanView')&&$('kanView').style.display!=='none') setTimeout(kbRender,1200); });
-function startApp(user){ current=user; HOME_MSG_I=null; if(typeof SNAP_MODE!=='undefined'&&SNAP_MODE){ enterRelatorios(user); return; } showModules(); try{ ckSyncStart(); }catch(e){} try{ if(_kbKey()&&_temExpRel(current)){ setTimeout(kbMovCarregar,3000); clearInterval(window.__kbBkIv); window.__kbBkIv=setInterval(function(){ kbMovCarregar(); try{ sideRender(); }catch(e){} },36e5); } }catch(e){} }
+// ===== Configurações do usuário: aparência clara ou escura (guardada por usuário neste navegador)
+function temaDe(u){ try{ return localStorage.getItem('tema:'+(u||currentUserKey||''))||localStorage.getItem('tema_ult')||'escuro'; }catch(e){ return 'escuro'; } }
+function temaAplicar(t){ if(t==='claro') document.documentElement.setAttribute('data-tema','claro'); else document.documentElement.removeAttribute('data-tema');
+  try{ localStorage.setItem('tema_ult',t==='claro'?'claro':'escuro'); }catch(e){} }
+function temaEscolher(t){ try{ if(currentUserKey) localStorage.setItem('tema:'+currentUserKey,t); }catch(e){} temaAplicar(t);
+  try{ if(typeof kbRender==='function') kbRender(); }catch(e){} }
+function cfgAbrir(){ var z=$('cfgM'); if(z) z.remove(); z=document.createElement('div'); z.id='cfgM'; z.style.cssText='position:fixed;inset:0;z-index:98;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:90px 12px;overflow:auto'; document.body.appendChild(z);
+  var desenha=function(){ var t=temaDe(), op=function(k,ic,nm,ds){ var on=t===k; return '<button type="button" class="ubtn cfgTema" data-t="'+k+'" style="flex:1;min-width:150px;text-align:left;padding:12px 14px;border-radius:12px;'+(on?'border:2px solid var(--f-green);':'')+'"><div style="font-size:22px">'+ic+'</div><div style="font-weight:700;font-size:14.5px;margin-top:4px;color:var(--ink)">'+(on?'● ':'')+nm+'</div><div style="font-size:12px;color:var(--muted);margin-top:2px">'+ds+'</div></button>'; };
+    z.innerHTML='<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;max-width:460px;width:100%;padding:18px 20px;color:var(--ink)">'
+      +'<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;font-size:19px;font-weight:650">⚙ Configurações</div><button class="ubtn" id="cfgX" style="padding:6px 12px">Fechar</button></div>'
+      +'<div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin:16px 0 8px">Aparência</div>'
+      +'<div style="display:flex;gap:10px;flex-wrap:wrap">'+op('escuro','🌙','Escuro','Fundo escuro (como sempre foi)')+op('claro','☀️','Claro','Fundo claro, bom para ambientes iluminados')+'</div>'
+      +'<div style="font-size:11.5px;color:var(--muted);margin-top:10px">Vale só para '+(current&&current.name?'<b style="color:var(--ink)">'+uEsc(current.name)+'</b>':'você')+' neste computador — cada usuário escolhe a sua.</div></div>';
+    $('cfgX').onclick=function(){ z.remove(); };
+    z.querySelectorAll('.cfgTema').forEach(function(b){ b.onclick=function(){ temaEscolher(b.getAttribute('data-t')); desenha(); }; }); };
+  z.onclick=function(ev){ if(ev.target===z) z.remove(); }; desenha(); }
+function startApp(user){ current=user; HOME_MSG_I=null; temaAplicar(temaDe(currentUserKey)); if(typeof SNAP_MODE!=='undefined'&&SNAP_MODE){ enterRelatorios(user); return; } showModules(); try{ ckSyncStart(); }catch(e){} try{ if(_kbKey()&&_temExpRel(current)){ setTimeout(kbMovCarregar,3000); clearInterval(window.__kbBkIv); window.__kbBkIv=setInterval(function(){ kbMovCarregar(); try{ sideRender(); }catch(e){} },36e5); } }catch(e){} }
 (function(){
   var nb=document.getElementById('newUserBtn'); if(nb)nb.onclick=function(){ openUserForm(null); };
   var sf=document.getElementById('saveFileBtn'); if(sf)sf.onclick=downloadUsersFile;
