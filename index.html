@@ -1457,7 +1457,7 @@ function renderBase(){
   const ub=$('updateBtn'); if(ub) ub.addEventListener('click',updateFromFolder);
   const cf=$('changeFolder'); if(cf) cf.addEventListener('click',pickFolder);
   const ex=$('exportFilled'); if(ex) ex.addEventListener('click',exportFilled);
-  const pb=$('pubDataBtn'); if(pb) pb.addEventListener('click',publishData);
+  const pb=$('pubDataBtn'); if(pb) pb.addEventListener('click',function(){ publishData(); });
   const nb=$('notifyBtn'); if(nb) nb.addEventListener('click',()=>openNotify(PUB.manifest));
   const ts=$('baseTokenSave'); if(ts) ts.addEventListener('click',()=>{ const v=($('baseTokenInp').value||'').trim(); if(!v)return; try{localStorage.setItem('painelop_ghtoken',v);}catch(e){} renderBase(); });
 }
@@ -2774,6 +2774,7 @@ async function _relerDaPasta(f){ try{ if(!dirHandle) dirHandle=await idbGet('dir
   if((await dirHandle.queryPermission({mode:'read'}))!=='granted') return null; return await (await dirHandle.getFileHandle(f.name)).getFile(); }catch(e){ return null; } }
 function pubDataStatus(html,color){ var s=$('pubDataStatus'); if(s){ s.style.color=color||'var(--muted)'; s.innerHTML=html; } }
 async function publishData(so){
+  if(!Array.isArray(so)) so=null; // chamado pelo botão (recebe o clique) = publicação completa da Base
   var pubDataStatus=so?function(h,c){ var t=String(h).replace(/<[^>]*>/g,'').replace(/&#10003;/g,'✓'); if(c==='var(--danger)'||c==='var(--f-amber)') so._erro=t; else toast(t); }:window.pubDataStatus;
   if(!so&&!userCanBase(current)){ alert('Você não tem acesso à Base de Dados.'); return; }
   if(!cryptoOn()){ pubDataStatus('A proteção dos dados ainda não foi ativada. O administrador precisa ativar em Controle de Usuários.','var(--f-amber)'); return; }
