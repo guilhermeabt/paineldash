@@ -1380,15 +1380,15 @@ async function relReadDir(h){
 async function relApplyFiles(list,pasta){ list=await txtsDoMatriz([...list]);
   const vis=visibleSlots(current).map(s=>s.key), cands={}, todos=[...list].filter(f=>/\.(xlsx|xls|xlsm|csv)$/i.test(f.name)), semNome=[];
   todos.forEach(f=>{ const k=matchSlot(f.name); if(k&&vis.indexOf(k)>=0)(cands[k]=cands[k]||[]).push(f); else if(!k) semNome.push(f.name); });
-  const usados=[], mantidos=[], dt=t=>t?fmtTs(t):'?';
+  const usados=[], usK=[], mantidos=[], dt=t=>t?fmtTs(t):'?';
   Object.keys(cands).forEach(k=>{
     let fs=cands[k].slice().sort((a,b)=>(b.lastModified||0)-(a.lastModified||0)); if(!isMulti(k)) fs=[fs[0]];
     const novo=Math.max.apply(null,fs.map(f=>f.lastModified||0)), pub=(PUB.pubLm&&PUB.pubLm[k])||0;
     if(pub&&novo<=pub){ mantidos.push('<b>'+escapeHtml(slotLabel(k))+'</b> — o da pasta é de '+dt(novo)+', o publicado é de '+dt(pub)); return; } // o publicado é igual ou mais novo: vale a publicação
-    LOCAL[k]={at:Date.now(),files:fs}; FILES[k]=isSoma(k)?_somaPub(k,fs):isMulti(k)?fs.slice():fs[0]; usados.push('<b>'+escapeHtml(slotLabel(k))+'</b> ('+escapeHtml(fs[0].name)+', '+dt(novo)+')');
+    LOCAL[k]={at:Date.now(),files:fs}; FILES[k]=isSoma(k)?_somaPub(k,fs):isMulti(k)?fs.slice():fs[0]; usK.push(k); usados.push('<b>'+escapeHtml(slotLabel(k))+'</b> ('+escapeHtml(fs[0].name)+', '+dt(novo)+')');
   });
   PUB.stale=(PUB.stale||[]).filter(k=>!LOCAL[k]);
-  await locSave();
+  await locSave(); if(usK.length) setTimeout(()=>relCompartilhar(usK),1500);
   // arquivos que os relatórios desta pessoa precisam e que não estão na pasta
   const precisa=[]; allowedPanels(current).forEach(pk=>{ ((PANELCFG[pk]||{}).required||[]).forEach(k=>{ if(vis.indexOf(k)>=0&&precisa.indexOf(k)<0) precisa.push(k); }); });
   const faltam=precisa.filter(k=>!cands[k]).map(slotLabel);
@@ -2703,7 +2703,26 @@ async function localUpload(k,list){
   var fs=await expandShopZips([].slice.call(list)); if(!fs.length)return;
   if(isSoma(k)&&LOCAL[k]) fs=LOCAL[k].files.filter(function(f){ return !fs.some(function(g){ return g.name===f.name&&g.size===f.size; }); }).concat(fs);
   LOCAL[k]={at:Date.now(),files:fs}; FILES[k]=isSoma(k)?_somaPub(k,fs):isMulti(k)?fs.slice():fs[0]; PUB.stale=(PUB.stale||[]).filter(function(x){return x!==k;});
-  await locSave(); applyAll(); toast('✓ '+slotLabel(k)+': usando o seu arquivo (só no seu painel).'); }
+  await locSave(); applyAll(); toast('✓ '+slotLabel(k)+': usando o seu arquivo.'); await relCompartilhar([k]); }
+// Relatórios de um arquivo só (01, 02, 03, 04…): publica para todos. Os de vários arquivos por período (05, 07, 09, 11, 12, 16, 20, 21, 22) seguem pela Base, que junta por mês.
+async function relCompartilhar(ks){ ks=(ks||[]).filter(function(k){ return LOCAL[k]; }); if(!ks.length) return;
+  var nm=function(L){ return L.map(slotLabel).join(', '); };
+  var multi=ks.filter(function(k){ return isMulti(k)||isSoma(k); }); ks=ks.filter(function(k){ return multi.indexOf(k)<0; });
+  if(multi.length) toast('ℹ '+nm(multi)+': vale só no seu painel — para todos, suba pela Base de Dados (ela junta por mês).');
+  if(!ks.length) return;
+  if(!ghToken()||!cryptoOn()){ toast('⚠ '+nm(ks)+': vale só no seu painel — este computador não tem o token do GitHub para compartilhar. Fale com o administrador.'); return; }
+  var sem=ks.filter(function(k){ return !(SESSION.slots&&SESSION.slots[k]); }); ks=ks.filter(function(k){ return sem.indexOf(k)<0; });
+  if(sem.length) toast('⚠ '+nm(sem)+': vale só no seu painel (sem chave para publicar).');
+  if(!ks.length) return;
+  var n0=REL_NOTE&&REL_NOTE.indexOf('<div')===0?REL_NOTE+'<div style="height:6px"></div>':'';
+  REL_NOTE=n0+_relMsg('var(--muted)','Compartilhando com todos: <b>'+escapeHtml(nm(ks))+'</b>…'); try{ renderBase(); }catch(e){}
+  var so=ks.slice(), man=null; try{ man=await publishData(so); }catch(e){ so._erro=(e&&e.message)||String(e); }
+  if(man){ ks.forEach(function(k){ delete LOCAL[k]; if(PUB.files) PUB.files[k]=FILES[k]; if(PUB.pubLm) PUB.pubLm[k]=Math.max.apply(null,[].concat(FILES[k]||[]).map(function(f){ return f.lastModified||0; }).concat([0])); });
+    PUB.stale=(PUB.stale||[]).filter(function(k){ return ks.indexOf(k)<0; }); await locSave();
+    REL_NOTE=n0+_relMsg('var(--f-green)','<span style="color:var(--f-green)">✓ <b>'+escapeHtml(nm(ks))+'</b> atualizado para todos.</span> Quem está com o painel aberto: clique em <b>Atualizar dados</b>.');
+    toast('✓ '+nm(ks)+': atualizado para todos.'); }
+  else { REL_NOTE=n0+_relMsg('var(--danger)','<span style="color:var(--danger)">Não consegui compartilhar '+escapeHtml(nm(ks))+(so._erro?' ('+escapeHtml(so._erro)+')':'')+'.</span> Por enquanto vale só no seu painel — tente subir de novo.'); toast('⚠ Não consegui compartilhar: '+(so._erro||'tente de novo')); }
+  try{ renderBase(); renderNav(); }catch(e){} }
 async function localRevert(k){
   delete LOCAL[k]; var p=PUB.files&&PUB.files[k]; if(p) FILES[k]=isMulti(k)?p.slice():p; else delete FILES[k];
   await locSave(); applyAll(); }
@@ -2747,11 +2766,12 @@ async function readFileBytes(f){ for(var n=0;n<3;n++){ try{ var b=new Uint8Array
 async function _relerDaPasta(f){ try{ if(!dirHandle) dirHandle=await idbGet('dir'); if(!dirHandle||!dirHandle.getFileHandle) return null;
   if((await dirHandle.queryPermission({mode:'read'}))!=='granted') return null; return await (await dirHandle.getFileHandle(f.name)).getFile(); }catch(e){ return null; } }
 function pubDataStatus(html,color){ var s=$('pubDataStatus'); if(s){ s.style.color=color||'var(--muted)'; s.innerHTML=html; } }
-async function publishData(){
-  if(!userCanBase(current)){ alert('Você não tem acesso à Base de Dados.'); return; }
+async function publishData(so){
+  var pubDataStatus=so?function(h,c){ var t=String(h).replace(/<[^>]*>/g,'').replace(/&#10003;/g,'✓'); if(c==='var(--danger)'||c==='var(--f-amber)') so._erro=t; else toast(t); }:window.pubDataStatus;
+  if(!so&&!userCanBase(current)){ alert('Você não tem acesso à Base de Dados.'); return; }
   if(!cryptoOn()){ pubDataStatus('A proteção dos dados ainda não foi ativada. O administrador precisa ativar em Controle de Usuários.','var(--f-amber)'); return; }
   if(!ghToken()){ pubDataStatus('Configure o token do GitHub abaixo antes de publicar.','var(--f-amber)'); return; }
-  var loaded=SLOTS.filter(function(s){return filesArr(s.key).length>0;});
+  var loaded=SLOTS.filter(function(s){return filesArr(s.key).length>0&&(!so||so.indexOf(s.key)>=0);});
   if(!loaded.length){ pubDataStatus('Suba pelo menos um arquivo antes de publicar.','var(--f-amber)'); return; }
   var noKey=loaded.filter(function(s){return !SESSION.slots[s.key];}).map(function(s){return s.label;});
   if(noKey.length){ pubDataStatus('Sem chave para: '+uEsc(noKey.join(', '))+'. O administrador precisa entrar no painel e publicar em Controle de Usuários.','var(--danger)'); return; }
@@ -2805,14 +2825,14 @@ async function publishData(){
     if(ref){ var cur=await gh('/git/ref/heads/'+GH_DATA_BRANCH); if(cur.object.sha!==ref.object.sha){ var ce=new Error('conflict'); ce.status=422; throw ce; }
       await gh('/git/refs/heads/'+GH_DATA_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:true}}); }
     else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+GH_DATA_BRANCH,sha:nc.sha}});
-    PUB.manifest=man; renderBase();
+    PUB.manifest=man; if(so) return man; renderBase();
     pubDataStatus('&#10003; Dados publicados ('+nUp+' arquivo(s) enviado(s)'+(nSame?', '+nSame+' sem mudança':'')+(nPre?', '+nPre+' com dados prontos':'')+'). Avise o pessoal: é só dar F5 no painel (ou clicar em "Buscar dados novos").','var(--f-green)');
     openNotify(man);
   }catch(e){
     var m=e&&e.message||String(e);
     if(e&&e.status===401) m='token inválido ou expirado. Gere um novo e salve abaixo.';
     else if(e&&(e.status===403||e.status===404)) m='o token não tem permissão de escrita no repositório '+GH_REPO.repo+' (Contents: Read and write).';
-    else if(e&&e.status===422) m='alguém publicou ao mesmo tempo. Clique em Publicar de novo.';
+    else if(e&&e.status===422){ if(so&&!so._tent){ so._tent=1; if(btn)btn.disabled=false; return publishData(so); } m='alguém publicou ao mesmo tempo. Clique em Publicar de novo.'; }
     else if(e instanceof TypeError) m='sem conexão com o GitHub. Verifique a internet e tente de novo.';
     pubDataStatus('Não consegui publicar: '+uEsc(m),'var(--danger)');
   }finally{ if(btn)btn.disabled=false; }
