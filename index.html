@@ -3327,7 +3327,7 @@ function parseOpsPdf(file){
           try{ localStorage.setItem('prog_ops', JSON.stringify({v:2,dt:window.__PROG_OPS_DT,ops:ops})); }catch(e){}
           var _pbf=$('opsProgBar'); if(_pbf)_pbf.style.width='100%';
           if(ops.length){ var _nn=ops.map(function(o){return parseInt(o.op,10);}).filter(function(x){return !isNaN(x);}); var _mn=_nn.length?Math.min.apply(null,_nn):0,_mx=_nn.length?Math.max.apply(null,_nn):0; var _pc=ops.reduce(function(a,o){return a+(o.pecas||0);},0);
-          if(st)st.innerHTML='<b style="color:var(--f-green)">\u2713 concluído</b> — '+ops.length+' OPs (OP '+_mn+' a '+_mx+') · '+_pc.toLocaleString('pt-BR')+' peças'+(window.__PROG_OPS_DT?' · gerado '+window.__PROG_OPS_DT:''); var _pwf=$('opsProg'); if(_pwf)setTimeout(function(){_pwf.style.display='none';},900); var _cbp=$('opsPdfClr'); if(_cbp)_cbp.style.display=''; renderOpsResult(); }
+          var _mem=kbOppDoPdf(ops); if(st)st.innerHTML='<b style="color:var(--f-green)">\u2713 concluído</b> — '+ops.length+' OPs (OP '+_mn+' a '+_mx+') · '+_pc.toLocaleString('pt-BR')+' peças'+(window.__PROG_OPS_DT?' · gerado '+window.__PROG_OPS_DT:'')+(_mem?'<br><span style="color:'+(_mem.todos?'var(--f-green)':'#f5a524')+'">🧠 '+uEsc(window.__KB_OPP_PDF)+'</span>':''); var _pwf=$('opsProg'); if(_pwf)setTimeout(function(){_pwf.style.display='none';},900); var _cbp=$('opsPdfClr'); if(_cbp)_cbp.style.display=''; renderOpsResult(); }
           else { if(st)st.innerHTML='<b style="color:var(--danger)">Li o PDF ('+N+' pág.), mas não reconheci nenhuma OP.</b>'; showOpsDebug(txt); }
         });
       }).catch(function(err){ if(st)st.textContent='Erro ao ler PDF: '+(err&&err.message||err); });
@@ -3362,6 +3362,7 @@ function ckParseOpsPdf(file,cb){
           window.__PROG_OPS=ops; window.__PROG_OPS_DT=dm?dm[1]:'';
           try{ localStorage.setItem('prog_ops', JSON.stringify({v:2,dt:window.__PROG_OPS_DT,ops:ops})); }catch(e){}
           if(!ops.length) alert('Li o PDF ('+N+' páginas), mas não reconheci nenhuma OP. Confira se é o PDF certo.');
+          else kbOppDoPdf(ops);
           cb&&cb();
         });
       }).catch(function(err){ alert('Erro ao ler PDF: '+(err&&err.message||err)); cb&&cb(); });
@@ -3369,7 +3370,7 @@ function ckParseOpsPdf(file,cb){
     rd.readAsArrayBuffer(file);
   });
 }
-function ckOpsInfo(){ var o=window.__PROG_OPS||[]; if(!o.length)return 'não carregado'; var nn=o.map(function(x){return parseInt(x.op,10);}).filter(function(x){return !isNaN(x);}); var mn=nn.length?Math.min.apply(null,nn):0,mx=nn.length?Math.max.apply(null,nn):0; var pc=o.reduce(function(a,x){return a+(x.pecas||0);},0); return o.length+' OPs (OP '+mn+' a '+mx+') · '+pc.toLocaleString('pt-BR')+' peças'; }
+function ckOpsInfo(){ var o=window.__PROG_OPS||[]; if(!o.length)return 'não carregado'; var nn=o.map(function(x){return parseInt(x.op,10);}).filter(function(x){return !isNaN(x);}); var mn=nn.length?Math.min.apply(null,nn):0,mx=nn.length?Math.max.apply(null,nn):0; var pc=o.reduce(function(a,x){return a+(x.pecas||0);},0); return o.length+' OPs (OP '+mn+' a '+mx+') · '+pc.toLocaleString('pt-BR')+' peças'+(window.__KB_OPP_PDF?' · 🧠 '+window.__KB_OPP_PDF:''); }
 function openSemOrdemModal(){ _pedSelListModal('Pedidos sem ordem'); }
 function openPedSelQuartaModal(){ _pedSelListModal('Pedidos selecionados na quarta'); }
 // lista dos pedidos do arquivo Pedidos Selecionados Quarta, no formato da consulta do Matriz: '123','456'
@@ -5840,10 +5841,14 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
   var VAL={}, OPS={}, INFO={}; (all||[]).forEach(function(p){ var n=_kbNum(p.cod); VAL[n]=+p.valor||0; OPS[n]=p.ops||[]; INFO[n]=p; });
   kbOppAprender(all);
   // OPs guardadas na memória que não estão mais no 01 = concluídas (o 01 só lista OPs abertas). Sem nenhuma OP aberta → pronto para embalar
-  var viaMem={}; (function(){ var M=kbOpp(), E7={}; if(KB_E07.map) Object.keys(KB_E07.map).forEach(function(r){ KB_E07.map[r].forEach(function(o){ E7[o.op]=o.ent; }); });
+  var viaMem={}; (function(){ var M=kbOpp(), E7={}, AB={}; if(KB_E07.map) Object.keys(KB_E07.map).forEach(function(r){ KB_E07.map[r].forEach(function(o){ E7[o.op]=o.ent; }); });
+    // OP que ainda está no 01 (mesmo que ligada a outro pedido) continua aberta: só conta como concluída a OP que sumiu do 01 de vez
+    (all||[]).forEach(function(p){ (p.ops||[]).forEach(function(o){ if(!o.mem) AB[String(o.op)]=o; }); });
     (all||[]).forEach(function(p){ var n=_kbNum(p.cod), m=n&&M[n]; if(!m||p.pe) return; var tem={}; (p.ops||[]).forEach(function(o){ tem[String(o.op)]=1; });
-      var extra=Object.keys(m.o).filter(function(op){ return !tem[op]; }).map(function(op){ var a=String(m.o[op]).split('|'); return {op:op,ref:a[0]||'',cor:a[1]||'',qtd:+a[2]||0,ok:true,est:!!E7[op],e07:E7[op]||0,fases:[],mem:1,sem07:(KB_E07.map&&!E7[op])?1:0}; });
-      if(!extra.length) return; var abertas=(p.ops||[]).length; p.ops=(p.ops||[]).concat(extra); OPS[n]=p.ops; if(!abertas) viaMem[n]=1; });
+      var extra=Object.keys(m.o).filter(function(op){ return !tem[op]; }).map(function(op){ var a=String(m.o[op]).split('|'), ab=AB[op];
+        if(ab) return {op:op,ref:a[0]||ab.ref||'',cor:a[1]||'',qtd:+a[2]||0,ok:!!ab.ok,est:!!ab.est,fases:ab.fases||[],mem:1,outro:1};
+        return {op:op,ref:a[0]||'',cor:a[1]||'',qtd:+a[2]||0,ok:true,est:!!E7[op],e07:E7[op]||0,fases:[],mem:1,sem07:(KB_E07.map&&!E7[op])?1:0}; });
+      if(!extra.length) return; var abertas=(p.ops||[]).length; p.ops=(p.ops||[]).concat(extra); OPS[n]=p.ops; if(!abertas&&extra.every(function(o){ return o.ok; })) viaMem[n]=1; });
     var ja={}; pront.forEach(function(x){ ja[x.n]=1; });
     (all||[]).forEach(function(p){ var n=_kbNum(p.cod); if(!viaMem[n]||ja[n]||p.enviado||p.pronto||embSet[n]||envTodos[n]) return;
       pront.push({n:n,cli:p.cliente,prev:_kbData(p.prev),valor:+p.valor||0,transp:p.transp,pe:0,atr:p.status==='atrasado'?p.dias:0,ops:OPS[n],viaMem:1}); });
@@ -7458,7 +7463,18 @@ function kbOppGuardarLocal(){ try{ localStorage.setItem('kb_opp',JSON.stringify(
 function kbOppEnviar(novo){ if(novo) kbOppMerge(KB_OPP_PEND,novo); if(!kbPodeMover()||!Object.keys(KB_OPP_PEND).length) return; clearTimeout(KB.oppT);
   KB.oppT=setTimeout(function(){ var P=KB_OPP_PEND; KB_OPP_PEND={};
     _kbGravar(function(g){ g.opp=g.opp||{}; kbOppMerge(g.opp,P); kbOppPodar(g.opp); },'Kanban: memória das OPs por pedido ('+((current&&current.name)||'')+')')
-      .catch(function(){ kbOppMerge(KB_OPP_PEND,P); }); },8000); }
+      .then(function(){ if(KB.salvo&&/gravando para todos/.test(KB.salvo.t||'')){ KB.salvo={ok:true,t:KB.salvo.t.replace('gravando para todos…','✓ gravado para todos')}; kbRender(); } })
+      .catch(function(e){ kbOppMerge(KB_OPP_PEND,P); if(KB.salvo&&/gravando para todos/.test(KB.salvo.t||'')){ KB.salvo={ok:false,t:'Não consegui gravar a memória de OPs para todos ('+((e&&e.message)||e)+') — tento de novo na próxima atualização.'}; kbRender(); } }); },8000); }
+// PDF das OPs subido na Programação (auditoria): é a OP como nasceu, com todos os pedidos → vai direto para a memória do Kanban
+function kbOppDoPdf(ops){ try{ var novo={}, hoje=_kbDia(), k=0, nops=0;
+    (ops||[]).forEach(function(o){ var op=String(o.op||'').trim(); if(!/^\d+$/.test(op)) return; var ps={};
+      (o.pedidos||[]).forEach(function(x){ ps[_kbNum(x)]=1; }); (o.pedidos_cli||[]).forEach(function(x){ ps[_kbNum(x&&x.pedido)]=1; });
+      var achou=0; Object.keys(ps).forEach(function(n){ if(!/^\d{5,7}$/.test(n)) return; var y=novo[n]=novo[n]||{o:{},v:hoje}; if(!(op in y.o)){ y.o[op]=[o.ref||'','',0].join('|'); k++; achou=1; } }); nops+=achou; });
+    if(!k){ window.__KB_OPP_PDF=''; return null; }
+    kbOppMerge(kbOpp(),novo); kbOppGuardarLocal(); kbOppEnviar(novo);
+    var r={ops:nops,peds:Object.keys(novo).length,todos:kbPodeMover()};
+    window.__KB_OPP_PDF=r.ops+' OPs ('+r.peds+' pedidos) '+(r.todos?'enviadas para a memória da Expedição':'guardadas só neste computador — falta acesso à Expedição ou o token do GitHub para valer no Kanban de todos');
+    return r; }catch(e){ return null; } }
 // aprende com a lista atual (pedidos do 02 com as OPs que estão no 01)
 function kbOppAprender(all){ if(!all||(_kbKey()&&!KB.bkLido)) return; var M=kbOpp(), hoje=_kbDia(), novo={};
   all.forEach(function(p){ var n=_kbNum(p.cod); if(!n) return; (p.ops||[]).forEach(function(o){ var op=String(o.op||'').trim(); if(!op||o.mem) return; var x=M[n]; if(x&&(op in x.o)&&hoje-(x.v||0)<7) return;
@@ -7695,7 +7711,7 @@ function kbDetalhe(n){ var x=KB._todos&&KB._todos[n]; if(!x) return; if(!KB.iten
     +(x.inv?'<div style="margin-top:12px;padding:10px 12px;border:1px solid rgba(245,165,36,.5);background:rgba(245,165,36,.08);border-radius:10px;font-size:13px;line-height:1.5;color:var(--ink)"><b style="color:#f5a524">⚠ Pedido para investigar.</b> '+uEsc(x.inv)+'</div>':'')
     +'<div style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:14px 0 6px">OPs do pedido</div>'
     +(ops.length?ops.map(function(o){ return '<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px"><b style="color:var(--ink);min-width:70px">OP '+uEsc(o.op)+'</b><span style="flex:1;color:var(--muted)">'+uEsc(o.fases.map(function(f){ return f.charAt(0)+f.slice(1).toLowerCase(); }).join(', ')||'—')+((o.ref||o.cor||o.qtd)?'<br><span style="font-size:12px">'+uEsc([o.ref,o.cor,o.qtd?o.qtd+' pç':'',o.lote?'lote '+o.lote:''].filter(Boolean).join(' · '))+'</span>':'')+'</span>'
-        +(o.ok?'<span style="color:#4ecb8f;font-weight:600">✓ '+(o.mem?(o.est?'concluída · no estoque'+(o.e07?' '+new Date(o.e07).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}):''):'concluída (saiu do 01)'):(o.est?'no estoque':'na expedição'))+'</span>':'<span style="color:#d99a52;font-weight:600">em produção</span>')+'</div>'; }).join('')
+        +(o.ok?'<span style="color:#4ecb8f;font-weight:600">✓ '+(o.mem&&o.outro?'na expedição':o.mem?(o.est?'concluída · no estoque'+(o.e07?' '+new Date(o.e07).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}):''):'concluída (saiu do 01)'):(o.est?'no estoque':'na expedição'))+'</span>':'<span style="color:#d99a52;font-weight:600">em produção</span>')+'</div>'; }).join('')
       :'<div style="color:var(--muted);font-size:13px;line-height:1.5">'+(x.pe?'Pronta entrega — sai do estoque, sem OP.':'Nenhuma OP deste pedido aparece no 01 – Ops com pedidos. O relatório de Expedição mostra este caso como <b style="color:var(--ink)">"Na expedição"</b>: confira se ele já está pronto ou se a OP ainda não foi aberta.')+'</div>')+'</div></details></div>';
   var fechar=function(){ z.remove(); }; $('kbDetX').onclick=fechar; z.onclick=function(e){ if(e.target===z) fechar(); };
   if($('kbObsEd')) $('kbObsEd').onclick=function(){ fechar(); kbQuem('emb',n,function(){ kbObsEditar(n,false); }); };
