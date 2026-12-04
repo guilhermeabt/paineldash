@@ -850,10 +850,15 @@ function _bigDel(k){ _bigTx(function(st){ st.delete(k); }).catch(function(){}); 
       return _bigTx(function(st){ Object.keys(mover).forEach(function(k){ st.put(mover[k],k); }); }).then(function(){
         Object.keys(BIG_KEYS).forEach(function(k){ if(tem.call(BIG_MEM,k)){ try{ r.call(window.localStorage,k); }catch(e){} } }); }); })
     .then(function(){ BIG_ON=true; clearTimeout(t); fim(); }, function(e){ BIG_MEM={}; try{ console.warn('IndexedDB indisponível, sigo no localStorage:',e); }catch(x){} clearTimeout(t); fim(); }); }); })();
-async function collectFiles(handle,acc,depth){
-  for await (const e of handle.values()){
-    if(e.kind==='file'){ if(/\.(xlsx|xls|csv)$/i.test(e.name)||(/\.txt$/i.test(e.name)&&(/cod.*bar/i.test(e.name)||/^\d{2}_/.test(e.name)))||SHOP_ZIPS.some(z=>z.re.test(e.name))){ try{ acc.push(await e.getFile()); }catch(_){}} }
-  }
+// Pasta organizada (04/12/2026): o que chega do Matriz/Shopify vai em "Arquivos atualizados até hoje"; o que o painel junta por ano/mês fica em "Base do painel (não mexer)";
+// o resto (originais já juntados, arquivos antigos) em "Arquivo morto". A raiz também é lida (pasta antiga, sem subpastas, continua funcionando).
+var PASTA_NOVOS='Arquivos atualizados até hoje', PASTA_BASE='Base do painel (não mexer)', PASTA_MORTO='Arquivo morto';
+async function collectFiles(handle,acc,depth){ var vistos={};
+  var um=async function(h){ for await (const e of h.values()){
+    if(e.kind==='file'){ if(/\.(xlsx|xls|csv)$/i.test(e.name)||(/\.txt$/i.test(e.name)&&(/cod.*bar/i.test(e.name)||/^\d{2}_/.test(e.name)))||SHOP_ZIPS.some(z=>z.re.test(e.name))){ try{ var f=await e.getFile(); try{ Object.defineProperty(f,'__dir',{value:h}); }catch(_){}
+        var j=vistos[f.name]; if(j!=null){ if((f.lastModified||0)>(acc[j].lastModified||0)) acc[j]=f; } else { vistos[f.name]=acc.length; acc.push(f); } }catch(_){} } } } };
+  await um(handle);
+  if(!depth) for(const nm of [PASTA_BASE,PASTA_NOVOS]){ var sh=null; try{ sh=await handle.getDirectoryHandle(nm); }catch(_){} if(sh) await um(sh); }
 }
 /* Zips baixados do Shopify: o painel abre o zip e usa o CSV de dentro, com o nome da Base.
    O zip mais recente ganha do CSV antigo (o scanFolder fica com o arquivo de data mais nova). */
@@ -914,7 +919,7 @@ async function txtsDoMatriz(files,forca){ var out=[]; for(var i=0;i<files.length
     var sk=forca&&forca!=='auto'?forca:matchSlot(f.name); if(!sk&&!forca) continue; if(forca==='auto') sk=''; // relatórios inteiros (01, 02, 03, 10, 18) e por período (05, 07, 09, 11, 12, 14, 16, 20, 21)
     try{ await new Promise(function(ok,ko){ ensureXLSX(ok,ko); }); var aoa=txtParaAoa(new TextDecoder('windows-1252').decode(await f.arrayBuffer()),f.lastModified,sk?TXT_TIPOS[sk]||{}:null);
       var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),'Planilha1');
-      var nf=new File([XLSX.write(wb,{type:'array',bookType:'xlsx'})],f.name.replace(/\.txt$/i,sk&&CONS[sk]?' (txt).xlsx':'.xlsx'),{lastModified:f.lastModified}); try{ Object.defineProperty(nf,'__orig',{value:f.name}); }catch(e){} out.push(nf); }catch(e){ toast('Não consegui ler '+f.name+': '+((e&&e.message)||e)); } }
+      var nf=new File([XLSX.write(wb,{type:'array',bookType:'xlsx'})],f.name.replace(/\.txt$/i,sk&&CONS[sk]?' (txt).xlsx':'.xlsx'),{lastModified:f.lastModified}); try{ Object.defineProperty(nf,'__orig',{value:f.name}); }catch(e){} try{ if(f.__dir) Object.defineProperty(nf,'__dir',{value:f.__dir}); }catch(e){} out.push(nf); }catch(e){ toast('Não consegui ler '+f.name+': '+((e&&e.message)||e)); } }
   return out; }
 // Qualquer botão de subir arquivo (Base, painel de cada um, Produção, Gestão, Ponte, checklist): um .txt do Matriz é convertido antes de a tela ler.
 // Fica de fora: escolha de pasta (cada leitor converte), o .txt da instrução do estoque e o 22 (códigos de barras), que já leem .txt.
@@ -1178,9 +1183,9 @@ function consOrigGuardar(k,nomes){ try{ var o=JSON.parse(localStorage.getItem('c
 function consAte(k){ try{ return (JSON.parse(localStorage.getItem('cons_ate')||'{}'))[k]||null; }catch(e){ return null; } }
 function consAteTxt(k){ var c=CONS[k]; if(!c) return ''; var a=consAte(k); if(!a) return '<div style="font-size:12px;color:var(--muted);margin-top:3px">Clique em <b>Ler a pasta</b> para o painel juntar este relatório por ano e dizer a partir de quando baixar.</div>';
   var dm=function(t){ return new Date(t).toLocaleDateString('pt-BR'); };
-  if(!c.data) return a.c?'<div style="font-size:12px;color:var(--ink);background:rgba(74,163,223,.12);border:1px solid rgba(74,163,223,.4);border-radius:8px;padding:5px 9px;margin-top:5px;display:inline-block;font-weight:400">Tenho até o código <b>'+a.c+'</b>. No Matriz, baixe a partir do código <b>'+(a.c+1)+'</b> (em .txt) e jogue na pasta.</div>':'';
+  if(!c.data) return a.c?'<div style="font-size:12px;color:var(--ink);background:rgba(74,163,223,.12);border:1px solid rgba(74,163,223,.4);border-radius:8px;padding:5px 9px;margin-top:5px;display:inline-block;font-weight:400">Tenho até o código <b>'+a.c+'</b>. No Matriz, baixe a partir do código <b>'+(a.c+1)+'</b> (em .txt) e salve na pasta <b>Arquivos atualizados até hoje</b>.</div>':'';
   if(!a.d) return ''; var de=new Date(a.d); de.setDate(de.getDate()-c.janela);
-  return '<div style="font-size:12px;color:var(--ink);background:rgba(74,163,223,.12);border:1px solid rgba(74,163,223,.4);border-radius:8px;padding:5px 9px;margin-top:5px;display:inline-block;font-weight:400">Tenho até <b>'+dm(a.d)+'</b>. No Matriz, baixe pela '+c.filtro+' <b>de '+dm(de.getTime())+' até hoje</b> (em .txt) e jogue na pasta'+(c.janela?' <span style="color:var(--muted)">(inclui os últimos '+c.janela+' dias para pegar o que mudou)</span>':'')+'.</div>'; }
+  return '<div style="font-size:12px;color:var(--ink);background:rgba(74,163,223,.12);border:1px solid rgba(74,163,223,.4);border-radius:8px;padding:5px 9px;margin-top:5px;display:inline-block;font-weight:400">Tenho até <b>'+dm(a.d)+'</b>. No Matriz, baixe pela '+c.filtro+' <b>de '+dm(de.getTime())+' até hoje</b> (em .txt) e salve na pasta <b>Arquivos atualizados até hoje</b>'+(c.janela?' <span style="color:var(--muted)">(inclui os últimos '+c.janela+' dias para pegar o que mudou)</span>':'')+'.</div>'; }
 async function consConsolidar(h,files){ if(!h||!h.requestPermission) return {feito:false};
   // separa por relatório e vê o que precisa juntar
   var por={}; files.forEach(function(f){ var k=matchSlot(f.name); if(k&&CONS[k]) (por[k]=por[k]||[]).push(f); });
@@ -1193,7 +1198,7 @@ async function consConsolidar(h,files){ if(!h||!h.requestPermission) return {fei
   document.body.appendChild(box); var log=function(t,cor){ var d=document.createElement('div'); d.innerHTML=t; if(cor) d.style.color=cor; $('consLog').appendChild(d); };
   var t0=Date.now(), passo='', andar=function(t){ if(t!=null) passo=t; var s2=Math.round((Date.now()-t0)/1000); if($('consAnd')) $('consAnd').innerHTML='⏳ Trabalhando… '+(passo?escapeHtml(passo)+' · ':'')+(s2>=60?Math.floor(s2/60)+' min '+(s2%60)+' s':s2+' s')+'. Não feche a página — o botão <b>Continuar</b> aparece no final.'; };
   var relogio=setInterval(function(){ andar(); },1000);
-  var sub=await h.getDirectoryHandle(CONS_SUB,{create:true}), resumo=[];
+  var sub=await (await h.getDirectoryHandle(PASTA_MORTO,{create:true})).getDirectoryHandle(CONS_SUB,{create:true}), hb=await h.getDirectoryHandle(PASTA_BASE,{create:true}), resumo=[];
   for(var ti=0;ti<tarefas.length;ti++){ var k=tarefas[ti], c=CONS[k], lista=por[k];
     try{ log('<b style="color:var(--ink)">'+escapeHtml(slotLabel(k))+'</b> — '+lista.length+' arquivo'+(lista.length===1?'':'s')+'…'); andar('Relatório '+(ti+1)+' de '+tarefas.length+': '+slotLabel(k)+' — lendo os arquivos');
       var novos=lista.filter(function(f){ return !consPadrao(k,f.name); }), padrao=lista.filter(function(f){ return consPadrao(k,f.name); });
@@ -1209,18 +1214,20 @@ async function consConsolidar(h,files){ if(!h||!h.requestPermission) return {fei
         entra.sort(function(a,b){ return (a.lastModified||0)-(b.lastModified||0); });
         andar('Relatório '+(ti+1)+' de '+tarefas.length+': '+slotLabel(k)+' — gerando '+nome+' ('+(ai+1)+' de '+listaAnos.length+')');
         var R=await _consRodar({modo:'merge',cfg:c,b:c.data?y:'',files:entra.map(function(f){ return {name:f.name,buf:bufs[f.name].slice(0)}; })});
-        var fh=await h.getFileHandle(nome,{create:true}), wr=await fh.createWritable(); await wr.write(R.buf); await wr.close();
+        var fh=await hb.getFileHandle(nome,{create:true}), wr=await fh.createWritable(); await wr.write(R.buf); await wr.close();
+        // se sobrou uma cópia antiga com o mesmo nome solta na raiz, ela vai para o arquivo morto (a da Base do painel é a que vale)
+        try{ var velha=await h.getFileHandle(nome); var dv=nome.replace(/(\.\w+)$/,' (substituído '+new Date().toISOString().slice(0,10)+')$1'); if(velha.move) await velha.move(sub,dv); }catch(e){}
         consAteGuardar(k,R.maxD,R.maxC); gerados.push(nome+' ('+R.n.toLocaleString('pt-BR')+' linhas'+(R.dup?', '+R.dup.toLocaleString('pt-BR')+' repetidas descartadas':'')+(R.tirou?', '+R.tirou.toLocaleString('pt-BR')+' NF'+(R.tirou===1?'':'s')+' que saíram do relatório mais novo (devolvida/cancelada)':'')+')'); }
       // os originais juntados vão para a subpasta (nada é apagado)
       for(var oi=0;oi<okNovos.length;oi++){ var f=okNovos[oi], nmO=f.__orig||f.name;
         var dest=nmO; try{ await sub.getFileHandle(dest); dest=dest.replace(/(\.\w+)$/,' ('+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+')$1'); }catch(e){}
-        var ok=false; try{ var src=await h.getFileHandle(nmO); if(src.move){ await src.move(sub,dest); ok=true; } }catch(e){ ok=false; }
-        if(!ok){ var orig=f.__orig?await (await (await h.getFileHandle(nmO)).getFile()).arrayBuffer():bufs[f.name]; var dh=await sub.getFileHandle(dest,{create:true}), w2=await dh.createWritable(); await w2.write(orig); await w2.close(); await h.removeEntry(nmO); } }
+        var hd=f.__dir||h, ok=false; try{ var src=await hd.getFileHandle(nmO); if(src.move){ await src.move(sub,dest); ok=true; } }catch(e){ ok=false; }
+        if(!ok){ var orig=f.__orig?await (await (await hd.getFileHandle(nmO)).getFile()).arrayBuffer():bufs[f.name]; var dh=await sub.getFileHandle(dest,{create:true}), w2=await dh.createWritable(); await w2.write(orig); await w2.close(); await hd.removeEntry(nmO); } }
       consOrigGuardar(k,okNovos.map(function(f){ return f.__orig||f.name; }));
       log('✓ '+gerados.map(escapeHtml).join(' · '),'#4ecb8f'); resumo.push(k); }
     catch(err){ log('⚠ '+escapeHtml(slotLabel(k))+': não consegui juntar ('+escapeHtml((err&&err.message)||String(err))+'). Os arquivos ficaram como estavam.','#e5484d'); } }
   clearInterval(relogio); if($('consTit')) $('consTit').textContent='✓ Pronto — arquivos juntados'; if($('consAnd')) $('consAnd').remove();
-  $('consFim').innerHTML='<div style="margin-top:12px;font-size:13px;color:var(--ink)">Pronto. Os arquivos que foram juntados estão na subpasta <b>'+escapeHtml(CONS_SUB)+'</b> (nada foi apagado).</div><button class="ubtn" id="consOk" style="margin-top:10px">Continuar</button>';
+  $('consFim').innerHTML='<div style="margin-top:12px;font-size:13px;color:var(--ink)">Pronto. O resultado está em <b>'+escapeHtml(PASTA_BASE)+'</b> e os arquivos que foram juntados estão em <b>'+escapeHtml(PASTA_MORTO+' › '+CONS_SUB)+'</b> (nada foi apagado).</div><button class="ubtn" id="consOk" style="margin-top:10px">Continuar</button>';
   await new Promise(function(ok){ $('consOk').onclick=function(){ box.remove(); ok(); }; });
   return {feito:resumo.length>0}; }
 
@@ -1272,7 +1279,7 @@ function panelFileRows(pk){
     const consTxt=(APPMODE==='base'&&CONS[s.key])?consAteTxt(s.key):'';
     // como baixar: retrato (inteiro todo dia) ou planilha fora do Matriz (quando mudar)
     const RETRATO={ops:1,sistema:1,pronta:1,ops_aberto:1,estoque_pe:1,transito_pe:1}, FORA={controle:1,controle_compras:1,shopify:1,produtos_pe:1,financeiro:1,faccao:1,codbarras:1};
-    const comoTxt=(APPMODE==='base'&&!CONS[s.key]&&!s.soma&&(RETRATO[s.key]||FORA[s.key]))?'<div style="font-size:12px;color:var(--ink);background:rgba(140,140,150,.14);border:1px solid rgba(140,140,150,.4);border-radius:8px;padding:5px 9px;margin-top:5px;display:inline-block;font-weight:400">'+(RETRATO[s.key]?'<b>Completo</b> — baixe o relatório inteiro todo dia (é o retrato de hoje) e substitua o arquivo na pasta.':'Não vem do Matriz — atualize quando a planilha mudar.')+'</div>':'';
+    const comoTxt=(APPMODE==='base'&&!CONS[s.key]&&!s.soma&&(RETRATO[s.key]||FORA[s.key]))?'<div style="font-size:12px;color:var(--ink);background:rgba(140,140,150,.14);border:1px solid rgba(140,140,150,.4);border-radius:8px;padding:5px 9px;margin-top:5px;display:inline-block;font-weight:400">'+(RETRATO[s.key]?'<b>Completo</b> — baixe o relatório inteiro todo dia (é o retrato de hoje) e substitua o arquivo na pasta <b>Arquivos atualizados até hoje</b>.':'Não vem do Matriz — atualize quando a planilha mudar.')+'</div>':'';
     const somaTxt=s.soma?'<div style="font-size:12px;color:var(--ink);background:rgba(74,163,223,.12);border:1px solid rgba(74,163,223,.4);border-radius:8px;padding:5px 9px;margin-top:5px;display:inline-block;font-weight:400">'+(!has?'Primeira vez: suba o cadastro completo. Depois, só os clientes novos.'
         :(s.key==='clientes'?(function(){ var c=cliEstado(); return c.max?'Já estão aqui os clientes até o código <b>'+c.max+'</b>. Suba só os clientes <b>do código '+(c.max+1)+' em diante</b> — soma ao que já existe.':(c.st==='erro'?'Não consegui ler o último código de cliente.':'Lendo o último código de cliente…'); })()
           :'Suba só o que é novo — soma ao que já existe.'))+'</div>':'';
@@ -1287,7 +1294,7 @@ function panelFileRows(pk){
     var ca=(APPMODE==='base'&&CONS[s.key])?consAte(s.key):null;
     if(ca&&ca.orig&&ca.orig.length){ var oTxt=ca.orig.some(function(n){ return /\.txt$/i.test(n); });
       nomeTxt='<div class="fname" title="'+escapeHtml(nomes.join(' · '))+'">Último recebido: <b>'+escapeHtml(ca.orig.join(', '))+'</b>'+(oTxt?' (.txt do Matriz)':'')+' em '+fmtTs(ca.origTs)+' — guardado por mês ('+nomes.length+' arquivo'+(nomes.length===1?'':'s')+')</div>'; }
-    else if(APPMODE==='base'&&CONS[s.key]&&CONS[s.key].data&&nomes.length) nomeTxt='<div class="fname" title="'+escapeHtml(nomes.join(' · '))+'">Guardado por mês: '+escapeHtml(nomes[nomes.length-1])+(nomes.length>1?' +'+(nomes.length-1):'')+' — o .txt do Matriz que você joga na pasta é juntado aqui</div>';
+    else if(APPMODE==='base'&&CONS[s.key]&&CONS[s.key].data&&nomes.length) nomeTxt='<div class="fname" title="'+escapeHtml(nomes.join(' · '))+'">Guardado por mês: '+escapeHtml(nomes[nomes.length-1])+(nomes.length>1?' +'+(nomes.length-1):'')+' — o .txt do Matriz que você salva em Arquivos atualizados até hoje é juntado aqui</div>';
     if(APPMODE==='base') stat+=slotPubTag(s.key);
     if(APPMODE==='rel'){ // arquivo próprio: substitui o publicado só neste painel
       const loc=LOCAL[s.key];
@@ -2771,7 +2778,9 @@ async function loadPublished(){
 async function readFileBytes(f){ for(var n=0;n<3;n++){ try{ var b=new Uint8Array(await f.arrayBuffer()); if(b.length||!f.size) return b; }catch(e){} await new Promise(function(ok){setTimeout(ok,300);}); } return null; }
 // arquivo que mudou no disco depois de lido (salvo de novo no Excel, OneDrive sincronizou): pega a versão atual na pasta
 async function _relerDaPasta(f){ try{ if(!dirHandle) dirHandle=await idbGet('dir'); if(!dirHandle||!dirHandle.getFileHandle) return null;
-  if((await dirHandle.queryPermission({mode:'read'}))!=='granted') return null; return await (await dirHandle.getFileHandle(f.name)).getFile(); }catch(e){ return null; } }
+  if((await dirHandle.queryPermission({mode:'read'}))!=='granted') return null; var nm=f.__orig||f.name, ds=[f.__dir,dirHandle];
+  for(const pn of [PASTA_NOVOS,PASTA_BASE]){ try{ ds.push(await dirHandle.getDirectoryHandle(pn)); }catch(_){} }
+  for(const d of ds){ if(!d) continue; try{ var nf=await (await d.getFileHandle(nm)).getFile(); if(nm!==f.name){ var cv=await txtsDoMatriz([nf]); if(cv[0]) return cv[0]; } return nf; }catch(_){} } return null; }catch(e){ return null; } }
 function pubDataStatus(html,color){ var s=$('pubDataStatus'); if(s){ s.style.color=color||'var(--muted)'; s.innerHTML=html; } }
 async function publishData(so){
   if(!Array.isArray(so)) so=null; // chamado pelo botão (recebe o clique) = publicação completa da Base
