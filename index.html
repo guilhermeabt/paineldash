@@ -7632,9 +7632,11 @@ function kbPodeSoltar(n,para){ var x=KB._todos&&KB._todos[n]; if(!x) return fals
 // OPs do pedido: total = itens (referência + cor) do pedido no 16, pois o 01 só traz as OPs que ainda não entraram no estoque
 function kbOpsConta(x){ var ops=x.ops||(KB._ops||{})[x.n]||[], faltam=ops.filter(function(o){ return !o.ok; }).length;
   var V=(KB_V16.map||{})[String(x.n).replace(/\D/g,'')]||[], it={}; V.forEach(function(v){ it[(v.ref+'|'+v.cor).toUpperCase()]=1; });
-  var tot=Math.max(Object.keys(it).length,ops.length), so01=!Object.keys(it).length;
+  // pronta entrega sai do estoque: os itens do 16 não têm OP — conta só as OPs que existem de verdade (pedido misto)
+  var pe=!!(x.pe||(x.I||{}).pe||((KB._todos||{})[x.n]||{}).pe);
+  var tot=pe?ops.length:Math.max(Object.keys(it).length,ops.length), so01=pe||!Object.keys(it).length;
   var p2=function(v){ return ('0'+v).slice(-2); };
-  return {tot:tot, faltam:faltam, so01:so01, txt:tot?(faltam?'⚠ ':'✓ ')+p2(tot-faltam)+'/'+p2(tot)+' OPs na expedição'+(so01&&faltam?' (só as do 01)':''):'OPs concluídas'}; }
+  return {tot:tot, faltam:faltam, so01:so01, txt:tot?(faltam?'⚠ ':'✓ ')+p2(tot-faltam)+'/'+p2(tot)+' OPs na expedição'+(so01&&faltam&&!pe?' (só as do 01)':''):(pe?'sem OP (pronta entrega)':'OPs concluídas')}; }
 // etapas de um pedido em embalagem: NF, embalagem fechada, etiqueta/despacho
 function kbDestacar(n){ KB.destaque={n:String(n),ts:Date.now(),rolou:false}; }
 function kbColunaDe(n){ var x=(KB._todos||{})[n]; if(!x) return ''; return KB_FASE[x._auto||(x._mov?x._mov.para:x._o)]||''; }
