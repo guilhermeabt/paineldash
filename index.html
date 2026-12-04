@@ -1174,12 +1174,13 @@ function _consRodar(msg){ return new Promise(function(ok,ko){ var w=new Worker(U
   w.onmessage=function(e){ w.terminate(); if(e.data&&e.data.ok) ok(e.data); else ko(new Error((e.data&&e.data.err)||'falhou')); };
   w.onerror=function(e){ w.terminate(); ko(new Error((e&&e.message)||'falhou')); }; w.postMessage(msg); }); }
 function consAteGuardar(k,maxD,maxC){ try{ var o=JSON.parse(localStorage.getItem('cons_ate')||'{}'); var a=o[k]||{}; if(maxD&&maxD>(a.d||0)) a.d=maxD; if(maxC&&maxC>(a.c||0)) a.c=maxC; a.ts=Date.now(); o[k]=a; localStorage.setItem('cons_ate',JSON.stringify(o)); }catch(e){} }
+function consOrigGuardar(k,nomes){ try{ var o=JSON.parse(localStorage.getItem('cons_ate')||'{}'); var a=o[k]||{}; a.orig=nomes; a.origTs=Date.now(); o[k]=a; localStorage.setItem('cons_ate',JSON.stringify(o)); }catch(e){} }
 function consAte(k){ try{ return (JSON.parse(localStorage.getItem('cons_ate')||'{}'))[k]||null; }catch(e){ return null; } }
 function consAteTxt(k){ var c=CONS[k]; if(!c) return ''; var a=consAte(k); if(!a) return '<div style="font-size:12px;color:var(--muted);margin-top:3px">Clique em <b>Ler a pasta</b> para o painel juntar este relatório por ano e dizer a partir de quando baixar.</div>';
   var dm=function(t){ return new Date(t).toLocaleDateString('pt-BR'); };
-  if(!c.data) return a.c?'<div style="font-size:12px;color:var(--ink);background:rgba(74,163,223,.12);border:1px solid rgba(74,163,223,.4);border-radius:8px;padding:5px 9px;margin-top:5px;display:inline-block;font-weight:400">Tenho até o código <b>'+a.c+'</b>. No Matriz, baixe a partir do código <b>'+(a.c+1)+'</b> e jogue na pasta.</div>':'';
+  if(!c.data) return a.c?'<div style="font-size:12px;color:var(--ink);background:rgba(74,163,223,.12);border:1px solid rgba(74,163,223,.4);border-radius:8px;padding:5px 9px;margin-top:5px;display:inline-block;font-weight:400">Tenho até o código <b>'+a.c+'</b>. No Matriz, baixe a partir do código <b>'+(a.c+1)+'</b> (em .txt) e jogue na pasta.</div>':'';
   if(!a.d) return ''; var de=new Date(a.d); de.setDate(de.getDate()-c.janela);
-  return '<div style="font-size:12px;color:var(--ink);background:rgba(74,163,223,.12);border:1px solid rgba(74,163,223,.4);border-radius:8px;padding:5px 9px;margin-top:5px;display:inline-block;font-weight:400">Tenho até <b>'+dm(a.d)+'</b>. No Matriz, baixe pela '+c.filtro+' <b>de '+dm(de.getTime())+' até hoje</b> e jogue na pasta'+(c.janela?' <span style="color:var(--muted)">(inclui os últimos '+c.janela+' dias para pegar o que mudou)</span>':'')+'.</div>'; }
+  return '<div style="font-size:12px;color:var(--ink);background:rgba(74,163,223,.12);border:1px solid rgba(74,163,223,.4);border-radius:8px;padding:5px 9px;margin-top:5px;display:inline-block;font-weight:400">Tenho até <b>'+dm(a.d)+'</b>. No Matriz, baixe pela '+c.filtro+' <b>de '+dm(de.getTime())+' até hoje</b> (em .txt) e jogue na pasta'+(c.janela?' <span style="color:var(--muted)">(inclui os últimos '+c.janela+' dias para pegar o que mudou)</span>':'')+'.</div>'; }
 async function consConsolidar(h,files){ if(!h||!h.requestPermission) return {feito:false};
   // separa por relatório e vê o que precisa juntar
   var por={}; files.forEach(function(f){ var k=matchSlot(f.name); if(k&&CONS[k]) (por[k]=por[k]||[]).push(f); });
@@ -1215,6 +1216,7 @@ async function consConsolidar(h,files){ if(!h||!h.requestPermission) return {fei
         var dest=nmO; try{ await sub.getFileHandle(dest); dest=dest.replace(/(\.\w+)$/,' ('+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+')$1'); }catch(e){}
         var ok=false; try{ var src=await h.getFileHandle(nmO); if(src.move){ await src.move(sub,dest); ok=true; } }catch(e){ ok=false; }
         if(!ok){ var orig=f.__orig?await (await (await h.getFileHandle(nmO)).getFile()).arrayBuffer():bufs[f.name]; var dh=await sub.getFileHandle(dest,{create:true}), w2=await dh.createWritable(); await w2.write(orig); await w2.close(); await h.removeEntry(nmO); } }
+      consOrigGuardar(k,okNovos.map(function(f){ return f.__orig||f.name; }));
       log('✓ '+gerados.map(escapeHtml).join(' · '),'#4ecb8f'); resumo.push(k); }
     catch(err){ log('⚠ '+escapeHtml(slotLabel(k))+': não consegui juntar ('+escapeHtml((err&&err.message)||String(err))+'). Os arquivos ficaram como estavam.','#e5484d'); } }
   clearInterval(relogio); if($('consTit')) $('consTit').textContent='✓ Pronto — arquivos juntados'; if($('consAnd')) $('consAnd').remove();
@@ -1281,6 +1283,10 @@ function panelFileRows(pk){
     var disputa = (window.__SLOT_DISPUTA||{})[s.key];
     var avisoDup = (disputa&&disputa.length>1) ? '<div class="fdup" title="'+escapeHtml(disputa.join(' · '))+'">\u26a0 '+disputa.length+' arquivos da pasta casam com este slot — foi usado o mais recente</div>' : '';
     var nomeTxt = nomes.length ? '<div class="fname" title="'+escapeHtml(nomes.join(' · '))+'">'+escapeHtml(nomes.length>1?(nomes[0]+' +'+(nomes.length-1)):nomes[0])+'</div>' : '';
+    var ca=(APPMODE==='base'&&CONS[s.key])?consAte(s.key):null;
+    if(ca&&ca.orig&&ca.orig.length){ var oTxt=ca.orig.some(function(n){ return /\.txt$/i.test(n); });
+      nomeTxt='<div class="fname" title="'+escapeHtml(nomes.join(' · '))+'">Último recebido: <b>'+escapeHtml(ca.orig.join(', '))+'</b>'+(oTxt?' (.txt do Matriz)':'')+' em '+fmtTs(ca.origTs)+' — guardado por mês ('+nomes.length+' arquivo'+(nomes.length===1?'':'s')+')</div>'; }
+    else if(APPMODE==='base'&&CONS[s.key]&&CONS[s.key].data&&nomes.length) nomeTxt='<div class="fname" title="'+escapeHtml(nomes.join(' · '))+'">Guardado por mês: '+escapeHtml(nomes[nomes.length-1])+(nomes.length>1?' +'+(nomes.length-1):'')+' — o .txt do Matriz que você joga na pasta é juntado aqui</div>';
     if(APPMODE==='base') stat+=slotPubTag(s.key);
     if(APPMODE==='rel'){ // arquivo próprio: substitui o publicado só neste painel
       const loc=LOCAL[s.key];
