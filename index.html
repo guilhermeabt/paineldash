@@ -6042,7 +6042,6 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
       +'<button class="ubtn" id="kbExp" style="padding:8px 12px;font-size:13px">'+(KB.exp?'Recolher tudo':'Expandir tudo')+'</button>'
       +'<button class="ubtn" id="kbLinks" style="padding:8px 12px;font-size:13px" title="Links sem login, só para ver: um para a TV e um para os vendedores">🔗 Links de visualização</button>'
       +'<button class="ubtn" id="kbDifMail" style="padding:8px 12px;font-size:13px" title="Monta o e-mail do DIFAL diário do dia (NFs lançadas no faturamento) para o financeiro">✉ E-mail DIFAL diário</button>'
-      +'<button class="ubtn" id="kbOppBtn" style="padding:8px 12px;font-size:13px" title="O 01 só traz OPs abertas. O painel guarda quais OPs são de cada pedido a cada 01 que chega; aqui dá para ensinar com um 01 antigo (.txt ou Excel) — pedidos cujas OPs já fecharam vão para Prontos">🧠 Ensinar OPs ('+Object.keys(kbOpp()).length+' pedidos)</button>'
       +'<button class="ubtn" id="kbBackup" style="padding:8px 12px;font-size:13px" title="Gera o Excel com todos os pedidos do Kanban, as OPs, os enviados e os movimentos, baixa e abre o e-mail pronto para a expedição">📦 Criar backup agora</button>'
       +'</div>'
       +'<div id="kbFiltros" style="display:'+(KB.filtAberto?'flex':'none')+';gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;width:100%">'
@@ -6068,7 +6067,6 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
         +'<div style="display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 250px);min-height:0;min-width:250px">'+colunas.filter(emp).map(function(c){ return colH(c,1); }).join('')+'</div>'; })()+'</div>')+'</div>';
   host.scrollTop=rolTop;
   if(KB.destaque&&!KB.destaque.rolou&&Date.now()-KB.destaque.ts<180000){ var cd=host.querySelector('.kbCard[data-n="'+KB.destaque.n+'"]'); if(cd){ KB.destaque.rolou=true; setTimeout(function(){ try{ cd.scrollIntoView({block:'center',inline:'center',behavior:'smooth'}); }catch(e){} },60); } } host.querySelectorAll('.kbLista').forEach(function(el){ var v=rol[el.getAttribute('data-c')]; if(v) el.scrollTop=v; });
-  if($('kbOppBtn')) $('kbOppBtn').onclick=kbOppEnsinar;
   var tq; $('kbQ').oninput=function(){ KB.q=this.value; clearTimeout(tq); tq=setTimeout(function(){ kbRender(); var i=$('kbQ'); i.focus(); i.selectionStart=i.selectionEnd=i.value.length; },250); };
   $('kbDias').onchange=function(){ KB.dias=+this.value; kbRender(); };
   host.querySelectorAll('.kbFiltro').forEach(function(sel){ sel.onchange=function(){ KB.f[sel.getAttribute('data-f')]=sel.value; kbRender(); }; });
