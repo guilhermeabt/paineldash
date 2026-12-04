@@ -1228,7 +1228,8 @@ async function consConsolidar(h,files){ if(!h||!h.requestPermission) return {fei
 var SLOT_FREQ={ops:1,sistema:1,pronta:1,controle:1,aprovados:1,nao_aprovados:1,faturamento_mes:1,shopify:1,ops_aberto:1,clientes:7,vendas:7,entrada:7,datas_ops:7,pilotos:7,controle_compras:7,estoque_pe:7,transito_pe:7,produtos_pe:30,pe_lista:30};
 var SLOT_FREQ_TXT={1:'todo dia útil',7:'toda semana',30:'todo mês'};
 function slotFresh(k){ var f=SLOT_FREQ[k], ult=Math.max(slotNewest(k)||0,(PUB.pubLm&&PUB.pubLm[k])||0);
-  if(CONS[k]&&CONS[k].data){ var dAte=Math.max((PUB.manifest&&PUB.manifest.slots&&PUB.manifest.slots[k]&&PUB.manifest.slots[k].ate)||0,(APPMODE==='base'&&consAte(k)&&consAte(k).d)||0); if(dAte) ult=dAte; } if(!ult&&!PUB.pubLmTodos) slotLmCarregar(); // data do arquivo carregado ou do arquivo publicado if(!f) return {st:'livre',ult:ult};
+  // relatórios juntados por mês: vale quando o arquivo chegou (o último dado pode ser mais velho — ex.: 07 só lista OPs até a última cadastrada, 12 só pedidos já aprovados)
+  if(CONS[k]&&APPMODE==='base'){ var ca=consAte(k); if(ca&&ca.origTs>ult) ult=ca.origTs; } if(!ult&&!PUB.pubLmTodos) slotLmCarregar(); // data do arquivo carregado ou do arquivo publicado if(!f) return {st:'livre',ult:ult};
   if(!ult) return {st:'falta',f:f}; var prox=new Date(ult); prox.setHours(0,0,0,0);
   if(f===1){ do{ prox.setDate(prox.getDate()+1); }while(prox.getDay()===0||prox.getDay()===6); } else prox.setDate(prox.getDate()+f);
   var hj=new Date(); hj.setHours(0,0,0,0); return {st:hj>prox?'atraso':'ok',ult:ult,prox:prox.getTime(),f:f}; }
