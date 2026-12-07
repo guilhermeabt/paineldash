@@ -914,12 +914,13 @@ function txtParaAoa(txt,lm,tipos){ var auto=!tipos; tipos=tipos||{}; var L=txt.s
       if(auto){ var d2=_txData(v); if(d2) return d2; }
       return /^-?\d{1,3}(\.\d{3})*,\d+$|^-?\d+,\d+$/.test(v)?_txNum(v):v; }))); }
   var d=new Date(lm||Date.now()); return [[{t:'n',v:(d.getTime()-d.getTimezoneOffset()*60000)/864e5+25569,z:'dd/mm/yyyy hh:mm'}]].concat([[''].concat(H||[])],out); }
+async function _xlsTexto(f){ if(!f||f.__pre||!/\.xls$/i.test(f.name||'')) return false; try{ var h=new Uint8Array(await f.slice(0,4).arrayBuffer()); return h.length>=2&&!(h[0]===0xD0&&h[1]===0xCF)&&!(h[0]===0x50&&h[1]===0x4B)&&h[0]!==0x3C&&!(h[0]===0xEF&&h[1]===0xBB&&h[2]===0xBF&&h[3]===0x3C); }catch(e){ return false; } } // .xls do Matriz que é texto com | por dentro
 async function txtsDoMatriz(files,forca){ var out=[]; for(var i=0;i<files.length;i++){ var f=files[i];
-    if(!/\.txt$/i.test(f.name)||/cod.*bar/i.test(f.name)||forca==='codbarras'){ out.push(f); continue; }
+    if((!/\.txt$/i.test(f.name)&&!(await _xlsTexto(f)))||/cod.*bar/i.test(f.name)||forca==='codbarras'){ out.push(f); continue; }
     var sk=forca&&forca!=='auto'?forca:matchSlot(f.name); if(!sk&&!forca) continue; if(forca==='auto') sk=''; // relatórios inteiros (01, 02, 03, 10, 18) e por período (05, 07, 09, 11, 12, 14, 16, 20, 21)
     try{ await new Promise(function(ok,ko){ ensureXLSX(ok,ko); }); var aoa=txtParaAoa(new TextDecoder('windows-1252').decode(await f.arrayBuffer()),f.lastModified,sk?TXT_TIPOS[sk]||{}:null);
       var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),'Planilha1');
-      var nf=new File([XLSX.write(wb,{type:'array',bookType:'xlsx'})],f.name.replace(/\.txt$/i,sk&&CONS[sk]?' (txt).xlsx':'.xlsx'),{lastModified:f.lastModified}); try{ Object.defineProperty(nf,'__orig',{value:f.name}); }catch(e){} try{ if(f.__dir) Object.defineProperty(nf,'__dir',{value:f.__dir}); }catch(e){} out.push(nf); }catch(e){ toast('Não consegui ler '+f.name+': '+((e&&e.message)||e)); } }
+      var nf=new File([XLSX.write(wb,{type:'array',bookType:'xlsx'})],f.name.replace(/\.(txt|xls)$/i,sk&&CONS[sk]?' (txt).xlsx':'.xlsx'),{lastModified:f.lastModified}); try{ Object.defineProperty(nf,'__orig',{value:f.name}); }catch(e){} try{ if(f.__dir) Object.defineProperty(nf,'__dir',{value:f.__dir}); }catch(e){} out.push(nf); }catch(e){ toast('Não consegui ler '+f.name+': '+((e&&e.message)||e)); } }
   return out; }
 // Qualquer botão de subir arquivo (Base, painel de cada um, Produção, Gestão, Ponte, checklist): um .txt do Matriz é convertido antes de a tela ler.
 // Fica de fora: escolha de pasta (cada leitor converte), o .txt da instrução do estoque e o 22 (códigos de barras), que já leem .txt.
@@ -2757,9 +2758,11 @@ async function loadPublished(){
     await pool(jobs,4,async function(j,ix){ var ct; try{
       if(j.f.pp&&j.f.pv===2&&/\.csv$/i.test(j.f.n)){ ct=await getEncBlob(j.f.p); var plainc=await decBytes(b64d(SESSION.slots[j.k]),j.f.iv,ct); PRE_META[j.f.pp]={k:j.k,piv:j.f.piv,p:j.f.p,iv:j.f.iv,n:j.f.n,t:j.f.t,lm:j.f.lm};
         var fc=new File([plainc],j.f.n,{type:j.f.t||'',lastModified:j.f.lm||0}); try{ Object.defineProperty(fc,'__prefp',{value:j.f.pp}); }catch(e){} (got[j.k]=got[j.k]||[])[ix]=fc; }
+      else if(j.f.pp&&j.f.pv===2&&/\.xls$/i.test(j.f.n)&&j.k!=='codbarras'&&await (async function(){ var c0=await getEncBlob(j.f.p), b0=await decBytes(b64d(SESSION.slots[j.k]),j.f.iv,c0), f0=new File([b0],j.f.n,{type:j.f.t||'',lastModified:j.f.lm||0});
+        if(!(await _xlsTexto(f0))) return false; ct=c0; var fx0=(await txtsDoMatriz([f0],j.k))[0]; (got[j.k]=got[j.k]||[])[ix]=fx0||f0; return true; })()){ } // .xls que é texto do sistema: o pacote antigo foi lido no padrão americano
       else if(j.f.pp&&j.f.pv===2){ ct=await getEncBlob(j.f.pp); PRE_META[j.f.pp]={k:j.k,piv:j.f.piv,p:j.f.p,iv:j.f.iv,n:j.f.n,t:j.f.t,lm:j.f.lm}; (got[j.k]=got[j.k]||[])[ix]=preMarcador(j.f.pp,j.f.n,j.f.lm); }
       else { ct=await getEncBlob(j.f.p); var plain=await decBytes(b64d(SESSION.slots[j.k]),j.f.iv,ct); var fp=new File([plain],j.f.n,{type:j.f.t||'',lastModified:j.f.lm||0});
-        if(/\.txt$/i.test(j.f.n)&&j.k!=='codbarras'){ try{ var fx=(await txtsDoMatriz([fp],j.k))[0]; if(fx) fp=fx; }catch(e){} } // .txt publicado cru: 369,00 é 369 e 03/12/26 é 3 de dezembro
+        if((/\.txt$/i.test(j.f.n)||/\.xls$/i.test(j.f.n))&&j.k!=='codbarras'){ try{ var fx=(await txtsDoMatriz([fp],j.k))[0]; if(fx) fp=fx; }catch(e){} } // .txt publicado cru: 369,00 é 369 e 03/12/26 é 3 de dezembro
         (got[j.k]=got[j.k]||[])[ix]=fp; }
       if(j.f.orig){ var _g=got[j.k]; if(_g&&_g[ix]) try{ Object.defineProperty(_g[ix],'__orig',{value:j.f.orig}); }catch(e){} }
       done++; mb+=ct.length/1048576;
@@ -2815,7 +2818,7 @@ async function publishData(so){
         if(!bytes){ var nf=await _relerDaPasta(f); if(nf&&(bytes=await readFileBytes(nf))){ // troca pela versão nova também na tela
             if(Array.isArray(FILES[s.key])){ var ix=FILES[s.key].indexOf(f); if(ix>=0) FILES[s.key][ix]=nf; } else if(FILES[s.key]===f) FILES[s.key]=nf; f=nf; } }
         if(!bytes){ miss.push(f.name); continue; }
-        var nmP=f.name; if(/\.txt$/i.test(f.name)&&s.key!=='codbarras'){ try{ var fx=(await txtsDoMatriz([f],s.key))[0]; if(fx&&fx!==f&&/\.xlsx$/i.test(fx.name)){ bytes=new Uint8Array(await fx.arrayBuffer()); nmP=fx.name; } }catch(e){} } // .txt do sistema vai convertido (números e datas em português) if(s.key==='codbarras'&&/\.txt$/i.test(f.name)){ pubDataStatus('Compactando a base de códigos de barras…'); bytes=await _ckGz(cbTxtCompacto(new TextDecoder('windows-1252').decode(bytes)),true); nmP=f.name.replace(/\.txt$/i,'')+'.cbz'; }
+        var nmP=f.name; if((/\.txt$/i.test(f.name)||await _xlsTexto(f))&&s.key!=='codbarras'){ try{ var fx=(await txtsDoMatriz([f],s.key))[0]; if(fx&&fx!==f&&/\.xlsx$/i.test(fx.name)){ bytes=new Uint8Array(await fx.arrayBuffer()); nmP=fx.name; } }catch(e){} } // .txt do sistema vai convertido (números e datas em português) if(s.key==='codbarras'&&/\.txt$/i.test(f.name)){ pubDataStatus('Compactando a base de códigos de barras…'); bytes=await _ckGz(cbTxtCompacto(new TextDecoder('windows-1252').decode(bytes)),true); nmP=f.name.replace(/\.txt$/i,'')+'.cbz'; }
         var h=hexOf(await crypto.subtle.digest('SHA-256',bytes));
         var same=old.filter(function(x){return x.h===h&&prevSha[x.p];})[0];
         var ent;
@@ -7145,7 +7148,7 @@ function kbVisaoMontar(){ var T=KB._todos||{}, R=KB.pedRep||{}, out=[], lim=Date
     out.push({n:String(x.n),cli:x.cli||'',f:f,ent:x.data?_calISO(x.data):'',pe:(x.pe||(x.I||{}).pe)?1:0,tr:String((nfF&&nfF.envio)||x.modo||x.transp||(x.I||{}).transp||'').trim(),nf:nf,ra:String((D&&(D.rastreio||(D.retirada?'retirado'+(D.quemRet?' por '+D.quemRet:''):'')))||x.rastr||'').trim(),sa:sai?_calISO(sai):'',rep:R[String(x.n).replace(/\D/g,'')]||'',ju:((KB.just||{})[k]||{}).m||''}); });
   return out; }
 // versão do código que monta a TV: um computador com o painel antigo aberto não sobrescreve a TV — ele se recarrega
-var KB_CV=3;
+var KB_CV=4;
 async function kbVisaoPublicar(forca){ var key=_kbKey(); if(!key||!ghToken()||KB_VIS.busy||PUB.loading) return;
   var vk=KB.viewKey; if(!vk) return; // sem link criado ainda: nada a publicar
   var ped=kbVisaoMontar(); if(!ped.length) return; var hash=JSON.stringify(ped).length+':'+ped.map(function(p){ return p.n+p.f+p.nf+p.ra; }).join('').length+':'+JSON.stringify(KB_VIS.agora);
