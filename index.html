@@ -5890,6 +5890,8 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
   (function(){ if(!KB_ENC12.L) return; var ja={}, K=[KB.mov||{},KB.fat||{},KB.obs||{},KB.desp||{}]; prod.concat(pront,emb,env).forEach(function(x){ ja[x.n]=1; });
     KB_ENC12.L.forEach(function(r){ var n=r.n; if(ja[n]||!r.cad||r.cad<KB_CORTE04||K.some(function(o){ return o[n]; })) return; ja[n]=1;
       enc.push({n:n,cli:r.cli,prev:r.prev?new Date(r.prev):null,valor:r.valor||0,transp:_kbTranspNome(r.tr),pe:r.pe,mat12:1}); }); })();
+  // cartões guardados na memória (embalagem/enviados): a data de entrega vem do 12 quando ele tem o pedido (datas antigas da memória podiam estar com dia e mês trocados)
+  (function(){ if(!KB_ENC12.L) return; var M12={}; KB_ENC12.L.forEach(function(r){ if(r.prev) M12[r.n]=r.prev; }); emb.concat(env).forEach(function(x){ if(x.mem&&M12[x.n]) x.prev=new Date(M12[x.n]); }); })();
   var M=KB.mov||{}, todos={}, dest={producao:[],pronto:[],emb:[],etq:[],ret:[],env:[]};
   prod.forEach(function(x){ x._o='producao'; todos[x.n]=x; });
   pront.forEach(function(x){ x._o='pronto'; todos[x.n]=x; }); emb.forEach(function(x){ x._o='emb'; todos[x.n]=x; }); env.forEach(function(x){ x._o='env'; todos[x.n]=x; }); enc.forEach(function(x){ x._o='emb'; todos[x.n]=x; }); // cartão no formato de embalagem (etapas)
@@ -5914,7 +5916,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
   var q=_en(KB.q||''), F=KB.f||(KB.f={});
   var flt=function(L){ return L.filter(function(x){ var I=x.I||{};
     if(q&&_en(x.n+' '+x.cli+' '+(x.nf||'')+' '+(x.rastr||'')+' '+(x.modo||'')+' '+(x.transp||'')+' '+kbObsTxt((KB.obs||{})[x.n])+' '+kbFatTxt((KB.fat||{})[x.n])).indexOf(q)<0) return false;
-    if(F.transp&&(x.transp||I.transp||'')!==F.transp) return false;
+    if(F.transp&&_kbTranspNome(x.transp||I.transp||'')!==F.transp) return false;
     if(F.difal&&I.difal!==F.difal) return false;
     if(F.tipo==='pe'&&!(x.pe||I.pe)) return false; if(F.tipo==='prod'&&(x.pe||I.pe)) return false;
     if(F.atr&&!kbAtrX(x)) return false; if(F.inv&&!x.inv) return false;
@@ -5937,7 +5939,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
   // semanas para o seletor (a partir desta), com a quantidade de pedidos não enviados em cada uma
   var semCont={}; [prod,pront,emb].forEach(function(L){ L.forEach(function(x){ if(!x.data) return; var d0=new Date(x.data.getFullYear(),x.data.getMonth(),x.data.getDate()); if(d0<segAtual) return; var off=Math.floor((d0-segAtual)/(7*864e5)); semCont[off]=(semCont[off]||0)+1; }); });
   var semOffs=Object.keys(semCont).map(Number).concat([0]).filter(function(v,i,a){ return a.indexOf(v)===i; }).sort(function(a,b){ return a-b; }).slice(0,12);
-  var TRANSPS=Object.keys((all||[]).reduce(function(a,p){ if(p.transp) a[p.transp]=1; return a; },{})).sort();
+  var TRANSPS=['Esata','Braspress','DHL','Loggi','Correios','Retirada'];
   var A=flt(dest.producao), P=flt(dest.pronto), E=flt(dest.emb), T=flt(dest.etq), R=flt(dest.ret), V=flt(dest.env), pode=kbPodeMover();
   var chip=function(t,c){ return t?'<span style="font-size:11.5px;border:1px solid '+(c||'var(--line)')+';color:'+(c||'var(--muted)')+';border-radius:999px;padding:2px 8px;white-space:nowrap">'+uEsc(t)+'</span>':''; };
   var DSEM=['dom','seg','ter','qua','qui','sex','sáb'];
@@ -6069,10 +6071,10 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
     +(!f&&Object.keys(FILES).length?'<div style="color:var(--f-amber);font-size:13px;margin-bottom:10px">Sem o arquivo "Controle de liberação de pedidos": as colunas de embalagem e enviados ficam vazias.</div>':'')
     +((!ready||!ready.length)&&Object.keys(FILES).length&&KB.tent<40?'<div style="color:var(--muted);font-size:13px;margin-bottom:10px">Calculando os pedidos prontos para envio…</div>':'')
     +kbAvisos()+(KB.visao==='linhas'?kbLinhasHTML():'<div style="display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:12px;align-items:start;overflow-x:auto">'
-    +(function(){ var emp=function(c){ return c.k==='ret'||c.k==='env'; }, colH=function(col,ep){ return '<div class="kbCol" data-c="'+col.k+'" style="background:rgba(255,255,255,.02);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;'+(ep?'flex:0 1 auto;min-height:0':'max-height:calc(100vh - 250px)')+';min-width:250px;transition:border-color .15s,background .15s">'
-      +'<div style="padding:12px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px"><span style="width:9px;height:9px;border-radius:50%;background:'+col.cor+'"></span><b style="color:var(--ink);font-size:13.5px;flex:1">'+col.t+'</b><span style="background:var(--elev);color:var(--ink);border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700">'+col.L.length+'</span><button type="button" class="kbColRec" data-c="'+col.k+'" title="'+(kbColRec(col.k)?'Mostrar os pedidos deste status':'Recolher os pedidos deste status')+'" style="background:none;border:1px solid var(--line);color:var(--muted);border-radius:7px;width:26px;height:24px;cursor:pointer;font-size:12px;line-height:1;padding:0">'+(kbColRec(col.k)?'▸':'▾')+'</button></div>'
-      +(col.sub?'<div style="padding:6px 14px 0;font-size:12px;color:var(--muted)">'+col.sub+'</div>':'')
-      +'<div class="kbLista" data-c="'+col.k+'" style="padding:10px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:'+(kbColRec(col.k)?'0':'80px')+'">'+(kbColRec(col.k)?(col.L.length?'<button type="button" class="kbColRec" data-c="'+col.k+'" style="background:none;border:1px dashed var(--line);color:var(--muted);border-radius:9px;padding:8px;cursor:pointer;font-size:12.5px">'+col.L.length+' pedido'+(col.L.length===1?'':'s')+' recolhido'+(col.L.length===1?'':'s')+' — clique para mostrar</button>':'<div style="color:var(--muted);font-size:12.5px;text-align:center">Nenhum pedido.</div>'):kbListaHTML(col))+'</div></div>'; };
+    +(function(){ var emp=function(c){ return c.k==='ret'||c.k==='env'; }, colH=function(col,ep){ return '<div class="kbCol" data-c="'+col.k+'" style="background:rgba(255,255,255,.02);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;'+(ep?'flex:0 1 auto;overflow:hidden;min-height:'+(kbColRec(col.k)?'auto':'150px'):'max-height:calc(100vh - 250px)')+';min-width:250px;transition:border-color .15s,background .15s">'
+      +'<div style="padding:12px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;flex-shrink:0"><span style="width:9px;height:9px;border-radius:50%;background:'+col.cor+'"></span><b style="color:var(--ink);font-size:13.5px;flex:1">'+col.t+'</b><span style="background:var(--elev);color:var(--ink);border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700">'+col.L.length+'</span><button type="button" class="kbColRec" data-c="'+col.k+'" title="'+(kbColRec(col.k)?'Mostrar os pedidos deste status':'Recolher os pedidos deste status')+'" style="background:none;border:1px solid var(--line);color:var(--muted);border-radius:7px;width:26px;height:24px;cursor:pointer;font-size:12px;line-height:1;padding:0">'+(kbColRec(col.k)?'▸':'▾')+'</button></div>'
+      +(col.sub?'<div style="padding:6px 14px 0;font-size:12px;color:var(--muted);flex-shrink:0">'+col.sub+'</div>':'')
+      +'<div class="kbLista" data-c="'+col.k+'" style="padding:10px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:'+(kbColRec(col.k)||ep?'0':'80px')+(ep?';flex:1 1 auto':'')+'">'+(kbColRec(col.k)?(col.L.length?'<button type="button" class="kbColRec" data-c="'+col.k+'" style="background:none;border:1px dashed var(--line);color:var(--muted);border-radius:9px;padding:8px;cursor:pointer;font-size:12.5px">'+col.L.length+' pedido'+(col.L.length===1?'':'s')+' recolhido'+(col.L.length===1?'':'s')+' — clique para mostrar</button>':'<div style="color:var(--muted);font-size:12.5px;text-align:center">Nenhum pedido.</div>'):kbListaHTML(col))+'</div></div>'; };
       return colunas.filter(function(c){ return !emp(c); }).map(function(c){ return colH(c); }).join('')
         +'<div style="display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 250px);min-height:0;min-width:250px">'+colunas.filter(emp).map(function(c){ return colH(c,1); }).join('')+'</div>'; })()+'</div>')+'</div>';
   host.scrollTop=rolTop;
@@ -6534,7 +6536,7 @@ function kbObsEditar(n,doArrasto){ var x=KB._todos&&KB._todos[n]; if(!x) return;
 /* ===== Faturamento: checklist de quem emite a nota (código do cliente, envio, RI, CNPJ/CPF, IE, DIFAL,
    simples faturamento, boleto, faturar somente/não faturar e, por último, a NF). Guardado em exp/kanban.json (vale para todos). */
 function _kbQuandoTxt(ts){ var d=new Date(ts); return d.toLocaleDateString('pt-BR')+' às '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }
-var KB_ENVIOS=['SEDEX','LOGGI','PAC','RETIRADA','CORREIOS','ESATA','VIA MOTORISTA'];
+var KB_ENVIOS=['ESATA','BRASPRESS','DHL','LOGGI','CORREIOS','RETIRADA']; var KB_ENVIO_NOME={ESATA:'Esata',BRASPRESS:'Braspress',DHL:'DHL',LOGGI:'Loggi',CORREIOS:'Correios',RETIRADA:'Retirada'};
 function kbFatProg(f){ var it=[!!(f.cod||'').trim(),!!(f.envio||'').trim(),!!f.ri,!!f.doc,!!f.ie,!!f.difal,!!f.simples&&f.simples!=='fazer',!!f.boleto&&f.boleto!=='emitir',!!(f.nf||'').trim()];
   return {ok:it.filter(Boolean).length,tot:it.length}; }
 function kbFatPend(f){ var p=[]; if(!(f.cod||'').trim()) p.push('código do cliente'); if(!(f.envio||'').trim()) p.push('forma de envio'); if(!f.ri) p.push('RI'); if(!f.doc) p.push('CNPJ/CPF'); if(!f.ie) p.push('IE'); if(!f.difal) p.push('DIFAL');
@@ -6818,7 +6820,7 @@ function kbFatEditar(n,pre){ var x=KB._todos&&KB._todos[n]; if(!x) return; pre=p
   var _pend=[]; if(_cliSig()&&CLI.sig!==_cliSig()) _pend.push(cliLer()); if(!KB.itensLido) _pend.push(kbItensLer());
   if(_pend.length) Promise.all(_pend).then(function(){ kbFatCliPreenche(n); },function(){ kbFatCliPreenche(n); }); if(!kbPodeMover()){ alert('Para preencher o faturamento, este computador precisa do token do GitHub. Fale com o administrador.'); return; }
   var I=x.I||{}, f0=(KB.fat||{})[n], ob=(KB.obs||{})[n]||{};
-  var envSug=String(x.modo||x.transp||I.transp||'').trim().toUpperCase(); if(envSug==='CORREIOS'&&!x.modo) envSug='';
+  var envSug=String(x.modo||x.transp||I.transp||'').trim().toUpperCase(); envSug=/RETIRADA|MOTORISTA|MODAMONT|MOD AMONT/.test(envSug)?'RETIRADA':(_kbEnvioCat(envSug)||''); if(envSug==='CORREIOS'&&!x.modo) envSug='';
   var codSug=(KB.codCli||{})[n]||'', cadCli=CLI.st==='ok'?CLI.map[String((f0&&f0.cod)||codSug).replace(/\D/g,'').replace(/^0+/,'')]:null;
   var ufCli=String((pre.nf&&pre.nf.uf)||(cadCli&&cadCli.uf)||'').toUpperCase(), difEst=ufCli==='MG'?'nao':I.difal==='diario'||I.difal==='mensal'?I.difal:kbDifalUF(ufCli);
   var f=f0||{cod:codSug,envio:KB_ENVIOS.indexOf(envSug)>=0?envSug:'',ri:'',doc:cadCli&&cadCli.t?cadCli.t:'',ie:'',difal:difEst,simples:'',boleto:'',fatModo:ob.fat||'tudo',fatTxt:ob.fatTxt||'',nf:'',obs:''};
@@ -6843,7 +6845,7 @@ function kbFatEditar(n,pre){ var x=KB._todos&&KB._todos[n]; if(!x) return; pre=p
     +'<div style="margin-top:10px">'
     +(adiPerg?lin('Adiantamento',pill('fAdi','sim','Sim, foi adiantamento',f.adiant==='sim')+pill('fAdi','nao','Não',f.adiant==='nao'),'faturado antes de o pedido ficar completo'):'')
     +lin('Código do cliente','<input id="fCod" value="'+uEsc(f.cod||'')+'" placeholder="ex.: 5539" style="'+inp+';width:160px"><button type="button" id="fCodCp" title="Copiar o código do cliente" style="display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:var(--surface2);border:1px solid var(--line);color:var(--muted);border-radius:8px;cursor:pointer;padding:0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button><div id="fCliSt" style="flex-basis:100%;font-size:12px"></div>')
-    +lin('Forma de envio',KB_ENVIOS.map(function(e){ return pill('fEnv',e,e.charAt(0)+e.slice(1).toLowerCase(),f.envio===e); }).join('')+pill('fEnv','__outro','Outra…',outro)+'<input id="fEnvO" value="'+uEsc(outro?f.envio:'')+'" placeholder="Jadlog, Braspress, DHL…" style="'+inp+';width:190px;'+(outro?'':'display:none')+'">')
+    +lin('Forma de envio',KB_ENVIOS.map(function(e){ return pill('fEnv',e,KB_ENVIO_NOME[e]||e,f.envio===e); }).join('')+(outro?pill('fEnv','__outro',uEsc(f.envio)+' (antigo)',true):'')+'<input id="fEnvO" value="'+uEsc(outro?f.envio:'')+'" style="display:none">')
     +lin('RI','<span style="display:contents">'+pill('fRi','sim','Sim',f.ri==='sim')+pill('fRi','nao','Não',f.ri==='nao')+'</span>','remessa de industrialização')
     +lin('CNPJ ou CPF',pill('fDoc','cnpj','CNPJ',f.doc==='cnpj')+pill('fDoc','cpf','CPF',f.doc==='cpf')
       +(cadCli?'<span style="font-size:11.5px;color:'+(f.doc&&cadCli.t&&f.doc!==cadCli.t?'#f5a524':'var(--muted)')+'">cadastro de clientes: '+(cadCli.t==='cpf'?'CPF '+uEsc(cadCli.cpf||''):cadCli.t==='cnpj'?'CNPJ '+uEsc(cadCli.cnpj||''):'sem PF/PJ')+(cadCli.nome?' · '+uEsc(cadCli.nome):'')+'</span>':(_cliSig()?'':'<span style="font-size:11.5px;color:var(--muted)">suba o 21 Cadastro de Clientes para preencher sozinho</span>')))
@@ -6867,7 +6869,7 @@ function kbFatEditar(n,pre){ var x=KB._todos&&KB._todos[n]; if(!x) return; pre=p
   z.setAttribute('data-n',String(n)); z.addEventListener('input',function(){ z.setAttribute('data-mexeu','1'); }); ['pointerdown','keydown'].forEach(function(ev){ z.addEventListener(ev,function(){ z.setAttribute('data-toque','1'); }); });
   kbFatCliPreenche(n); if($('fCod')) $('fCod').addEventListener('input',function(){ clearTimeout(KB.tCli); KB.tCli=setTimeout(function(){ kbFatCliPreenche(n,true); },400); }); z.addEventListener('change',function(){ z.setAttribute('data-mexeu','1'); });
   var fechar=function(){ z.remove(); kbAgoraFim(); }, val=function(nm){ var r=z.querySelector('input[name="'+nm+'"]:checked'); return r?r.value:''; };
-  z.querySelectorAll('input[name="fEnv"]').forEach(function(r){ r.onchange=function(){ var o=val('fEnv')==='__outro'; $('fEnvO').style.display=o?'':'none'; if(o) $('fEnvO').focus(); }; });
+  z.querySelectorAll('input[name="fEnv"]').forEach(function(r){ r.onchange=function(){ var o=val('fEnv')==='__outro'; $('fEnvO').style.display='none'; }; });
   z.querySelectorAll('input[name="fDoc"]').forEach(function(r){ r.onchange=function(){ $('fItens').style.display=val('fDoc')==='cpf'?'':'none'; }; });
   var cpI=$('fItensCp'); if(cpI) cpI.onclick=function(){ kbItensCopiar(n,x,cpI); };
   if(KB_V16.st!=='ok'||!KB.itensLido) Promise.all([kbV16Ler(),KB.itensLido?null:kbItensLer()]).then(function(){ var es=$('fSaldo'); if(es&&$('kbFatM')===z) es.innerHTML=kbFatSaldoHTML(n,x); var efi=$('fFatItens'); if(efi&&$('kbFatM')===z&&!z.querySelector('.fFatC:checked')) efi.innerHTML=kbFatItensHTML(n,f); var el=$('fItens'); if(el&&$('kbFatM')===z){ el.innerHTML=kbItensHTML(n,x); var c2=$('fItensCp'); if(c2) c2.onclick=function(){ kbItensCopiar(n,x,c2); }; } }).catch(function(){});
@@ -7141,7 +7143,7 @@ function kbVisaoMontar(){ var T=KB._todos||{}, R=KB.pedRep||{}, out=[], lim=Date
     out.push({n:String(x.n),cli:x.cli||'',f:f,ent:x.data?_calISO(x.data):'',pe:(x.pe||(x.I||{}).pe)?1:0,tr:String((nfF&&nfF.envio)||x.modo||x.transp||(x.I||{}).transp||'').trim(),nf:nf,ra:String((D&&(D.rastreio||(D.retirada?'retirado'+(D.quemRet?' por '+D.quemRet:''):'')))||x.rastr||'').trim(),sa:sai?_calISO(sai):'',rep:R[String(x.n).replace(/\D/g,'')]||'',ju:((KB.just||{})[k]||{}).m||''}); });
   return out; }
 // versão do código que monta a TV: um computador com o painel antigo aberto não sobrescreve a TV — ele se recarrega
-var KB_CV=2;
+var KB_CV=3;
 async function kbVisaoPublicar(forca){ var key=_kbKey(); if(!key||!ghToken()||KB_VIS.busy||PUB.loading) return;
   var vk=KB.viewKey; if(!vk) return; // sem link criado ainda: nada a publicar
   var ped=kbVisaoMontar(); if(!ped.length) return; var hash=JSON.stringify(ped).length+':'+ped.map(function(p){ return p.n+p.f+p.nf+p.ra; }).join('').length+':'+JSON.stringify(KB_VIS.agora);
@@ -7439,7 +7441,7 @@ function kbE07Ler(){ var fs=filesArr('entrada'); if(!fs.length) return Promise.r
       .then(function(L){ w.postMessage(L,L.map(function(x){ return x.gz||x.buf; })); },function(){ KB_E07.map={}; ok(KB_E07.map); }); });
   return KB_E07.p; }
 var KB_ENC12={sig:'',L:null,p:null};
-function _kbTranspNome(t){ t=String(t||'').trim(); if(/correio/i.test(t)) return 'Correios'; if(/loggi/i.test(t)) return 'Loggi'; if(/jadlog/i.test(t)) return 'Jadlog'; if(/braspress/i.test(t)) return 'Braspress'; if(/modamont/i.test(t)) return 'Retirada'; return t; }
+function _kbTranspNome(t){ t=String(t||'').trim(); if(/correio/i.test(t)) return 'Correios'; if(/loggi/i.test(t)) return 'Loggi'; if(/jadlog/i.test(t)) return 'Jadlog'; if(/braspress/i.test(t)) return 'Braspress'; if(/modamont|mod amont|retirada|motorista/i.test(t)) return 'Retirada'; if(/esata/i.test(t)) return 'Esata'; if(/dhl/i.test(t)) return 'DHL'; return t; }
 function kbEnc12Ler(){ var ano=new Date().getFullYear(), fs=filesArr('aprovados').filter(function(f){ var m=/(20\d\d)/.exec(f.name||''); return !m||+m[1]>=ano; }); if(!fs.length) return Promise.resolve(null);
   var sig=fs.map(function(f){ return (f.name||'')+':'+(f.lastModified||0); }).join('|'); if(KB_ENC12.sig===sig&&KB_ENC12.p) return KB_ENC12.p; KB_ENC12.sig=sig;
   KB_ENC12.p=new Promise(function(ok){
