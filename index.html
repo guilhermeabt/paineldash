@@ -7239,7 +7239,9 @@ function verRender(){ var o=$('verApp'); if(!o) return; var tv=VER_MODO.modo==='
       +'<span style="font-size:'+(tv?'13px':'11.5px')+';color:var(--muted);text-align:right">Dados do painel: <b style="color:var(--ink)">'+(d&&d.ts?hm(d.ts):'—')+'</b>'+(VER.conf?' · conferido '+hm(VER.conf):'')+'</span></div>'
     +(tv?'<button class="ubtn" id="verFull" style="padding:8px 12px">⛶ Tela cheia</button>':'')+'</div>';
   if(!d){ o.innerHTML=cab+'<div style="padding:30px;color:'+(VER.erro?'var(--danger)':'var(--muted)')+';font-size:15px">'+(VER.erro?uEsc(VER.erro):'Carregando…')+'</div>'; verWire(); return; }
-  var L=d.ped.filter(function(p){ var q=_en(F.q||''); if(q&&_en(p.n+' '+p.cli+' '+p.nf+' '+p.ra).indexOf(q)<0) return false; if(F.rep&&p.rep!==F.rep) return false; if(F.col&&p.f!==F.col) return false; if(F.hoje&&!(p.f==='env'&&p.sa===_calISO(new Date()))) return false;
+  var PED=tv?d.ped:d.ped.filter(function(p){ return p.f!=='pronto'; }); // vendedores: só de Em embalagem para frente
+  var L=PED.filter(function(p){ var q=_en(F.q||''); if(q&&_en(p.n+' '+p.cli+' '+p.nf+' '+p.ra).indexOf(q)<0) return false; if(F.rep&&p.rep!==F.rep) return false; if(F.col&&p.f!==F.col) return false; if(F.hoje&&!(p.f==='env'&&p.sa===_calISO(new Date()))) return false;
+    if(!tv&&(F.sde||F.sate)){ if(p.f!=='env'||!p.sa) return false; if(F.sde&&p.sa<F.sde) return false; if(F.sate&&p.sa>F.sate) return false; } // filtro pela data de envio
     if(F.atr){ var e=dt(p.ent); if(p.f==='env'||p.f==='ret'||!e||e>=hoje) return false; }
     if(F.pe&&!p.pe) return false;
     if(F.prd&&p.pe) return false; // produção = tudo que não é pronta entrega
@@ -7248,6 +7250,7 @@ function verRender(){ var o=$('verApp'); if(!o) return; var tv=VER_MODO.modo==='
     if(F.semNf&&(p.f==='env'||p.nf)) return false; return true; });
   var ag=(d.agora||[]).filter(function(a){ return Date.now()-((a.prog&&a.prog.ts)||a.ts)<20*60000; }), agN={}; ag.forEach(function(a){ agN[a.n]=a; });
   var cols=[['pronto','Pronto para envio','#4ecb8f'],['emb','Em embalagem','#d99a52'],['etq','Aguardando etiqueta / coleta','#e0b84f'],['ret','Pronto para retirada','#9b87f5'],['env','Enviado','#5aa0d0']];
+  if(!tv) cols=cols.filter(function(c){ return c[0]!=='pronto'; });
   var nomeCol=function(k){ return (cols.filter(function(c){ return c[0]===k; })[0]||[0,k])[1]; }, MU=VER.mud||{}, achou=_en(F.q||'');
   var card=function(p){ var e=dt(p.ent), atr=p.f!=='env'&&p.f!=='ret'&&e&&e<hoje?Math.round((hoje-e)/864e5):0, a=tv?agN[p.n]:null, mu=MU[p.n]&&Date.now()-MU[p.n].ts<20*60000?MU[p.n]:null, br=!!(achou&&mu==null&&tv); // quem está fazendo aparece só na TV
     var real=a||mu; return '<div style="background:var(--surface2);border:'+(mu?'2px solid #4ecb8f':'1px solid '+(a?'#f5a524':'var(--line)'))+';border-left:3px solid '+(cols.filter(function(c){ return c[0]===p.f; })[0]||[0,0,'#888'])[2]+';border-radius:10px;padding:'+(tv?'10px 12px':'9px 11px')+';display:flex;flex-direction:column;gap:3px'+(mu?';box-shadow:0 0 0 3px rgba(78,203,143,.30),0 0 18px rgba(78,203,143,.30)':a?';box-shadow:0 0 0 2px rgba(245,165,36,.35)':'')+'">'
@@ -7263,14 +7266,15 @@ function verRender(){ var o=$('verApp'); if(!o) return; var tv=VER_MODO.modo==='
       +((p.nf||p.ra)?'<div style="font-size:12px;color:var(--ink)">'+(p.nf?'NF '+uEsc(p.nf):'')+(p.ra?(p.nf?' · ':'')+'Rastreio: <b>'+uEsc(p.ra)+'</b>':'')+'</div>':'')
       +(!tv&&p.rep?'<div style="font-size:11.5px;color:var(--muted)">'+uEsc(p.rep)+'</div>':'')
       +(a?'<div style="font-size:12px;font-weight:700;color:#f5a524">'+(a.area==='fat'?'🧾 Faturamento':'📦 Embalagem')+' em andamento · '+uEsc(a.pessoa)+(a.ts?' · há '+Math.max(0,Math.round((Date.now()-a.ts)/60000))+' min':'')+'</div>':'')+'</div>'; };
-  var reps=[]; d.ped.forEach(function(p){ if(p.rep&&reps.indexOf(p.rep)<0) reps.push(p.rep); }); reps.sort();
+  var reps=[]; PED.forEach(function(p){ if(p.rep&&reps.indexOf(p.rep)<0) reps.push(p.rep); }); reps.sort();
   var sel='background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:8px 10px;font-size:13.5px';
   // TV: a busca fica na linha do "On-line agora", à direita (não ocupa espaço do Kanban)
   var filtros=tv?''
     :'<div style="display:flex;gap:8px;flex-wrap:wrap;padding:12px 18px"><input id="verQ" type="search" placeholder="Buscar pedido, cliente, NF, rastreio…" value="'+uEsc(F.q)+'" style="'+sel+';flex:1;min-width:200px">'
     +'<select id="verRep" style="'+sel+'"><option value="">Vendedor: todos</option>'+reps.map(function(r){ return '<option'+(F.rep===r?' selected':'')+'>'+uEsc(r)+'</option>'; }).join('')+'</select>'
     +'<select id="verCol" style="'+sel+'"><option value="">Situação: todas</option>'+cols.map(function(c){ return '<option value="'+c[0]+'"'+(F.col===c[0]?' selected':'')+'>'+c[1]+'</option>'; }).join('')+'</select>'
-    +'<label style="display:flex;gap:6px;align-items:center;font-size:13.5px"><input type="checkbox" id="verAtr"'+(F.atr?' checked':'')+'> Só atrasados</label></div>';
+    +'<label style="display:flex;gap:6px;align-items:center;font-size:13.5px"><input type="checkbox" id="verAtr"'+(F.atr?' checked':'')+'> Só atrasados</label>'
+    +'<span style="display:flex;gap:6px;align-items:center;font-size:13.5px">Enviado de <input type="date" id="verSde" value="'+uEsc(F.sde||'')+'" style="'+sel+';padding:6px 8px"> até <input type="date" id="verSate" value="'+uEsc(F.sate||'')+'" style="'+sel+';padding:6px 8px">'+((F.sde||F.sate)?'<button class="ubtn" id="verSx" title="Tirar o filtro de data de envio" style="padding:6px 9px;font-size:12px">✕</button>':'')+'</span></div>';
   var on=Object.keys(d.online||{}).filter(function(k){ return Date.now()-d.online[k]<15*60000; });
   var tira=tv?'<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;padding:12px 26px;border-bottom:1px solid var(--line);font-size:15px">'
       +'<div><span style="color:var(--muted)">On-line agora:</span> '+(on.length?on.map(function(n){ return '<b style="color:#4ecb8f">● '+uEsc(n)+'</b>'; }).join(' '):'<span style="color:var(--muted)">ninguém com o Kanban aberto</span>')+'</div>'
@@ -7296,7 +7300,7 @@ function verRender(){ var o=$('verApp'); if(!o) return; var tv=VER_MODO.modo==='
       +'</div>';
     tira=''; }
   var tot='';
-  if(!tv){ var B=d.ped.filter(function(p){ var q=_en(F.q||''); if(q&&_en(p.n+' '+p.cli+' '+p.nf+' '+p.ra).indexOf(q)<0) return false; if(F.rep&&p.rep!==F.rep) return false; return true; }), hojeIso=_calISO(new Date());
+  if(!tv){ var B=PED.filter(function(p){ var q=_en(F.q||''); if(q&&_en(p.n+' '+p.cli+' '+p.nf+' '+p.ra).indexOf(q)<0) return false; if(F.rep&&p.rep!==F.rep) return false; return true; }), hojeIso=_calISO(new Date());
     var envH=B.filter(function(p){ return p.f==='env'&&p.sa===hojeIso; }), envAtr=envH.filter(function(p){ return p.ent&&p.ent<p.sa; }).length;
     var atr=B.filter(function(p){ var e=dt(p.ent); return p.f!=='env'&&e&&e<hoje; }).length;
     var ativo=function(k){ return k==='hoje'?!!F.hoje:k==='atr'?!!F.atr:F.col===k; };
@@ -7304,12 +7308,11 @@ function verRender(){ var o=$('verApp'); if(!o) return; var tv=VER_MODO.modo==='
     tot='<div style="display:flex;gap:10px;flex-wrap:wrap;padding:4px 18px 4px">'
       +box('Enviados hoje',envH.length,envH.length?(envH.length-envAtr)+' no prazo · '+envAtr+' com atraso':'nenhum ainda hoje','#5aa0d0','hoje')
       +box('Na fila da embalagem',B.filter(function(p){ return p.f==='emb'; }).length,'sendo embalados','#d99a52','emb')
-      +box('Prontos para envio',B.filter(function(p){ return p.f==='pronto'; }).length,'aguardando a embalagem','#4ecb8f','pronto')
       +box('Aguardando etiqueta',B.filter(function(p){ return p.f==='etq'; }).length,'NF e embalagem prontas','#e0b84f','etq')
       +box('Prontos para retirada',B.filter(function(p){ return p.f==='ret'; }).length,'o cliente vem buscar','#9b87f5','ret')
       +box('Atrasados',atr,'ainda não enviados','#e5484d','atr')+'</div>'; }
   var MAX=tv?40:150;
-  var grade='<div style="display:grid;grid-template-columns:repeat(5,minmax(210px,1fr));gap:12px;padding:'+(tv?'14px 26px':'12px 18px')+';overflow-x:auto">'+cols.map(function(c){ var LL=L.filter(function(p){ return p.f===c[0]; }).sort(function(a,b){ return (a.ent||'9').localeCompare(b.ent||'9'); });
+  var grade='<div style="display:grid;grid-template-columns:repeat('+cols.length+',minmax(210px,1fr));gap:12px;padding:'+(tv?'14px 26px':'12px 18px')+';overflow-x:auto">'+cols.map(function(c){ var LL=L.filter(function(p){ return p.f===c[0]; }).sort(function(a,b){ return (a.ent||'9').localeCompare(b.ent||'9'); });
       if(tv) LL.sort(function(a,b){ return (agN[b.n]?1:0)-(agN[a.n]?1:0); });
       return '<div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;min-height:120px"><div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)"><span style="width:9px;height:9px;border-radius:50%;background:'+c[2]+'"></span><b style="flex:1;font-size:'+(tv?'16px':'14px')+'">'+c[1]+'</b><span style="font-weight:700">'+LL.length+'</span></div>'
         +'<div style="padding:8px;display:flex;flex-direction:column;gap:7px">'+(LL.length?LL.slice(0,MAX).map(card).join('')+(LL.length>MAX?'<div style="text-align:center;color:var(--muted);font-size:12px">+ '+(LL.length-MAX)+'</div>':''):'<div style="color:var(--muted);text-align:center;padding:12px;font-size:13px">Nenhum.</div>')+'</div></div>'; }).join('')+'</div>';
@@ -7360,6 +7363,9 @@ function verWire(){ var F=VER.f;
   if($('verRep')) $('verRep').onchange=function(){ F.rep=this.value; verRender(); };
   if($('verCol')) $('verCol').onchange=function(){ F.col=this.value; verRender(); };
   if($('verAtr')) $('verAtr').onchange=function(){ F.atr=this.checked; verRender(); };
+  if($('verSde')) $('verSde').onchange=function(){ F.sde=this.value; verRender(); };
+  if($('verSate')) $('verSate').onchange=function(){ F.sate=this.value; verRender(); };
+  if($('verSx')) $('verSx').onclick=function(){ F.sde=''; F.sate=''; verRender(); };
   document.querySelectorAll('#verApp .verTot').forEach(function(b){ b.onclick=function(){ var k=b.getAttribute('data-k');
     if(k==='atr'){ F.atr=!F.atr; F.hoje=false; F.col=''; } else if(k==='hoje'){ F.hoje=!F.hoje; F.atr=false; F.col=''; } else { F.col=F.col===k?'':k; F.hoje=false; F.atr=false; }
     verRender(); }; }); }
