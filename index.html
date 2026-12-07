@@ -2933,8 +2933,9 @@ async function gh(path,opts){
   opts=opts||{}; var tok=ghToken(), hd={'Authorization':'Bearer '+tok,'Accept':opts.accept||'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
   if(opts.body)hd['Content-Type']='application/json';
   // falha de rede ("Failed to fetch": internet oscilou): tenta de novo até 3 vezes antes de desistir
-  var r=null, tent=0; while(true){ try{ r=await fetch('https://api.github.com/repos/'+GH_REPO.owner+'/'+GH_REPO.repo+path,{method:opts.method||'GET',headers:hd,body:opts.body?JSON.stringify(opts.body):undefined,cache:'no-store'}); break; }
-    catch(e){ if(++tent>=3) throw new Error('sem conexão com o GitHub ('+((e&&e.message)||e)+')'); await new Promise(function(ok){ setTimeout(ok,1500*tent); }); } }
+  var bodyS=opts.body?JSON.stringify(opts.body):undefined, lim=60000+Math.round((bodyS?bodyS.length:0)/20);
+  var r=null, tent=0; while(true){ var ac=typeof AbortController!=='undefined'?new AbortController():null, tmo=ac?setTimeout(function(){ ac.abort(); },lim):0; try{ r=await fetch('https://api.github.com/repos/'+GH_REPO.owner+'/'+GH_REPO.repo+path,{method:opts.method||'GET',headers:hd,body:bodyS,cache:'no-store',signal:ac?ac.signal:undefined}); clearTimeout(tmo); break; }
+    catch(e){ clearTimeout(tmo); if(++tent>=3) throw new Error('sem conexão com o GitHub ('+((e&&e.name==='AbortError')?'demorou demais':((e&&e.message)||e))+')'); await new Promise(function(ok){ setTimeout(ok,1500*tent); }); } }
   // token vencido: marca e tenta de novo com o outro (painel ↔ navegador), se houver
   if(r.status===401&&tok){ GH_TOK_BAD[tok]=1; if(ghToken()&&ghToken()!==tok) return gh(path,opts); }
   if(!r.ok){ var msg=''; try{ msg=(await r.json()).message||''; }catch(e){}
@@ -6094,6 +6095,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
   var rol={}, rolTop=host.scrollTop; host.querySelectorAll('.kbLista').forEach(function(el){ rol[el.getAttribute('data-c')]=el.scrollTop; });
   host.innerHTML='<div style="padding:22px 24px;box-sizing:border-box;min-height:100%">'
     +'<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px"><div><div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Expedição</div><h1 style="margin:2px 0 0;font-size:24px;font-weight:650;color:var(--ink)">Kanban de pedidos</h1>'
+      +(kbFilaN()?'<div style="margin-top:6px;border:1px solid #e5484d;background:rgba(229,72,77,.12);border-radius:8px;padding:6px 10px;font-size:13px;color:var(--ink);display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="color:#e5484d">⚠ '+kbFilaN()+' alteração(ões) deste computador ainda não foram salvas para todos.</b><span style="color:var(--muted)">Estão guardadas aqui e são reenviadas sozinhas a cada 30 s. Não limpe o navegador.</span><button class="ubtn" id="kbFilaAgora" style="padding:4px 10px;font-size:12.5px">Tentar agora</button></div>':'')
       +'<div style="font-size:12.5px;color:var(--muted);margin-top:4px;min-height:16px">'+(KB.salvo?'<span style="color:'+(KB.salvo.ok?'var(--f-green)':'var(--danger)')+'">'+uEsc(KB.salvo.t)+'</span>':'')+'</div></div>'
       +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="kbQ" type="search" autocomplete="off" placeholder="Buscar pedido, cliente, NF, rastreio…" value="'+uEsc(KB.q)+'" style="background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:8px 11px;font-size:13.5px;width:260px">'
       +'<button class="ubtn" id="kbFilt" style="padding:8px 12px;font-size:13px'+(KB.filtAberto?';border-color:var(--f-green)':'')+'">⚙ Filtros'+((function(){ var n=0; ['de','ate','sit','transp','difal','tipo','trat','fatst','embst','bol','atr','inv','aud'].forEach(function(k){ if(F[k]) n++; }); if(F.sem!=null&&F.sem!=='') n++; return n; })()?' <b style="color:var(--f-green)">('+(function(){ var n=0; ['de','ate','sit','transp','difal','tipo','trat','fatst','embst','bol','atr','inv','aud'].forEach(function(k){ if(F[k]) n++; }); if(F.sem!=null&&F.sem!=='') n++; return n; })()+')</b>':'')+' '+(KB.filtAberto?'▴':'▾')+'</button>'
@@ -6137,6 +6139,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
   if($('kbVerAud')) $('kbVerAud').onclick=function(){ KB.f.aud='alerta'; kbRender(); };
   if($('kbAvTog')) $('kbAvTog').onclick=function(){ KB.avisosAbertos=!KB.avisosAbertos; kbRender(); };
   if($('kbVerBol')) $('kbVerBol').onclick=function(){ KB.f.bol='atraso'; kbRender(); };
+  if($('kbFilaAgora')) $('kbFilaAgora').onclick=function(){ kbFilaReenviar(true); };
   if($('kbVerSaldo')) $('kbVerSaldo').onclick=function(){ KB.f.saldo=1; kbRender(); };
   host.querySelectorAll('.kbBolOk').forEach(function(b){ b.addEventListener('click',function(ev){ ev.stopPropagation(); var nb=b.getAttribute('data-n'); kbQuem('fat',nb,function(){ b.disabled=true; b.textContent='Salvando…'; kbBolEmitido(nb); }); }); b.addEventListener('mousedown',function(ev){ ev.stopPropagation(); }); }); if($('kbBackup')) $('kbBackup').onclick=kbBackup; if($('kbLinks')) $('kbLinks').onclick=kbLinksModal; if($('kbDifMail')) $('kbDifMail').onclick=function(){ kbDifalEmail(_calISO(new Date())); }; host.querySelectorAll('.kbBkAgora').forEach(function(x){ x.onclick=kbBackup; }); if($('kbLimpa')) $('kbLimpa').onclick=function(){ KB.f={}; KB.q=''; kbRender(); };
   host.querySelectorAll('.kbColRec').forEach(function(b){ b.onclick=function(ev){ ev.stopPropagation(); var c=b.getAttribute('data-c'); KB.colRec=KB.colRec||{}; KB.colRec[c]=!KB.colRec[c]; try{ localStorage.setItem('kb_col_rec',JSON.stringify(KB.colRec)); }catch(e){} kbRender(); }; });
@@ -6256,7 +6259,7 @@ async function kbBkSalvarPara(v,tent){ var key=_kbKey(); if(!key||!ghToken()) re
     var nc=await gh('/git/commits',{method:'POST',body:{message:'Kanban: e-mail do backup',tree:tr.sha,parents:r.sha?[r.sha]:[]}});
     try{ if(r.sha) await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+CK_BRANCH,sha:nc.sha}}); }
     catch(e){ if(e.status===422&&tent<3) outra=true; else throw e; }
-    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf); } }
+    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf,g); } }
   catch(e){}
   finally{ KB_SYNC=false; }
   if(outra) return kbBkSalvarPara(v,tent+1); }
@@ -6300,7 +6303,7 @@ function kbJustEditar(n){ var x=KB._todos&&KB._todos[n]; if(!x) return; if(!kbPo
 async function kbJustSalvar(n,val,tent){ var key=_kbKey(); if(!key||!ghToken()) return; if(!tent) kbDestacar(n);
   var novo=val&&kbJustOpcoes().indexOf(val.m)<0?val.m:null;
   if(!tent){ var _x=(KB._todos||{})[n]||{}; kbHistAdd({n:n,cli:_x.cli,tipo:'just',area:'Atraso',quem:(val&&val.quem)||'',acao:val?'justificado':'justificativa retirada',det:val?val.m:''});
-    KB.just=KB.just||{}; if(val) KB.just[n]=val; else delete KB.just[n]; if(novo){ KB.justOpc=(KB.justOpc||[]).concat([novo]); } KB.salvo={ok:true,t:'Salvando a justificativa…'}; kbRender(); }
+    KB.just=KB.just||{}; if(val) KB.just[n]=val; else delete KB.just[n]; kbSujo('just',n,val); if(novo){ KB.justOpc=(KB.justOpc||[]).concat([novo]); } KB.salvo={ok:true,t:'Salvando a justificativa…'}; kbRender(); }
   while(KB_SYNC) await new Promise(function(r){ setTimeout(r,400); });
   KB_SYNC=true; var outra=false;
   try{ var r=await _kbLerRemoto(), g=r.g; g.just=g.just||{}; if(val) g.just[n]=val; else delete g.just[n];
@@ -6312,7 +6315,7 @@ async function kbJustSalvar(n,val,tent){ var key=_kbKey(); if(!key||!ghToken()) 
     var nc=await gh('/git/commits',{method:'POST',body:{message:'Kanban: justificativa de atraso do pedido '+n+' ('+((current&&current.name)||'')+')',tree:tr.sha,parents:r.sha?[r.sha]:[]}});
     try{ if(r.sha) await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+CK_BRANCH,sha:nc.sha}}); }
     catch(e){ if(e.status===422&&tent<3) outra=true; else throw e; }
-    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf); KB.just=g.just; KB.justOpc=g.justOpc; KB.salvo={ok:true,t:'✓ Justificativa do pedido #'+n+' salva para todos.'}; try{ kbVisaoAgendar(true); }catch(e){} } }
+    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf,g); KB.just=g.just; KB.justOpc=g.justOpc; KB.salvo={ok:true,t:'✓ Justificativa do pedido #'+n+' salva para todos.'}; try{ kbVisaoAgendar(true); }catch(e){} } }
   catch(e){ KB.salvo={ok:false,t:'Não consegui salvar a justificativa ('+((e&&e.message)||e)+'). Tente de novo.'}; }
   finally{ KB_SYNC=false; }
   if(outra) return kbJustSalvar(n,val,tent+1);
@@ -6345,7 +6348,7 @@ function kbNotaEditar(n){ var x=KB._todos&&KB._todos[n]; if(!x) return; if(!kbPo
   setTimeout(function(){ try{ $('ntTx').focus(); }catch(e){} },30); }
 async function kbNotaSalvar(n,val,tent){ var key=_kbKey(); if(!key||!ghToken()) return; if(!tent) kbDestacar(n);
   if(!tent){ var _x=(KB._todos||{})[n]||{}; kbHistAdd({n:n,cli:_x.cli,tipo:'nota',area:'Observação',quem:(val&&val.quem)||kbQuemDe('nota',n),acao:val?'escrita':'apagada',det:val?val.txt.slice(0,200):''});
-    KB.nota=KB.nota||{}; if(val) KB.nota[n]=val; else delete KB.nota[n]; KB.salvo={ok:true,t:'Salvando a observação…'}; kbRender(); }
+    KB.nota=KB.nota||{}; if(val) KB.nota[n]=val; else delete KB.nota[n]; kbSujo('nota',n,val); KB.salvo={ok:true,t:'Salvando a observação…'}; kbRender(); }
   while(KB_SYNC) await new Promise(function(r){ setTimeout(r,400); });
   KB_SYNC=true; var outra=false;
   try{ var r=await _kbLerRemoto(), g=r.g; g.nota=g.nota||{}; if(val) g.nota[n]=val; else delete g.nota[n];
@@ -6356,7 +6359,7 @@ async function kbNotaSalvar(n,val,tent){ var key=_kbKey(); if(!key||!ghToken()) 
     var nc=await gh('/git/commits',{method:'POST',body:{message:'Kanban: observação do pedido '+n+' ('+((current&&current.name)||'')+')',tree:tr.sha,parents:r.sha?[r.sha]:[]}});
     try{ if(r.sha) await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+CK_BRANCH,sha:nc.sha}}); }
     catch(e){ if(e.status===422&&tent<3) outra=true; else throw e; }
-    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf); KB.nota=g.nota; KB.salvo={ok:true,t:'✓ Observação do pedido #'+n+' salva para todos.'}; } }
+    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf,g); KB.nota=g.nota; KB.salvo={ok:true,t:'✓ Observação do pedido #'+n+' salva para todos.'}; } }
   catch(e){ KB.salvo={ok:false,t:'Não consegui salvar a observação ('+((e&&e.message)||e)+'). Tente de novo.'}; }
   finally{ KB_SYNC=false; }
   if(outra) return kbNotaSalvar(n,val,tent+1);
@@ -6401,12 +6404,12 @@ function kbFotoReduz(f){ return new Promise(function(ok,ko){ var u=URL.createObj
   c.getContext('2d').drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(u); c.toBlob(function(b){ if(!b) return ko(new Error('foto')); b.arrayBuffer().then(function(a){ ok(new Uint8Array(a)); }); },'image/jpeg',0.8); }; im.onerror=function(){ ko(new Error('foto')); }; im.src=u; }); }
 async function kbDespSalvar(n,val,foto,tent){ var key=_kbKey(); if(!key||!ghToken()) return; if(!tent) kbDestacar(n);
   if(!tent){ var _x=(KB._todos||{})[n]||{}; kbHistAdd({n:n,cli:_x.cli,tipo:'desp',area:'Despacho',quem:(val&&val.quem)||kbQuemDe('desp',n),acao:val?'enviado':'desfeito',det:val?(val.retirada?'Retirado pelo cliente'+(val.quemRet?' ('+val.quemRet+')':''):val.sem?'Despachado sem etiqueta':'Etiqueta'+(val.rastreio?' '+val.rastreio:'')+(foto||val.foto?' (com foto)':'')):''});
-    KB.desp=KB.desp||{}; if(val) KB.desp[n]=val; else delete KB.desp[n]; KB.salvo={ok:true,t:val?'Salvando o despacho…':'Desfazendo o despacho…'}; kbRender(); }
+    KB.desp=KB.desp||{}; if(val) KB.desp[n]=val; else delete KB.desp[n]; kbSujo('desp',n,val); KB.salvo={ok:true,t:val?'Salvando o despacho…':'Desfazendo o despacho…'}; kbRender(); }
   while(KB_SYNC) await new Promise(function(r){ setTimeout(r,400); });
   KB_SYNC=true; var outra=false;
   try{ var r=await _kbLerRemoto(), g=r.g, tree=[];
     if(val&&foto){ var ef=await encBytes(key,foto), fp='exp/etq/'+String(n).replace(/\W/g,'')+'-'+Date.now()+'.bin';
-      var bf=await gh('/git/blobs',{method:'POST',body:{content:b64e(ef.ct),encoding:'base64'}}); tree.push({path:fp,mode:'100644',type:'blob',sha:bf.sha}); val.foto={p:fp,iv:ef.iv}; foto=null; }
+      var bf=await gh('/git/blobs',{method:'POST',body:{content:b64e(ef.ct),encoding:'base64'}}); tree.push({path:fp,mode:'100644',type:'blob',sha:bf.sha}); val.foto={p:fp,iv:ef.iv}; foto=null; kbSujo('desp',n,val); }
     g.desp=g.desp||{}; if(val) g.desp[n]=val; else delete g.desp[n];
     var _hf=_kbHistFlush(g);
     var bl=await gh('/git/blobs',{method:'POST',body:{content:JSON.stringify(await encJSON(key,g)),encoding:'utf-8'}}); tree.push({path:KB_PATH,mode:'100644',type:'blob',sha:bl.sha});
@@ -6415,7 +6418,7 @@ async function kbDespSalvar(n,val,foto,tent){ var key=_kbKey(); if(!key||!ghToke
     var nc=await gh('/git/commits',{method:'POST',body:{message:'Kanban: despacho do pedido '+n+' ('+((current&&current.name)||'')+')',tree:tr.sha,parents:r.sha?[r.sha]:[]}});
     try{ if(r.sha) await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+CK_BRANCH,sha:nc.sha}}); }
     catch(e){ if(e.status===422&&tent<3) outra=true; else throw e; }
-    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf); KB.desp=g.desp; KB.salvo={ok:true,t:val?'✓ Pedido #'+n+' enviado — registrado por '+(val.quem||val.por)+'. Agora em: '+(kbColunaDe(n)||'Enviado')+'.':'✓ Despacho do pedido #'+n+' desfeito.'}; } }
+    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf,g); KB.desp=g.desp; KB.salvo={ok:true,t:val?'✓ Pedido #'+n+' enviado — registrado por '+(val.quem||val.por)+'. Agora em: '+(kbColunaDe(n)||'Enviado')+'.':'✓ Despacho do pedido #'+n+' desfeito.'}; } }
   catch(e){ KB.salvo={ok:false,t:'Não consegui salvar o despacho ('+((e&&e.message)||e)+'). Tente de novo.'}; }
   finally{ KB_SYNC=false; }
   if(outra) return kbDespSalvar(n,val,foto,tent+1);
@@ -6661,7 +6664,7 @@ async function kbIgnorarVarios(it,tent){ var key=_kbKey(); if(!key||!ghToken()||
     var nc=await gh('/git/commits',{method:'POST',body:{message:'Kanban: '+it.length+' inconsistência(s) ignorada(s) ('+por+')',tree:tr.sha,parents:r.sha?[r.sha]:[]}});
     try{ if(r.sha) await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+CK_BRANCH,sha:nc.sha}}); }
     catch(e){ if(e.status===422&&tent<3) outra=true; else throw e; }
-    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf); KB.fatIgn=g.fatIgn; KB.salvo={ok:true,t:'✓ '+it.length+' inconsistência(s) ignorada(s) para todos.'}; } }
+    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf,g); KB.fatIgn=g.fatIgn; KB.salvo={ok:true,t:'✓ '+it.length+' inconsistência(s) ignorada(s) para todos.'}; } }
   catch(e){ KB.salvo={ok:false,t:'Não consegui salvar ('+((e&&e.message)||e)+'). Tente de novo.'}; }
   finally{ KB_SYNC=false; }
   if(outra) return kbIgnorarVarios(it,tent+1); }
@@ -6819,7 +6822,7 @@ async function kbFatIgnorar(n,sg,tent,txt){ var key=_kbKey(); if(!key||!ghToken(
     var nc=await gh('/git/commits',{method:'POST',body:{message:'Kanban: alerta ignorado no pedido '+n+' ('+((current&&current.name)||'')+')',tree:tr.sha,parents:r.sha?[r.sha]:[]}});
     try{ if(r.sha) await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+CK_BRANCH,sha:nc.sha}}); }
     catch(e){ if(e.status===422&&tent<3) outra=true; else throw e; }
-    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf); }
+    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf,g); }
     if(!outra){ KB.fatIgn=g.fatIgn; KB.salvo={ok:true,t:'✓ Alerta ignorado para todos.'}; } }
   catch(e){ KB.salvo={ok:false,t:'Não consegui salvar ('+((e&&e.message)||e)+'). Tente de novo.'}; }
   finally{ KB_SYNC=false; }
@@ -6975,7 +6978,7 @@ async function kbFatSalvar(n,val,tent){ var key=_kbKey(); if(!key||!ghToken()) r
     if(_nf1&&_nf1!==_nf0) kbHistAdd({n:n,cli:_x.cli,tipo:'nf',acao:_nf0?'trocada':'lançada',det:'NF '+_nf1+(_nf0?' (antes NF '+_nf0+')':'')});
     if(_al.length) kbHistAdd({n:n,cli:_x.cli,tipo:'alerta',acao:'corrigido',det:'Faturamento editado com alerta aberto: '+_al.map(function(a){ return a.t; }).join(' | ')});
     kbHistAdd=_ha; }
-  if(!tent){ KB.fat=KB.fat||{}; if(val) KB.fat[n]=val; else delete KB.fat[n]; KB.salvo={ok:true,t:'Salvando o faturamento…'}; kbRender(); }
+  if(!tent){ KB.fat=KB.fat||{}; if(val) KB.fat[n]=val; else delete KB.fat[n]; kbSujo('fat',n,val); KB.salvo={ok:true,t:'Salvando o faturamento…'}; kbRender(); }
   while(KB_SYNC) await new Promise(function(r){ setTimeout(r,400); });
   KB_SYNC=true; var outra=false;
   try{ var r=await _kbLerRemoto(), g=r.g, lim=Date.now()-400*864e5; g.fat=g.fat||{}; if(val) g.fat[n]=val; else delete g.fat[n];
@@ -6989,7 +6992,7 @@ async function kbFatSalvar(n,val,tent){ var key=_kbKey(); if(!key||!ghToken()) r
     var nc=await gh('/git/commits',{method:'POST',body:{message:'Kanban: faturamento do pedido '+n+' ('+((current&&current.name)||'')+')',tree:tr.sha,parents:r.sha?[r.sha]:[]}});
     try{ if(r.sha) await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+CK_BRANCH,sha:nc.sha}}); }
     catch(e){ if(e.status===422&&tent<3) outra=true; else throw e; }
-    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf); }
+    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf,g); }
     if(!outra){ KB.fat=g.fat; KB.obs=g.obs||KB.obs; KB.mov=g.mov; KB.salvo={ok:true,t:'✓ Faturamento do pedido #'+n+' salvo para todos.'+(kbColunaDe(n)?' Agora em: '+kbColunaDe(n)+'.':'')}; } }
   catch(e){ KB.salvo={ok:false,t:'Não consegui salvar o faturamento ('+((e&&e.message)||e)+'). Tente de novo.'}; }
   finally{ KB_SYNC=false; }
@@ -7000,7 +7003,7 @@ async function kbObsSalvar(n,val,tent){ var key=_kbKey(); if(!key||!ghToken()) r
   if(!tent){ KB.obs=KB.obs||{}; if(val) KB.obs[n]=val; else delete KB.obs[n]; KB.salvo={ok:true,t:'Salvando a embalagem…'}; kbRender(); }
   while(KB_SYNC) await new Promise(function(r){ setTimeout(r,400); });
   KB_SYNC=true; var outra=false;
-  var cbN=val&&val.cbNovos; if(val) delete val.cbNovos;
+  var cbN=val&&val.cbNovos; if(val) delete val.cbNovos; if(!tent) kbSujo('obs',n,val);
   try{ var r=await _kbLerRemoto(), g=r.g, lim=Date.now()-400*864e5; g.obs=g.obs||{}; if(val) g.obs[n]=val; else delete g.obs[n];
     if(cbN&&Object.keys(cbN).length){ g.cb=Object.assign(g.cb||{},cbN); KB.cb=Object.assign({},KB.cb||{},g.cb); }
     Object.keys(g.obs).forEach(function(k){ if((g.obs[k].ts||0)<lim) delete g.obs[k]; });
@@ -7013,7 +7016,7 @@ async function kbObsSalvar(n,val,tent){ var key=_kbKey(); if(!key||!ghToken()) r
     var nc=await gh('/git/commits',{method:'POST',body:{message:'Kanban: embalagem do pedido '+n+' ('+((current&&current.name)||'')+')',tree:tr.sha,parents:r.sha?[r.sha]:[]}});
     try{ if(r.sha) await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+CK_BRANCH,sha:nc.sha}}); }
     catch(e){ if(e.status===422&&tent<3) outra=true; else throw e; }
-    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf); }
+    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf,g); }
     if(!outra){ KB.obs=g.obs; KB.mov=g.mov; KB.salvo={ok:true,t:'✓ Embalagem do pedido #'+n+' salva para todos.'+(kbColunaDe(n)?' Agora em: '+kbColunaDe(n)+'.':'')}; } }
   catch(e){ KB.salvo={ok:false,t:'Não consegui salvar a embalagem ('+((e&&e.message)||e)+'). Tente de novo.'}; }
   finally{ KB_SYNC=false; }
@@ -7023,7 +7026,7 @@ async function kbObsSalvar(n,val,tent){ var key=_kbKey(); if(!key||!ghToken()) r
    Guardado em exp/kanban.json (g.hist, cifrado, vale para todos). Vai no backup na aba "Movimentação". */
 var KB_FASE={producao:'A sair: em produção',pronto:'Pronto para envio',emb:'Em embalagem',env:'Enviado',etq:'Aguardando etiqueta / coleta',ret:'Pronto para retirada'};
 function kbHistAdd(e){ if(!e.quem) delete e.quem; if(!e.area) delete e.area; e.id=Date.now().toString(36)+Math.random().toString(36).slice(2,7); e.ts=e.ts||Date.now(); e.por=e.por||(current&&current.name)||currentUserKey||''; e.n=String(e.n==null?'':e.n); if(e.cli==null) delete e.cli;
-  KB.histQ=KB.histQ||[]; KB.histQ.push(e); KB.hist=(KB.hist||[]).concat([e]); }
+  KB.histQ=KB.histQ||[]; KB.histQ.push(e); KB.hist=(KB.hist||[]).concat([e]); try{ kbFila().h=KB.histQ.slice(); kbFilaGuardar(); }catch(x){} }
 function _kbHistFlush(g){ var h=g.hist||[];
   if(!g.histIni){ // primeira vez: traz o que já existia (movimentos, embalagens, faturamentos e último backup)
     Object.keys(g.mov||{}).forEach(function(n){ var m=g.mov[n]; h.push({id:'i'+n+'m',ts:m.ts||0,por:m.por||'',n:n,tipo:'mov',de:m.base,para:m.para}); });
@@ -7035,7 +7038,38 @@ function _kbHistFlush(g){ var h=g.hist||[];
   (KB.histQ||[]).forEach(function(e){ ids[e.id]=1; if(!tem[e.id]) h.push(e); });
   var lim=Date.now()-730*864e5; h=h.filter(function(e){ return (e.ts||0)>=lim; }).sort(function(a,b){ return (a.ts||0)-(b.ts||0); }); if(h.length>8000) h=h.slice(-8000);
   g.hist=h; return ids; }
-function _kbHistOk(ids){ KB.histQ=(KB.histQ||[]).filter(function(e){ return !ids[e.id]; }); }
+function _kbHistOk(ids,g){ KB.histQ=(KB.histQ||[]).filter(function(e){ return !ids[e.id]; }); var F=kbFila(); F.h=KB.histQ.slice(); if(g) kbFilaConferir(g,true); else kbFilaGuardar(); }
+/* ===== Fila do Kanban: nada do que foi feito na tela se perde.
+   Cada alteração (movimento, faturamento, embalagem, despacho, auditoria, observação, justificativa) e a linha do histórico ficam guardadas
+   neste computador até o servidor confirmar. Se a gravação falhar ou travar, a fila reenvia sozinha (a cada 30 s e ao abrir o painel)
+   e a tela continua mostrando o que foi feito, com aviso vermelho de "não salvo". */
+var KB_FILA_K='kb_fila_v1';
+function kbFila(){ if(!KB.fila){ try{ KB.fila=JSON.parse(localStorage.getItem(KB_FILA_K)||'{}')||{}; }catch(e){ KB.fila={}; } if(!KB.fila.it) KB.fila.it={}; if(!KB.fila.h) KB.fila.h=[];
+    var tem={}; (KB.histQ||[]).forEach(function(e){ tem[e.id]=1; }); KB.histQ=(KB.histQ||[]).concat(KB.fila.h.filter(function(e){ return !tem[e.id]; })); }
+  return KB.fila; }
+function kbFilaGuardar(){ try{ localStorage.setItem(KB_FILA_K,JSON.stringify(KB.fila||{})); }catch(e){} }
+function kbSujo(a,n,v){ if(!_kbKey()||!ghToken()) return; var F=kbFila(), c=null; try{ c=v==null?null:JSON.parse(JSON.stringify(v)); }catch(e){ return; }
+  F.it[a+'|'+n]={a:a,n:String(n),v:c,ts:Date.now(),por:(current&&current.name)||currentUserKey||''}; F.h=(KB.histQ||[]).slice(); kbFilaGuardar(); }
+function kbFilaN(){ try{ if(!_kbKey()||!ghToken()) return 0; }catch(e){ return 0; } var F=kbFila(); return Object.keys(F.it).length+((F.h||[]).length?1:0); }
+function _kbFilaJaEsta(it,cur){ if(it.v==null) return cur==null; if(cur==null) return false; if(JSON.stringify(cur)===JSON.stringify(it.v)) return true; return !!(cur.ts&&it.v.ts&&cur.ts>=it.v.ts); }
+function kbFilaConferir(g,guardar){ var F=kbFila(); Object.keys(F.it).forEach(function(k){ var it=F.it[k]; if(_kbFilaJaEsta(it,(g[it.a]||{})[it.n])) delete F.it[k]; });
+  var hs={}; (g.hist||[]).forEach(function(e){ hs[e.id]=1; }); KB.histQ=(KB.histQ||[]).filter(function(e){ return !hs[e.id]; }); F.h=KB.histQ.slice(); if(guardar!==false) kbFilaGuardar(); }
+// depois de ler o servidor: o que ainda está na fila continua valendo na tela (não "volta para trás")
+function kbFilaSobrepor(){ var F=kbFila(); Object.keys(F.it).forEach(function(k){ var it=F.it[k]; KB[it.a]=KB[it.a]||{}; var cur=KB[it.a][it.n];
+    if(it.v==null){ if(cur&&!((cur.ts||0)>it.ts)) delete KB[it.a][it.n]; } else if(!(cur&&cur.ts&&it.v.ts&&cur.ts>it.v.ts)) KB[it.a][it.n]=it.v; });
+  var tem={}; (KB.hist||[]).forEach(function(e){ tem[e.id]=1; }); KB.hist=(KB.hist||[]).concat((KB.histQ||[]).filter(function(e){ return !tem[e.id]; })); }
+async function kbFilaReenviar(forca){ if(KB.reenv||KB_SYNC||!_kbKey()||!ghToken()) return; var F=kbFila(), ag=Date.now();
+  var its=Object.keys(F.it).map(function(k){ return F.it[k]; }).filter(function(it){ return forca||ag-it.ts>20000; }), hq=(KB.histQ||[]).filter(function(e){ return forca||ag-(e.ts||0)>20000; });
+  if(!its.length&&!hq.length) return; KB.reenv=1;
+  try{ await _kbGravar(function(g){ its.forEach(function(it){ g[it.a]=g[it.a]||{}; var cur=g[it.a][it.n];
+        if(it.v==null){ if(cur&&!((cur.ts||0)>it.ts)) delete g[it.a][it.n]; } else if(!_kbFilaJaEsta(it,cur)) g[it.a][it.n]=it.v; }); },
+      'Kanban: reenvio de '+(its.length||hq.length)+' alteração(ões) que não tinham sido salvas ('+((current&&current.name)||'')+')');
+    its.forEach(function(it){ var k=it.a+'|'+it.n; if(F.it[k]&&F.it[k].ts===it.ts) delete F.it[k]; }); kbFilaGuardar();
+    KB.salvo={ok:true,t:'✓ '+(its.length||hq.length)+' alteração(ões) que estavam pendentes foram salvas para todos.'}; try{ kbMovCarregar(); }catch(e){} }
+  catch(e){ KB.salvo={ok:false,t:'⚠ Ainda não consegui salvar '+kbFilaN()+' alteração(ões) ('+((e&&e.message)||e)+'). Tento de novo em 30 s — não feche o painel.'}; }
+  finally{ KB.reenv=0; } try{ kbRender(); }catch(e){} }
+setInterval(function(){ try{ if(kbFilaN()) kbFilaReenviar(); }catch(e){} },30000);
+window.addEventListener('beforeunload',function(e){ try{ if(KB&&KB.fila&&kbFilaN()){ e.preventDefault(); e.returnValue='Há alterações do Kanban ainda não salvas.'; return e.returnValue; } }catch(x){} });
 function kbHistAcao(e){ if(e.tipo==='mov') return 'Movimentou: '+(KB_FASE[e.de]||e.de||'?')+' → '+(KB_FASE[e.para]||e.para||'?');
   if(e.tipo==='emb') return 'Embalagem '+(e.acao||'');
   if(e.tipo==='fat') return 'Faturamento '+(e.acao||'');
@@ -7169,7 +7203,7 @@ async function kbPessoasSalvar(L,tent){ var key=_kbKey(); KB.pessoas=L.slice(); 
     var nc=await gh('/git/commits',{method:'POST',body:{message:'Kanban: lista de pessoas da expedição',tree:tr.sha,parents:r.sha?[r.sha]:[]}});
     try{ if(r.sha) await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+CK_BRANCH,sha:nc.sha}}); }
     catch(e){ if(e.status===422&&tent<3) outra=true; else throw e; }
-    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf); } }
+    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf,g); } }
   catch(e){}
   finally{ KB_SYNC=false; }
   if(outra) return kbPessoasSalvar(L,tent+1); }
@@ -7191,7 +7225,7 @@ function kbVisaoMontar(){ var T=KB._todos||{}, R=KB.pedRep||{}, out=[], lim=Date
     out.push({n:String(x.n),cli:x.cli||'',f:f,ent:x.data?_calISO(x.data):'',pe:(x.pe||(x.I||{}).pe)?1:0,tr:String((nfF&&nfF.envio)||x.modo||x.transp||(x.I||{}).transp||'').trim(),nf:nf,ra:String((D&&(D.rastreio||(D.retirada?'retirado'+(D.quemRet?' por '+D.quemRet:''):'')))||x.rastr||'').trim(),sa:sai?_calISO(sai):'',rep:R[String(x.n).replace(/\D/g,'')]||'',ju:((KB.just||{})[k]||{}).m||''}); });
   return out; }
 // versão do código que monta a TV: um computador com o painel antigo aberto não sobrescreve a TV — ele se recarrega
-var KB_CV=6;
+var KB_CV=7;
 async function kbVisaoPublicar(forca){ var key=_kbKey(); if(!key||!ghToken()||KB_VIS.busy||PUB.loading) return;
   var vk=KB.viewKey; if(!vk) return; // sem link criado ainda: nada a publicar
   var ped=kbVisaoMontar(); if(!ped.length) return; var hash=JSON.stringify(ped).length+':'+ped.map(function(p){ return p.n+p.f+p.nf+p.ra; }).join('').length+':'+JSON.stringify(KB_VIS.agora);
@@ -7203,7 +7237,7 @@ async function kbVisaoPublicar(forca){ var key=_kbKey(); if(!key||!ghToken()||KB
     // só publica quem tem os dados mais novos: um computador com dados antigos não sobrescreve a TV — ele se atualiza sozinho
     var dados=(PUB.manifest&&PUB.manifest.ts)||0;
     if(ant&&ant.dados&&dados<ant.dados){ if(!KB_VIS.atu){ KB_VIS.atu=1; try{ Promise.resolve(atualizarDados()).then(function(){ KB_VIS.atu=0; },function(){ KB_VIS.atu=0; }); }catch(e){ KB_VIS.atu=0; } } return; }
-    if(ant&&(ant.cv||0)>KB_CV){ if(!KB_VIS.rel){ KB_VIS.rel=1; var rl=function(){ if($('kbObsM')||$('kbFatM')||$('kbDet')||$('kbDespM')||$('kbNotaM')||$('kbQuemM')||$('kbJustM')){ setTimeout(rl,30000); return; } location.reload(); }; try{ toast('O painel foi atualizado — recarregando…'); }catch(e){} setTimeout(rl,3000); } return; }
+    if(ant&&(ant.cv||0)>KB_CV){ if(!KB_VIS.rel){ KB_VIS.rel=1; var rl=function(){ if((KB.fila&&kbFilaN())||$('kbObsM')||$('kbFatM')||$('kbDet')||$('kbDespM')||$('kbNotaM')||$('kbQuemM')||$('kbJustM')){ setTimeout(rl,30000); return; } location.reload(); }; try{ toast('O painel foi atualizado — recarregando…'); }catch(e){} setTimeout(rl,3000); } return; }
     try{ await kbMovCarregar(); }catch(e){} ped=kbVisaoMontar(); if(!ped.length) return; // estado do Kanban em dia (embalagem, faturamento, despacho de outros computadores)
     var me=(current&&current.name)||currentUserKey||'', lim=ag-20*60000;
     var agora=((ant&&ant.agora)||[]).filter(function(a){ return a.login!==me&&a.ts>lim; }); if(KB_VIS.agora) agora.push(Object.assign({login:me},KB_VIS.agora));
@@ -7230,7 +7264,7 @@ async function kbViewKeySalvar(novo,tent){ var key=_kbKey(); if(!key||!ghToken()
     var nc=await gh('/git/commits',{method:'POST',body:{message:'Kanban: links de visualização',tree:tr.sha,parents:r.sha?[r.sha]:[]}});
     try{ if(r.sha) await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+CK_BRANCH,sha:nc.sha}}); }
     catch(e){ if(e.status===422&&tent<3) outra=true; else throw e; }
-    if(!outra){ KB.viewKey=g.viewKey; KB.hist=g.hist; _kbHistOk(_hf); } }
+    if(!outra){ KB.viewKey=g.viewKey; KB.hist=g.hist; _kbHistOk(_hf,g); } }
   finally{ KB_SYNC=false; }
   if(outra) return kbViewKeySalvar(novo,tent+1);
   return KB.viewKey; }
@@ -7675,10 +7709,10 @@ async function _kbGravar(mut,msg,tent){ var key=_kbKey(); if(!key||!ghToken()) t
     var nc=await gh('/git/commits',{method:'POST',body:{message:msg,tree:tr.sha,parents:r.sha?[r.sha]:[]}});
     try{ if(r.sha) await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+CK_BRANCH,sha:nc.sha}}); }
     catch(e){ if(e.status===422&&tent<3) outra=true; else throw e; }
-    if(!outra){ KB.aud=g.aud||{}; KB.hist=g.hist; _kbHistOk(_hf); } }
+    if(!outra){ KB.aud=g.aud||{}; KB.hist=g.hist; _kbHistOk(_hf,g); } }
   finally{ KB_SYNC=false; }
   if(outra) return _kbGravar(mut,msg,tent+1); }
-function kbAudSalvar(n,reg,ev){ KB.aud=KB.aud||{}; if(reg) KB.aud[n]=reg; else delete KB.aud[n]; if(ev) kbHistAdd(ev); KB.salvo={ok:true,t:'Salvando a auditoria…'}; kbRender();
+function kbAudSalvar(n,reg,ev){ KB.aud=KB.aud||{}; if(reg) KB.aud[n]=reg; else delete KB.aud[n]; kbSujo('aud',n,reg); if(ev) kbHistAdd(ev); KB.salvo={ok:true,t:'Salvando a auditoria…'}; kbRender();
   return _kbGravar(function(g){ g.aud=g.aud||{}; if(reg) g.aud[n]=reg; else delete g.aud[n]; },'Kanban: auditoria da NF do pedido '+n+' ('+((current&&current.name)||'')+')')
     .then(function(){ KB.salvo={ok:true,t:'✓ Auditoria do pedido #'+n+' salva para todos.'}; },function(e){ KB.salvo={ok:false,t:'Não consegui salvar a auditoria ('+((e&&e.message)||e)+'). Tente de novo.'}; })
     .then(function(){ kbRender(); setTimeout(function(){ if(KB.salvo&&KB.salvo.ok){ KB.salvo=null; kbRender(); } },4000); }); }
@@ -7795,7 +7829,7 @@ function kbPodeMover(){ return !!(_kbKey()&&ghToken()); }
 async function _kbLerRemoto(){ var key=_kbKey(); if(!key) return {sha:null,g:{mov:{}}}; var sha=await _ckHead(), g=null;
   if(sha){ var b=await _ckRead(KB_PATH,sha); if(b){ try{ g=await decJSON(key,JSON.parse(new TextDecoder().decode(b))); }catch(e){ g=null; } } }
   g=g||{}; g.mov=g.mov||{}; return {sha:sha,g:g}; }
-async function kbMovCarregar(){ if(KB_SYNC) return; try{ var r=await _kbLerRemoto(), antes=JSON.stringify(KB.mov||{}), bkAntes=JSON.stringify([KB.bk,!!KB.bkLido]); KB.mov=r.g.mov; KB.bk=r.g.bk||null; KB.bkLido=true; var obsAntes=JSON.stringify([KB.obs||{},KB.fat||{}]); KB.obs=r.g.obs||{}; KB.fat=r.g.fat||{}; KB.itensSnap=r.g.itens||{}; KB.fatIgn=r.g.fatIgn||{}; KB.aud=r.g.aud||{}; KB.pessoas=r.g.pessoas||KB.pessoas||null; KB.cb=Object.assign({},KB.cb||{},r.g.cb||{}); var dAntes=JSON.stringify([KB.desp||{},KB.nota||{},KB.just||{}]); KB.desp=r.g.desp||{}; KB.nota=r.g.nota||{}; KB.just=r.g.just||{}; KB.justOpc=r.g.justOpc||[]; if(JSON.stringify([KB.desp,KB.nota,KB.just])!==dAntes) kbRender(); if(r.g.opp&&kbOppMerge(kbOpp(),r.g.opp)){ kbOppGuardarLocal(); kbRender(); } if(r.g.viewKey) KB.viewKey=r.g.viewKey; var hAntes=(KB.hist||[]).length; KB.hist=r.g.hist||[]; if(KB.modo==='hist'&&KB.hist.length!==hAntes) kbRender(); if(JSON.stringify([KB.obs,KB.fat])!==obsAntes) kbRender(); if(r.g.bkPara) KB.bkPara=r.g.bkPara;
+async function kbMovCarregar(){ if(KB_SYNC) return; try{ var r=await _kbLerRemoto(), antes=JSON.stringify(KB.mov||{}), bkAntes=JSON.stringify([KB.bk,!!KB.bkLido]); KB.mov=r.g.mov; KB.bk=r.g.bk||null; KB.bkLido=true; var obsAntes=JSON.stringify([KB.obs||{},KB.fat||{}]); KB.obs=r.g.obs||{}; KB.fat=r.g.fat||{}; KB.itensSnap=r.g.itens||{}; KB.fatIgn=r.g.fatIgn||{}; KB.aud=r.g.aud||{}; KB.pessoas=r.g.pessoas||KB.pessoas||null; KB.cb=Object.assign({},KB.cb||{},r.g.cb||{}); var dAntes=JSON.stringify([KB.desp||{},KB.nota||{},KB.just||{}]); KB.desp=r.g.desp||{}; KB.nota=r.g.nota||{}; KB.just=r.g.just||{}; KB.justOpc=r.g.justOpc||[]; kbFilaConferir(r.g); kbFilaSobrepor(); if(JSON.stringify([KB.desp,KB.nota,KB.just])!==dAntes) kbRender(); if(r.g.opp&&kbOppMerge(kbOpp(),r.g.opp)){ kbOppGuardarLocal(); kbRender(); } if(r.g.viewKey) KB.viewKey=r.g.viewKey; var hAntes=(KB.hist||[]).length; KB.hist=r.g.hist||[]; kbFilaSobrepor(); if(kbFilaN()&&!KB_SYNC) setTimeout(function(){ kbFilaReenviar(); },1500); if(KB.modo==='hist'&&KB.hist.length!==hAntes) kbRender(); if(JSON.stringify([KB.obs,KB.fat])!==obsAntes) kbRender(); if(r.g.bkPara) KB.bkPara=r.g.bkPara;
   if(JSON.stringify(KB.mov)!==antes) kbRender();
   if(JSON.stringify([KB.bk,true])!==bkAntes){ try{ sideRender(); }catch(e){} try{ expNavRender(); }catch(e){} kbRender(); } }catch(e){} }
 /* ===== Backup do Kanban: deve ser feito toda sexta às 17h (e nunca passar 7 dias sem).
@@ -7830,7 +7864,7 @@ async function kbBkRegistrar(tent){ var reg={ts:Date.now(),por:(current&&current
     var nc=await gh('/git/commits',{method:'POST',body:{message:'Kanban: backup baixado ('+reg.por+')',tree:tr.sha,parents:r.sha?[r.sha]:[]}});
     try{ if(r.sha) await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+CK_BRANCH,sha:nc.sha}}); }
     catch(e){ if(e.status===422&&tent<3) outra=true; else throw e; }
-    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf); }
+    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf,g); }
     if(!outra){ KB.bk=reg; KB.mov=g.mov; } }
   catch(e){ KB.salvo={ok:false,t:'O backup foi baixado, mas não consegui registrar para todos ('+((e&&e.message)||e)+'). Ficou registrado neste computador.'}; kbRender(); }
   finally{ KB_SYNC=false; }
@@ -7939,7 +7973,7 @@ function kbMover(n,para){ var x=KB._todos&&KB._todos[n]; if(!x) return; var atua
   var parcial=x._o==='producao'&&(para==='emb'||para==='env')&&(x.ops||[]).some(function(o){ return !o.ok; });
   var val=(para===x._o)?null:{para:para,base:x._o,ts:Date.now(),por:(current&&current.name)||currentUserKey||''}; if(val&&parcial) val.parcial=1;
   if(val){ var I0=x.I||{}; val.snap={cli:x.cli||I0.cliente||'',prev:x.prev?+x.prev:(x.data?+x.data:0),valor:x.valor||0,transp:x.transp||I0.transp||'',pe:(x.pe||I0.pe)?1:0}; }
-  KB.mov=KB.mov||{}; if(val) KB.mov[n]=val; else delete KB.mov[n];
+  KB.mov=KB.mov||{}; if(val) KB.mov[n]=val; else delete KB.mov[n]; kbSujo('mov',n,val);
   kbHistAdd({n:n,cli:x.cli,tipo:'mov',de:atual,para:para});
   KB.salvo={ok:true,t:'Salvando…'}; kbRender(); kbMovSalvar(n,val,0);
  }
@@ -7957,7 +7991,7 @@ async function kbMovSalvar(n,val,tent){ var key=_kbKey(); KB_SYNC=true; var outr
     var nc=await gh('/git/commits',{method:'POST',body:{message:'Kanban: pedido '+n+' ('+((current&&current.name)||'')+')',tree:tr.sha,parents:r.sha?[r.sha]:[]}});
     try{ if(r.sha) await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+CK_BRANCH,sha:nc.sha}}); }
     catch(e){ if(e.status===422&&tent<3) outra=true; else throw e; }
-    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf); }
+    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf,g); }
     if(!outra){ KB.mov=g.mov; KB.salvo={ok:true,t:'✓ Movimento salvo para todos.'}; } }
   catch(e){ KB.salvo={ok:false,t:'Não consegui salvar o movimento ('+((e&&e.message)||e)+'). Tente de novo.'}; }
   finally{ KB_SYNC=false; }
