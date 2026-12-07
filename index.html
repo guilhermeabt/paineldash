@@ -668,7 +668,7 @@ function XC_HASH(u){ var h1=0x811c9dc5|0, h2=0x9747b28c|0, n=u.length;
    Quem abre o painel recebe esse pacote; o relatório pede XLSX.read como sempre, e recebe o livro montado do pacote. ===== */
 // worker: Excel (bytes) → pacote {SheetNames, S:[{n,ref,mg,c:[[r,c,t,v,w,z],…]}]}
 var PRE_WORKER_SRC="self.onmessage=function(e){try{importScripts('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');"
-  +"var u=new Uint8Array(e.data),wb=XLSX.read(u,{type:'array',cellNF:true,cellDates:false}),wd=XLSX.read(u,{type:'array',cellDates:true});"
+  +"var u=new Uint8Array(e.data),tx=!(u[0]===0x50&&u[1]===0x4B)&&!(u[0]===0xD0&&u[1]===0xCF),dn=tx?'dd/mm/yyyy':undefined,wb=XLSX.read(u,{type:'array',cellNF:true,cellDates:false,dateNF:dn}),wd=XLSX.read(u,{type:'array',cellDates:true,dateNF:dn});" // .txt do sistema: data é dia/mês (sem isso o leitor entendia 03/12/26 como 12 de março)
   +"var S=wb.SheetNames.map(function(n){var ws=wb.Sheets[n]||{},wsd=wd.Sheets[n]||{},cs=[];"
   +"Object.keys(ws).forEach(function(a){if(a.charAt(0)==='!')return;var c=ws[a];if(!c)return;var p=XLSX.utils.decode_cell(a),v=c.v,w=c.w,z=c.z,cd=wsd[a],iso=null;"
   +"if(c.t==='d'&&v instanceof Date)v=v.toISOString();if(cd&&cd.t==='d'&&cd.v instanceof Date&&!isNaN(cd.v))iso=cd.v.toISOString();"
