@@ -5592,7 +5592,7 @@ function procRender(){ var host=$('procContent'); if(!host) return; procNavRende
     var pe=$('procPubInp'); if(pe) pe.onchange=function(){ var f=this.files; if(f&&f.length) procPublicar(f); this.value=''; }; return; }
   var D=PROC.dados, A=D.areas, h='';
   var busca='<input id="procQ" type="search" autocomplete="off" placeholder="Buscar processo ou palavra (ex.: enfesto, HubSpot, OC)…" value="'+uEsc(PROC.q)+'" style="width:100%;max-width:520px;box-sizing:border-box;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:9px 12px;font-size:14px">';
-  var chipDoc=function(d){ var c=PROC_COR[d.tipo]||'#999'; return '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+c+';margin-right:6px"></span>'; };
+  var chipDoc=function(d){ var c=PROC_COR[d.tipo]||'#999'; return '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:'+c+';margin-right:6px"></span>'; };
   var procCard=function(x){ return '<button class="procCard" data-ai="'+x.ai+'" data-pi="'+x.pi+'" style="'+card+';text-align:left;padding:14px 16px;cursor:pointer;color:var(--ink);font:inherit;display:flex;flex-direction:column;gap:6px">'
       +'<div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px">'+uEsc(x.a.area)+'</div>'
       +'<div style="font-weight:600;font-size:14.5px;line-height:1.3">'+uEsc(x.p.nome)+'</div>'
@@ -5600,10 +5600,10 @@ function procRender(){ var host=$('procContent'); if(!host) return; procNavRende
   if(PROC.proc!=null&&A[PROC.area]&&A[PROC.area].procs[PROC.proc]){ // ---- processo aberto
     var a=A[PROC.area], pr=a.procs[PROC.proc], di=Math.min(PROC.doc,pr.docs.length-1), d=pr.docs[di];
     var todos=_procTodos(), pos=todos.findIndex(function(x){ return x.ai===PROC.area&&x.pi===PROC.proc; });
-    h+='<div style="font-size:13px;color:var(--muted);margin-bottom:6px"><a href="#" class="procCrumb" data-a="'+PROC.area+'" style="color:var(--muted)">'+uEsc(a.area)+'</a> › '+uEsc(pr.nome)+'</div>'
-      +'<h1 style="margin:0 0 14px;font-size:24px;font-weight:650;color:var(--ink)">'+uEsc(pr.nome)+'</h1>'
-      +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px">'+pr.docs.map(function(x,i){ var on=i===di;
-        return '<button class="procDoc" data-i="'+i+'" style="border:1px solid '+(on?'var(--ink)':'var(--line)')+';background:'+(on?'var(--elev)':'transparent')+';color:'+(on?'var(--ink)':'var(--muted)')+';border-radius:999px;padding:6px 12px;font-size:12.5px;cursor:pointer">'+chipDoc(x)+uEsc(x.nome)+'</button>'; }).join('')+'</div>'
+    h+='<div style="font-size:13px;color:var(--muted);margin-bottom:6px"><a href="#" class="procCrumb" data-a="'+PROC.area+'" style="color:var(--muted)">'+uEsc(a.area)+'</a> › '+uEsc(pr.nome)+' › '+uEsc(d.nome)+'</div>'
+      +'<h1 style="margin:0 0 16px;font-size:26px;font-weight:650;color:var(--ink);line-height:1.25">'+uEsc(pr.nome)+' <span style="color:var(--muted);font-weight:400">–</span> <span style="color:'+(PROC_COR[d.tipo]||'var(--ink)')+'">'+uEsc(d.nome)+'</span></h1>'
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px">'+pr.docs.map(function(x,i){ var on=i===di, c=PROC_COR[x.tipo]||'var(--ink)';
+        return '<button class="procDoc" data-i="'+i+'" style="border:'+(on?'2px solid '+c:'1px solid var(--line)')+';background:'+(on?'var(--elev)':'transparent')+';color:'+(on?'var(--ink)':'var(--muted)')+';font-weight:'+(on?'650':'500')+';border-radius:999px;padding:'+(on?'8px 17px':'9px 18px')+';font-size:14.5px;cursor:pointer">'+chipDoc(x)+uEsc(x.nome)+'</button>'; }).join('')+'</div>'
       +'<div id="procDocBody">'+(function(){ try{ return procDocHTML(d); }catch(e){ return '<div style="color:var(--danger)">Não consegui montar esta página ('+uEsc(e&&e.message||e)+').</div>'; } })()+'</div>'
       +'<details id="procOrig" style="margin-top:14px"><summary style="cursor:pointer;color:var(--muted);font-size:12.5px">Ver a página original do Book</summary>'
         +'<div style="'+card+';padding:10px;margin-top:8px"><img id="procImg" data-n="'+d.n+'" alt="'+uEsc(pr.nome+' — '+d.nome)+'" style="width:100%;height:auto;display:block;border-radius:8px;cursor:zoom-in;background:#fff"></div></details>'
