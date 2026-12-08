@@ -6276,7 +6276,7 @@ function kbObsCard(x){ var o=(KB.obs||{})[x.n], f=x._mov?x._mov.para:x._o;
   if(!o) return ''; // a situação da embalagem já aparece nas etapas do cartão
   var ch=function(t,c){ return '<span style="font-size:11.5px;font-weight:700;color:'+c+';background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:6px;padding:1px 6px">'+uEsc(t)+'</span>'; };
   return '<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">'+(o.parc?ch('⚠ Parcial','#f5a524'):'')+(o.fat==='nao'?ch('Não faturar','#e5484d'):o.fat==='somente'?ch('Faturar somente','#e08a6b'):'')+'</div>'
-    +((o.parcTxt||o.fatTxt||o.txt)?'<div style="font-size:11.5px;color:var(--muted);line-height:1.35">'+uEsc([o.parc&&o.parcTxt?'Parcial: '+o.parcTxt:'',o.fat!=='tudo'&&o.fatTxt?(o.fat==='nao'?'Não faturar: ':'Faturar somente: ')+o.fatTxt:'',o.txt||''].filter(Boolean).join(' · ').slice(0,220))+'</div>':''); }
+    +((o.fatTxt||o.txt)?'<div style="font-size:11.5px;color:var(--muted);line-height:1.35">'+uEsc([o.fat!=='tudo'&&o.fatTxt?(o.fat==='nao'?'Não faturar: ':'Faturar somente: ')+o.fatTxt:'',o.txt||''].filter(Boolean).join(' · ').slice(0,220))+'</div>':''); }
 // observação importante do pedido (parcial, combinado com consultor/cliente, e-mail…): aparece no cartão, na embalagem e no faturamento
 // ===== Justificativa do atraso (breve): aparece no cartão do Kanban e na TV
 var KB_JUST_PADRAO=['Em contato com o cliente','Falta peça','Transportadora já passou','Pedido não chegou na expedição'];
