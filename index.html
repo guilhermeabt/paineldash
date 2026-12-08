@@ -5817,7 +5817,7 @@ function expAbrir(aba){ EXP_ABA=aba; SIDE.ativo='expedicao';
 /* ===== Kanban da Expedição: prontos para envio → em processo de embalagem → enviados =====
    Prontos: a mesma lista do relatório de Expedição. Embalagem e enviados: abas "PEDIDOS À ENTREGAR" e
    "ENTREGUES- ENVIADOS" do Controle de liberação de pedidos. Cada pedido aparece só na fase mais avançada. */
-var KB={filtAberto:(function(){ try{ return !!localStorage.getItem('kb_filt'); }catch(e){ return false; } })(),avisosAbertos:false,visao:(function(){ try{ return localStorage.getItem('kb_visao')||'colunas'; }catch(e){ return 'colunas'; } })(),q:'',dias:30,ctrl:null,ctrlDe:null,lendo:false,erro:'',tent:0};
+var KB={grpAb:(function(){ try{ return JSON.parse(localStorage.getItem('kb_grp')||'{}')||{}; }catch(e){ return {}; } })(),filtAberto:(function(){ try{ return !!localStorage.getItem('kb_filt'); }catch(e){ return false; } })(),avisosAbertos:false,visao:(function(){ try{ return localStorage.getItem('kb_visao')||'colunas'; }catch(e){ return 'colunas'; } })(),q:'',dias:30,ctrl:null,ctrlDe:null,lendo:false,erro:'',tent:0};
 function _kbNum(v){ return String(v==null?'':v).replace(/\.0+$/,'').replace(/\D/g,'').replace(/^0+/,''); }
 function _kbData(v){ if(!v) return null; var d, m=typeof v==='string'&&/^\s*(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(v); if(m){ var y=+m[3]; if(y<100) y+=2000; d=new Date(y,+m[2]-1,+m[1]); } else { m=typeof v==='string'&&/^\s*(\d{4})-(\d{2})-(\d{2})\s*$/.exec(v); d=m?new Date(+m[1],+m[2]-1,+m[3]):(v instanceof Date?v:new Date(v)); } return isNaN(d)||d.getFullYear()<2000?null:d; } // dd/mm/aa é dia/mês (o new Date do navegador lia como mês/dia)
 function _kbDM(d){ return d?('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2):''; }
@@ -6087,6 +6087,13 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
       +(A.some(function(x){ return x.inv; })?box('Para investigar',A.filter(function(x){ return x.inv; }).length,rs(soma(A.filter(function(x){ return x.inv; })))+' · sem OP em nenhum relatório','#f5a524'):'')
       +box('Prontos para envio',P.length,rs(soma(P)),'#4ecb8f')+box('Em embalagem',E.length,rs(soma(E)),'#d99a52')+box('Enviados hoje',envHoje.length,V.length+' no período','#5aa0d0')+'</div>'; };
   var cartoes=function(L,cor){ return L.slice(0,MAX).map(function(x){ return card(x,cor,conteudo[x._o](x)); }).join('')+(L.length>MAX?'<div style="text-align:center;color:var(--muted);font-size:12px;padding:6px">+ '+(L.length-MAX)+' pedidos (use a busca)</div>':''); };
+  // Pronto para envio: dois grupos que abrem e fecham (Pronta entrega / Produção), para a produção não ficar escondida embaixo
+  var grupoRec=function(k,t,L,cor,ico){ var G=KB.grpAb||{}, ab=!!G[k]||!!KB.q, at=L.filter(function(x){ return kbAtrX(x); }).length;
+    return '<button type="button" class="kbGrpTog" data-g="'+k+'" style="display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;background:rgba(255,255,255,.03);border:1px solid '+cor+'66;border-left:3px solid '+cor+';border-radius:9px;padding:9px 10px;cursor:pointer;color:'+cor+';font-size:12.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:'+(ab?'4px':'2px')+'">'
+      +'<span>'+ico+'</span><span style="flex:1;text-align:left">'+t+'</span>'
+      +(at?'<span style="color:#e5484d;font-weight:700;text-transform:none;letter-spacing:0">'+at+' atrasado'+(at===1?'':'s')+'</span>':'')
+      +'<span style="background:var(--elev);color:var(--ink);border-radius:999px;padding:1px 9px;font-size:12px;letter-spacing:0">'+L.length+'</span><span style="color:var(--muted);font-size:11px">'+(ab?'▴':'▾')+'</span></button>'
+      +(ab?(L.length?cartoes(L,cor):'<div style="color:var(--muted);font-size:12.5px;padding:6px 4px 10px">Nenhum.</div>')+'<div style="height:6px"></div>':''); };
   var grupo=function(t,L,cor,ico){ var v=L.reduce(function(a,x){ return a+(x.valor||0); },0);
     return '<div style="display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:'+cor+';padding:4px 2px 2px"><span>'+ico+'</span><span style="flex:1">'+t+'</span><span style="color:var(--muted);font-weight:600;text-transform:none;letter-spacing:0">'+L.length+(v?' · R$ '+Math.round(v).toLocaleString('pt-BR'):'')+'</span></div>'
       +(L.length?cartoes(L,cor):'<div style="color:var(--muted);font-size:12.5px;padding:6px 4px 10px">Nenhum.</div>'); };
@@ -6099,7 +6106,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
     if(col.k==='producao'){ var iv=col.L.filter(function(x){ return x.inv; }); col={k:col.k,L:col.L.filter(function(x){ return !x.inv; })}; var at=col.L.filter(function(x){ return x.prev&&x.prev<hoje; }), es=col.L.filter(function(x){ return x.prev&&x.prev>=hoje&&x.prev<=fimEsta; }), px=col.L.filter(function(x){ return x.prev&&x.prev>fimEsta; }), ou=col.L.filter(function(x){ return at.indexOf(x)<0&&es.indexOf(x)<0&&px.indexOf(x)<0; });
       return (iv.length?grupo('Para investigar',iv,'#f5a524','⚠')+'<div style="height:6px"></div>':'')+grupo('Atrasados',at,'#e5484d','🔴')+'<div style="height:6px"></div>'+grupo('Esta semana (até '+_kbDM(fimEsta)+')',es,'#a78bfa','📅')+'<div style="height:6px"></div>'+grupo('Próxima semana',px,'#8b8fd8','🗓')+(ou.length?'<div style="height:6px"></div>'+grupo('Movidos para cá',ou,'#a8a299','↔'):''); }
     if(col.k!=='pronto') return cartoes(col.L,col.cor);
-    return grupo('Pronta entrega',col.L.filter(function(x){ return x.pe; }),'#5aa0d0','📦')+'<div style="height:6px"></div>'+grupo('Produção concluída',col.L.filter(function(x){ return !x.pe; }),'#4ecb8f','🏭'); };
+    return grupoRec('pe','Pronta entrega',col.L.filter(function(x){ return x.pe; }),'#5aa0d0','📦')+grupoRec('prod','Produção',col.L.filter(function(x){ return !x.pe; }),'#4ecb8f','🏭'); };
   // guarda a rolagem para não pular para o topo a cada atualização
   var rol={}, rolTop=host.scrollTop; host.querySelectorAll('.kbLista').forEach(function(el){ rol[el.getAttribute('data-c')]=el.scrollTop; });
   host.innerHTML='<div style="padding:22px 24px;box-sizing:border-box;min-height:100%">'
@@ -6149,6 +6156,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
   if($('kbVerDados')) $('kbVerDados').onclick=function(){ expAbrir('dados'); };
   if($('kbVerAud')) $('kbVerAud').onclick=function(){ KB.f.aud='alerta'; kbRender(); };
   if($('kbAvTog')) $('kbAvTog').onclick=function(){ KB.avisosAbertos=!KB.avisosAbertos; kbRender(); };
+  host.querySelectorAll('.kbGrpTog').forEach(function(b){ b.onclick=function(ev){ ev.stopPropagation(); var g=b.getAttribute('data-g'); KB.grpAb=KB.grpAb||{}; KB.grpAb[g]=!KB.grpAb[g]; try{ localStorage.setItem('kb_grp',JSON.stringify(KB.grpAb)); }catch(e){} kbRender(); }; });
   if($('kbAvBtn')) $('kbAvBtn').onclick=function(){ KB.avisosAbertos=!KB.avisosAbertos; kbRender(); };
   if($('kbVerBol')) $('kbVerBol').onclick=function(){ KB.f.bol='atraso'; kbRender(); };
   if($('kbFilaAgora')) $('kbFilaAgora').onclick=function(){ kbFilaReenviar(true); };
