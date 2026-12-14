@@ -26,6 +26,10 @@ public class RK {
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, int f, int e);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int m, int w, int l);
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  public static int Larg(IntPtr h) { RECT r; GetWindowRect(h, out r); return r.R - r.L; }
+  public static uint Pid(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return p; }
   public static List<KeyValuePair<IntPtr,string>> Todas(uint pid) {
     var L = new List<KeyValuePair<IntPtr,string>>();
     EnumWindows(delegate(IntPtr h, IntPtr p) { uint wp; GetWindowThreadProcessId(h, out wp);
@@ -151,9 +155,9 @@ function Clique($p, [switch]$Direito, [switch]$Duplo) {
   Start-Sleep -Milliseconds 300 }
 function Teclas($k) { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 250 }
 
-$proc = Get-Process SisFab -ErrorAction SilentlyContinue | Select-Object -First 1
-if (-not $proc) { Falha 'O Matriz não está aberto. Abra e faça login, depois rode o robô.' }
-$PID_M = [uint32]$proc.Id
+# acha a tela inicial do Matriz em TODAS as janelas abertas (o nome do programa e o título podem variar de computador para computador)
+$procs = @(Get-Process SisFab -ErrorAction SilentlyContinue)
+$PID_M = [uint32]0
 function Janela($regex) { [RK]::Janelas($PID_M) | Where-Object { $_.Value -match $regex } | Select-Object -First 1 }
 function Esperar($regex, $seg, $oque) {
   $fim = (Get-Date).AddSeconds($seg)
@@ -169,20 +173,26 @@ function Frente($j) { for ($n = 0; $n -lt 4; $n++) {
     if ([RK]::GetForegroundWindow() -eq $j.Key) { return } }
   Log ('aviso: não confirmei a janela da frente (' + $j.Value + ')') }
 
+function NaoE($s) { $s -match '^\d{5} - ' -or $s -match '^(Aviso|Erro|Atenção|Informa|Confirma|Salvar|Selecione)' -or $s -match 'Kanban|PowerShell|Chrome|Edge|Firefox' }
+function AcharInicio {
+  $c = [RK]::Janelas(0) | Where-Object { $_.Value -match '^Matriz\b' -and -not (NaoE $_.Value) } | Select-Object -First 1
+  if ($c) { return $c }
+  foreach ($p in $procs) { $w = [RK]::Janelas([uint32]$p.Id) | Where-Object { -not (NaoE $_.Value) -and [RK]::Larg($_.Key) -gt 600 } | Select-Object -First 1; if ($w) { return $w } }
+  return $null }
+$inicio = AcharInicio
+if (-not $inicio) { Log 'tela inicial não visível: restaurando o Matriz'
+  foreach ($p in $procs) { foreach ($w in [RK]::Todas([uint32]$p.Id)) { if ([RK]::IsIconic($w.Key)) { [void][RK]::PostMessage($w.Key, 0x0112, 0xF120, 0); [void][RK]::ShowWindow($w.Key, 9) } }   # WM_SYSCOMMAND / SC_RESTORE
+    if ($p.MainWindowHandle -ne [IntPtr]::Zero) { [RK]::keybd_event(0x12, 0, 0, 0); [RK]::keybd_event(0x12, 0, 2, 0); [void][RK]::ShowWindow($p.MainWindowHandle, 9); [void][RK]::SetForegroundWindow($p.MainWindowHandle) } }
+  for ($n = 0; $n -lt 10 -and -not $inicio; $n++) { Start-Sleep -Milliseconds 500; $inicio = AcharInicio } }
+if (-not $inicio) {
+  $tit = ([RK]::Janelas(0) | ForEach-Object { $_.Value } | Where-Object { $_ -and $_ -notmatch 'Program Manager' } | Select-Object -First 15) -join ' | '
+  Falha ("Não achei a tela inicial do Matriz. " + $(if (-not $procs.Count) { 'O Matriz (SisFab) não parece estar aberto. ' } else { '' }) + "Janelas abertas: $tit") }
+$PID_M = [RK]::Pid($inicio.Key); Log ("tela inicial: '" + $inicio.Value + "'")
 # não começa se já houver uma tela de consulta aberta (o robô parte da tela inicial)
 $aberta = [RK]::Janelas($PID_M) | Where-Object { $_.Value -match '^\d{5} - ' }
 if ($aberta) { Falha ("Feche no Matriz a tela '" + $aberta[0].Value + "' e deixe só a tela inicial.") }
-# Matriz minimizado: a tela inicial some da lista; restaura a janela do programa e procura de novo
-$inicio = Janela '^Matriz - '
-if (-not $inicio) { Log 'Matriz minimizado: restaurando'
-  foreach ($w in [RK]::Todas($PID_M)) { if ([RK]::IsIconic($w.Key)) { [void][RK]::PostMessage($w.Key, 0x0112, 0xF120, 0); [void][RK]::ShowWindow($w.Key, 9) } }   # WM_SYSCOMMAND / SC_RESTORE
-  if ($proc.MainWindowHandle -ne [IntPtr]::Zero) { [RK]::keybd_event(0x12, 0, 0, 0); [RK]::keybd_event(0x12, 0, 2, 0); [void][RK]::ShowWindow($proc.MainWindowHandle, 9); [void][RK]::SetForegroundWindow($proc.MainWindowHandle) }
-  for ($n = 0; $n -lt 10 -and -not $inicio; $n++) { Start-Sleep -Milliseconds 500; $inicio = Janela '^Matriz - ' }
-  if (-not $inicio) { $h = [RK]::Todas($PID_M) | Where-Object { $_.Value -match '^Matriz - ' } | Select-Object -First 1
-    if ($h) { [void][RK]::ShowWindow($h.Key, 9); Start-Sleep -Seconds 1; $inicio = Janela '^Matriz - ' } } }
 $av0 = Janela '^(Aviso|Erro|Atenção)'
 if ($av0) { Falha "o Matriz está com uma janela '$($av0.Value)' aberta (às vezes é falta de conexão com o servidor). Clique em OK nela e rode o robô de novo." }
-if (-not $inicio) { Falha 'Não achei a tela inicial do Matriz (janela "Matriz - …"). Deixe o Matriz aberto e logado.' }
 
 if (-not $SemPerguntar) {   # aviso na frente de tudo por 3 s (sem pergunta: uma pergunta escondida atrás das janelas travava o robô)
   $av = New-Object System.Windows.Forms.Form; $av.TopMost = $true; $av.FormBorderStyle = 'None'; $av.StartPosition = 'CenterScreen'; $av.Width = 620; $av.Height = 120; $av.BackColor = 'DarkGreen'; $av.ShowInTaskbar = $false
@@ -222,7 +232,7 @@ Exportar '01_Ops com pedidos.txt'
 Frente $j; Clique $PT.sair; Start-Sleep -Seconds 2
 
 # 02 — Consulta de Pedidos Digitados (05002), Aprovação = Somente Aprovados (padrão da tela)
-$inicio = Esperar '^Matriz - ' 10 'a tela inicial do Matriz'
+for ($n = 0; $n -lt 20 -and -not ($x = AcharInicio); $n++) { Start-Sleep -Milliseconds 500 }; if ($x) { $inicio = $x }
 Frente $inicio
 # o 1º clique às vezes só ativa a janela do Matriz (aí o seguinte cairia em outro botão da tela inicial, como o assistente): clica em Vendas 2 vezes
 Clique $PT.menuModulos; Start-Sleep -Milliseconds 1500   # 3º ícone: mostra os módulos
