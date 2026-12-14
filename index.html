@@ -8094,7 +8094,273 @@ function cfgAbrir(){ var z=$('cfgM'); if(z) z.remove(); z=document.createElement
     $('cfgX').onclick=function(){ z.remove(); };
     z.querySelectorAll('.cfgTema').forEach(function(b){ b.onclick=function(){ temaEscolher(b.getAttribute('data-t')); desenha(); }; }); };
   z.onclick=function(ev){ if(ev.target===z) z.remove(); }; desenha(); }
-function startApp(user){ current=user; HOME_MSG_I=null; temaAplicar(temaDe(currentUserKey)); if(typeof SNAP_MODE!=='undefined'&&SNAP_MODE){ enterRelatorios(user); return; } showModules(); try{ ckSyncStart(); }catch(e){} try{ if(_kbKey()&&_temExpRel(current)){ setTimeout(kbMovCarregar,3000); clearInterval(window.__kbBkIv); window.__kbBkIv=setInterval(function(){ kbMovCarregar(); try{ sideRender(); }catch(e){} },36e5); } }catch(e){} }
+/* ===== Ajuda (bolinha "?" no canto inferior direito) =====
+   Busca nos dados já carregados no painel (Kanban, 01, 02, 03, 12, 16, faturamento, embalagem e histórico) e responde onde está
+   o pedido, a OP, a NF, a referência ou o cliente — e, quando não aparece no Kanban, explica o porquê. Sem IA: só os dados. */
+var AJ={aberto:false,q:'',esp:null};
+function _ajTemExp(){ return !!current&&(isAdmin(current)||_temExpRel(current)); }
+function _ajPronto(){ return !!(KB._todos&&Object.keys(KB._todos).length); }
+function _ajF(k){ var v=FILES[k]||(REL_STASH&&REL_STASH[k])||(BASE_STASH&&BASE_STASH[k]); return v?(Array.isArray(v)?v:[v]):[]; }
+function _ajN(s){ return _nzC(s).replace(/[^A-Z0-9 ]/g,' ').replace(/\s+/g,' ').trim(); }
+function _ajFase(f){ f=String(f||'').trim(); return f?f.charAt(0)+f.slice(1).toLowerCase():''; }
+function ajInit(){ if($('ajBtn')) { $('ajBtn').style.display=''; return; }
+  var b=document.createElement('button'); b.id='ajBtn'; b.type='button'; b.title='Ajuda: ache um pedido, OP, NF, referência ou cliente';
+  b.style.cssText='position:fixed;right:18px;bottom:18px;z-index:900;width:52px;height:52px;border-radius:50%;border:none;cursor:pointer;background:#e08a6b;color:#fff;font-size:24px;font-weight:800;box-shadow:0 6px 18px rgba(0,0,0,.35)';
+  b.textContent='?'; b.onclick=function(){ AJ.aberto?ajFechar():ajAbrir(); }; document.body.appendChild(b);
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&AJ.aberto) ajFechar(); }); }
+function ajEsconder(){ ajFechar(); var b=$('ajBtn'); if(b) b.style.display='none'; }
+function ajFechar(){ AJ.aberto=false; clearInterval(AJ.esp); var p=$('ajBox'); if(p) p.remove(); var b=$('ajBtn'); if(b) b.textContent='?'; }
+// carrega os dados da Expedição (abre o Kanban) e refaz a busca quando terminar
+function ajCarregar(){ if(!_ajTemExp()) return; EXP_ABA='kanban'; openModule('expedicao'); var t0=Date.now(), r=$('ajRes');
+  if(r) r.innerHTML='<div style="color:var(--muted)">⏳ Carregando os dados da Expedição… (pode levar 1 a 3 minutos na primeira vez)</div>';
+  clearInterval(AJ.esp); AJ.esp=setInterval(function(){ var ok=_ajPronto()&&KB.itensLido;
+    if(ok||Date.now()-t0>240000){ clearInterval(AJ.esp); if(AJ.aberto) ajBuscar(AJ.q); }
+    else { var r2=$('ajRes'); if(r2) r2.innerHTML='<div style="color:var(--muted)">⏳ Carregando os dados da Expedição… '+Math.round((Date.now()-t0)/1000)+' s'+(PUB.prog?'<br><small>'+uEsc(PUB.prog)+'</small>':'')+'</div>'; } },1500); }
+function ajAbrirCartao(n){ var ir=function(){ if(KB._todos&&KB._todos[n]) kbDetalhe(n); };
+  var kv=$('kanView'); if(kv&&kv.style.display!=='none'){ ir(); return; } EXP_ABA='kanban'; openModule('expedicao'); setTimeout(ir,900); }
+function ajFontesHTML(){ var L=[['ops','01'],['sistema','02'],['pronta','03'],['aprovados','12'],['vendas','16']].map(function(a){ var f=_ajF(a[0])[0]; return f&&f.lastModified?a[1]+' '+fmtTs(f.lastModified).slice(0,5)+' '+fmtTs(f.lastModified).slice(-5):null; }).filter(Boolean);
+  var pub=PUB.manifest&&PUB.manifest.ts?'publicação de '+fmtTs(PUB.manifest.ts):'';
+  return '<div style="font-size:11px;color:var(--muted);margin-top:12px;border-top:1px solid var(--line);padding-top:6px">Dados: '+(pub||'—')+(L.length?' · '+L.join(' · '):'')+'</div>'; }
+
+// ---- índice de pedidos (todas as bases já carregadas) ----
+function ajPedidos(){ var S={}; var add=function(o){ Object.keys(o||{}).forEach(function(n){ n=_kbNum(n); if(n) S[n]=1; }); };
+  add(KB._todos); add(KB.pedQV); add(KB.pedAb); add(KB.itens); add(KB.fat); add(KB.obs); add(KB.obsAnt); add(KB.mov); add(KB.desp); add(KB_V16.map);
+  (KB.hist||[]).forEach(function(e){ var n=_kbNum(e.n); if(n) S[n]=1; }); return S; }
+function ajCliDe(n){ var x=(KB._todos||{})[n], q=(KB.pedQV||{})[n], h=(KB.hist||[]).filter(function(e){ return e.n==n&&e.cli; })[0]; return (x&&x.cli)||(q&&q.cli)||(h&&h.cli)||''; }
+function ajParecidos(n,S){ var out=[]; Object.keys(S).forEach(function(k){ if(k.length!==n.length||k===n) return; var d=[]; for(var i=0;i<n.length;i++) if(k[i]!==n[i]) d.push(i);
+    if(d.length===1||(d.length===2&&d[1]===d[0]+1&&k[d[0]]===n[d[1]]&&k[d[1]]===n[d[0]])) out.push(k); }); return out.slice(0,6); }
+
+// ---- conversa ----
+function ajAbrir(){ AJ.aberto=true; AJ.msgs=AJ.msgs||[]; var b=$('ajBtn'); if(b) b.textContent='×';
+  var p=document.createElement('div'); p.id='ajBox';
+  p.style.cssText='position:fixed;right:18px;bottom:80px;z-index:900;width:min(460px,calc(100vw - 36px));height:min(78vh,680px);display:flex;flex-direction:column;background:var(--surface,#1b1b1f);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden';
+  p.innerHTML='<div style="padding:11px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px"><div style="flex:1"><div style="font-weight:800;font-size:15px">Ajuda do painel</div><div style="font-size:11.5px;color:var(--muted)">Respondo só com os dados que estão no painel</div></div><button type="button" id="ajLimpa" class="ubtn" style="padding:4px 9px;font-size:12px" title="Começar uma conversa nova">Limpar</button></div>'
+    +'<div id="ajRes" style="padding:12px 14px;overflow:auto;flex:1;font-size:13.5px;line-height:1.5"></div>'
+    +'<form id="ajForm" style="display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--line)"><textarea id="ajQ" rows="2" placeholder="Pergunte do seu jeito. Ex.: por que a OP 62354 não aparece no meu relatório?" style="flex:1;min-width:0;resize:none;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--surface2);color:var(--ink);font-size:13.5px;font-family:inherit"></textarea><button class="ubtn" type="submit" style="padding:8px 12px;align-self:stretch">Enviar</button></form>';
+  document.body.appendChild(p);
+  var env=function(){ var v=$('ajQ').value.trim(); if(!v) return; $('ajQ').value=''; ajPerguntar(v); };
+  $('ajForm').onsubmit=function(e){ e.preventDefault(); env(); };
+  $('ajQ').addEventListener('keydown',function(e){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); env(); } });
+  $('ajLimpa').onclick=function(){ AJ.msgs=[]; ajDesenhar(); };
+  p.addEventListener('click',function(e){ var a=e.target.closest&&e.target.closest('[data-ajq]'); if(a){ e.preventDefault(); ajPerguntar(a.getAttribute('data-ajq')); return; }
+    var k=e.target.closest&&e.target.closest('[data-ajkb]'); if(k){ e.preventDefault(); ajAbrirCartao(k.getAttribute('data-ajkb')); return; }
+    var c=e.target.closest&&e.target.closest('#ajCarr'); if(c){ e.preventDefault(); ajCarregar(); } });
+  ajDesenhar(); setTimeout(function(){ var i=$('ajQ'); if(i) i.focus(); },30); }
+function ajBoasVindas(){ return 'Oi! Pode me perguntar do seu jeito sobre <b>pedidos, OPs, notas fiscais, referências e clientes</b>. Por exemplo:'
+  +'<div style="margin-top:6px;display:flex;flex-direction:column;gap:4px">'+['Onde está o pedido 916188?','Por que a OP 62354 não aparece no meu relatório?','Quem faturou a NF 44755?','Quais pedidos da Carrano estão abertos?','Quais tamanhos tem no pedido 911578?'].map(function(t){ return '<a href="#" data-ajq="'+uEsc(t)+'">'+uEsc(t)+'</a>'; }).join('')+'</div>'
+  +'<div style="margin-top:8px;color:var(--muted);font-size:12px">Eu não invento nada: procuro no Kanban e nos relatórios publicados (01, 02, 03, 12, 16), no faturamento, na embalagem e no histórico, e te conto o que achei.</div>'; }
+function ajDesenhar(){ var r=$('ajRes'); if(!r) return; var M=AJ.msgs||[];
+  var bal=function(m){ return m.eu?'<div style="display:flex;justify-content:flex-end;margin:8px 0"><div style="max-width:85%;background:#e08a6b;color:#fff;border-radius:12px 12px 3px 12px;padding:7px 11px;white-space:pre-wrap">'+uEsc(m.t)+'</div></div>'
+    :'<div style="display:flex;margin:8px 0"><div style="max-width:94%;background:var(--surface2);border:1px solid var(--line);border-radius:12px 12px 12px 3px;padding:8px 12px">'+m.h+'</div></div>'; };
+  r.innerHTML=bal({h:ajBoasVindas()})+M.map(bal).join(''); r.scrollTop=r.scrollHeight; }
+function ajPerguntar(t){ AJ.msgs=AJ.msgs||[]; AJ.msgs.push({eu:1,t:t}); AJ.q=t; var h; try{ h=ajResponder(t); }catch(e){ h='Tive um problema para procurar isso ('+uEsc(e&&e.message||e)+'). Tente de novo com o número do pedido, da OP ou da NF.'; }
+  AJ.msgs.push({h:h}); ajDesenhar(); }
+function ajBuscar(q){ if(q) ajPerguntar(q); else ajDesenhar(); } // compatível com o "Carregar agora"
+
+// ---- entende a pergunta: números (com a palavra antes: pedido/OP/NF), referências, nome de cliente e o que a pessoa quer saber ----
+var AJ_PARE=('o a os as um uma uns umas de do da dos das no na nos nas em por porque pq que q qual quais quando quem onde cade cadê como e é eh ta tá esta está estao estão ' +
+  'esse essa este esta isso aquele ainda ja já nao não sim me mim meu minha meus minhas seu sua pra para pro com sem tem ter tinha foi ser sendo sobre ver mostra mostrar quero queria saber ' +
+  'pedido pedidos op ops ordem producao produção nf nota notas fiscal fiscais cliente clientes referencia referência ref relatorio relatório relatorios painel kanban aparece aparecendo aparecer ' +
+  'status situacao situação andamento abertos aberto aberta abertas estao tudo todos todas sao são la lá aqui ai aí favor oi ola olá bom dia boa tarde noite obrigado obrigada valeu ' +
+  'faturou faturado faturada faturamento embalou embalado embalada embalagem enviado enviada enviou despachado coleta etiqueta peca peça pecas peças tamanho tamanhos grade itens item quantas quantos fase fases ' +
+  'entrou chegou saiu falta faltando achar acho encontro encontrar encontrando consigo sumiu sumiram mais menos so só tambem também entao então').split(' ');
+function ajEntender(t){ var T=' '+_nzC(t).replace(/[^A-Z0-9#]/g,' ').replace(/\s+/g,' ')+' ', E=[], m, re=/(?:\b(PEDIDO|PED|OP|ORDEM DE PRODUCAO|ORDEM|NF|NOTA FISCAL|NOTA|NFE)\s*(?:N|NO|NUMERO|DE|DA|DO)?\s*#?\s*)?#?(\d[\d]{3,7})\b/g;
+  while((m=re.exec(T))){ var w=m[1]||'', n=m[2].replace(/^0+/,''); E.push({n:n,tipo:/^(PEDIDO|PED)$/.test(w)?'ped':/^(OP|ORDEM)/.test(w)?'op':/^(NF|NOTA|NFE)/.test(w)?'nf':''}); }
+  var refs=(T.match(/\b(PE)?[A-Z]{3}\d{4}\b/g)||[]).filter(function(v,i,a){ return a.indexOf(v)===i; });
+  var I={
+    porque:/ POR ?QUE | PQ | PORQUE | NAO (ESTA |TA )?(APARECE|APARECENDO|ACHO|ENCONTRO|CONSIGO)| SUMIU | SUMIRAM | NAO ENTROU | NAO CHEGOU /.test(T),
+    onde:/ ONDE | CADE | STATUS | SITUACAO | ANDAMENTO | EM QUE | COMO (ESTA|TA) /.test(T),
+    nf:/ NF | NOTA | FATUR/.test(T), quem:/ QUEM /.test(T), quando:/ QUANDO | QUE HORAS | QUE DIA /.test(T),
+    emb:/ EMBAL| BIP/.test(T), env:/ ENVI| DESPACH| COLETA | ETIQUETA | RASTREI/.test(T),
+    itens:/ ITENS | ITEM | TAMANHO| GRADE | PECA| QUANTAS | QUANTOS /.test(T), fase:/ FASE| SETOR | PRODUC/.test(T),
+    oi:/^ (OI|OLA|BOM DIA|BOA TARDE|BOA NOITE|EI|E AI)\b/.test(T), obrigado:/ OBRIGAD| VALEU | BRIGAD/.test(T),
+    como:/ COMO (FACO|FAZER|EU|SE|POSSO|QUE)| TEM COMO | DA PRA /.test(T), cliente:/ CLIENTE/.test(T) };
+  var resto=T.replace(/\b(PE)?[A-Z]{3}\d{4}\b/g,' ').replace(/\d+/g,' ').split(' ').filter(function(w){ return w.length>=3&&AJ_PARE.indexOf(w.toLowerCase())<0&&AJ_PARE.indexOf(_nzC(w).toLowerCase())<0; });
+  return {E:E,refs:refs,I:I,resto:resto}; }
+
+function _ajB(t){ return '<b>'+uEsc(t)+'</b>'; }
+function _ajPedLink(n){ return '<a href="#" data-ajq="Onde está o pedido '+n+'?"><b>'+n+'</b></a>'; }
+function _ajCliCurto(c){ c=String(c||'').trim(); return c.length>42?c.slice(0,40)+'…':c; }
+function _ajQuando(ts){ if(!ts) return ''; var d=new Date(ts), h=new Date(); h.setHours(0,0,0,0); var dd=new Date(d); dd.setHours(0,0,0,0), dif=Math.round((h-dd)/864e5);
+  var hm=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); return (dif===0?'hoje':dif===1?'ontem':'em '+d.toLocaleDateString('pt-BR').slice(0,5))+' às '+hm; }
+function _ajVerMais(html){ return '<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12.5px;color:var(--muted)">Ver tudo o que achei</summary><div style="margin-top:6px;font-size:12.5px">'+html+'</div></details>'; }
+
+function ajResponder(t){ var P=ajEntender(t), I=P.I, out=[];
+  if(!_ajTemExp()) return 'Por enquanto eu só consigo responder sobre os dados da Expedição (pedidos, OPs, notas e Kanban), e este login não tem acesso a eles.';
+  var aviso=_ajPronto()?'':'<div style="margin-top:8px;font-size:12.5px;color:#f5a524">Atenção: os dados da Expedição ainda não foram carregados neste computador, então posso estar sem parte das informações. <a href="#" id="ajCarr"><b>Carregar agora</b></a> e eu respondo de novo.</div>';
+  if(!P.E.length&&!P.refs.length){
+    if(I.obrigado) return 'De nada! Se precisar de mais alguma coisa, é só perguntar.';
+    if(I.oi&&!P.resto.length) return ajBoasVindas();
+    if(P.resto.length){ var rc=ajTxtCliente(P.resto); if(rc) return rc+aviso; }
+    if(I.como) return 'Essa eu ainda não sei responder: por enquanto eu entendo perguntas sobre <b>pedidos, OPs, notas fiscais, referências e clientes</b>, sempre com o número ou o nome. As dúvidas de "como faço" no painel vão entrar numa próxima versão.';
+    return 'Não consegui entender sobre qual pedido, OP, nota ou cliente você está falando'+(P.resto.length?' — também não achei nenhum cliente com "'+uEsc(P.resto.join(' ').toLowerCase())+'"':'')+'. Tente colocar o número, por exemplo: <a href="#" data-ajq="Onde está o pedido 916188?">onde está o pedido 916188?</a> ou <a href="#" data-ajq="Em que fase está a OP 62354?">em que fase está a OP 62354?</a>'+aviso; }
+  P.refs.forEach(function(r){ out.push(ajTxtRef(r)); });
+  P.E.slice(0,4).forEach(function(e){ out.push(ajTxtNumero(e,I)); });
+  return out.join('<hr style="border:none;border-top:1px solid var(--line);margin:10px 0">')+aviso; }
+
+// um número: decide se é pedido, OP ou NF (pela palavra antes; senão pelo tamanho e por onde ele aparece)
+function ajTxtNumero(e,I){ var n=e.n, achouOP=ajAchaOP(n).length, achouNF=ajAchaNF(n).length, S=ajPedidos();
+  var tipo=e.tipo||(n.length>=6?'ped':achouOP?'op':achouNF?'nf':S[n]?'ped':'');
+  if(tipo==='op') return ajTxtOP(n,I); if(tipo==='nf') return ajTxtNF(n,I); if(tipo==='ped') return ajTxtPedido(n,I);
+  return 'Procurei o número '+_ajB(n)+' como pedido, OP e nota fiscal, e não achei em nenhum dado do painel. Confere se o número está certo?'; }
+function ajAchaOP(op){ var A=[]; Object.keys(KB.itens||{}).forEach(function(n){ (KB.itens[n]||[]).forEach(function(i){ if(String(i.op).replace(/\D/g,'')===op) A.push({n:n,i:i}); }); }); return A; }
+function ajAchaNF(nf){ var A=[]; Object.keys(KB.fat||{}).forEach(function(k){ var f=KB.fat[k]; if(kbNfsDe(f&&f.nf).indexOf(nf)>=0) A.push(k); }); return A; }
+function _ajBip(o){ return o?Object.keys(o.bip||{}).reduce(function(a,k){ return a+(+o.bip[k]||0); },0):0; }
+
+function ajTxtPedido(n,I){ var S=ajPedidos();
+  if(!S[n]){ var p=ajParecidos(n,S), t='Não encontrei o pedido '+_ajB(n)+' em nenhum dado do painel — nem no Kanban, nem nos relatórios 01, 02, 03, 12 e 16, nem no faturamento, na embalagem ou no histórico.';
+    if(p.length) t+=' Será que você quis dizer '+p.map(function(k,i){ var c=kbColunaDe(k), cl=ajCliDe(k); return (i&&i===p.length-1?' ou ':i?', ':'')+'o '+_ajPedLink(k)+(cl?', de '+uEsc(_ajCliCurto(cl)):'')+(c?' (está em "'+uEsc(c)+'")':''); }).join('')+'?';
+    else t+=' Se ele foi lançado agora no Matriz, só vai aparecer depois que o 02 ou o 12 forem atualizados e publicados'+(PUB.manifest&&PUB.manifest.ts?' — os dados que estão aqui são da publicação de '+fmtTs(PUB.manifest.ts):'')+'.';
+    return t; }
+  var x=(KB._todos||{})[n], qv=(KB.pedQV||{})[n], ab=(KB.pedAb||{})[n], its=(KB.itens||{})[n]||[], f=(KB.fat||{})[n], o=(KB.obs||{})[n], oa=(KB.obsAnt||{})[n], d=(KB.desp||{})[n], m=(KB.mov||{})[n];
+  var H=(KB.hist||[]).filter(function(e){ return String(e.n)===n; }).sort(function(a,b){ return (b.ts||0)-(a.ts||0); });
+  var cli=ajCliDe(n), col=kbColunaDe(n), nf=f&&String(f.nf||'').trim(), F=[];
+  var ini='O pedido '+_ajB(n)+(cli?', da '+_ajB(_ajCliCurto(cli))+',':'');
+  F.push(col?ini+' está no Kanban em '+_ajB(col)+(m&&m.por&&m.ts?' (quem colocou lá foi '+uEsc(m.por)+', '+_ajQuando(m.ts)+')':'')+'.':ini+' não está no Kanban neste momento.');
+  var pq=ajPorQue(n,{col:col,ab:ab,qv:qv,its:its,f:f,o:o,H:H}); if(pq&&(I.porque||!col||I.onde||/nenhuma peça/.test(pq))) F.push(pq);
+  var prod=its.filter(function(i){ return !/EXPEDI/i.test(i.fase||''); });
+  if(its.length&&(I.fase||I.porque||I.onde||!col)){ var ops={}; its.forEach(function(i){ var o=ops[i.op]||(ops[i.op]={op:i.op,ref:i.ref,f:[]}); var fz=_ajFase(i.fase); if(fz&&o.f.indexOf(fz)<0) o.f.push(fz); }); var OL=Object.keys(ops).map(function(k){ return ops[k]; }), fx=function(o){ return _ajB(o.f.join(' e ')||'sem fase')+(o.f.length>1?' (parte das peças em cada fase)':''); };
+    F.push(OL.length===1?'Ele tem 1 OP, a '+_ajOpLink(OL[0].op)+' ('+uEsc(OL[0].ref)+'), que está em '+fx(OL[0])+'.':'Ele tem '+OL.length+' OPs: '+OL.map(function(o){ return 'a '+_ajOpLink(o.op)+' em '+fx(o); }).join(', ')+'.'); }
+  if(I.nf||I.quem&&!I.emb||!I.emb&&!I.itens&&!I.fase){ if(nf) F.push('A nota fiscal '+_ajB(nf)+' foi lançada'+(f.quem||f.por?' por '+uEsc(f.quem||f.por):'')+(f.ts?' '+_ajQuando(f.ts):'')+'.'); else if(I.nf) F.push(f?'O faturamento já foi preenchido'+(f.por?' por '+uEsc(f.por):'')+', mas ainda sem número de nota.':'Ainda não tem nota fiscal lançada para ele.'); }
+  if(I.emb||I.quem&&!I.nf||!I.nf&&!I.itens&&!I.fase){ if(o){ var b=_ajBip(o); F.push('A embalagem foi '+(o.fechado?'fechada':'começada')+(o.quem||o.por?' por '+uEsc(o.quem||o.por):'')+(o.ts?' '+_ajQuando(o.ts):'')+(o.bip?', com '+b+' peça'+(b===1?'':'s')+' bipada'+(b===1?'':'s'):'')+'.'); }
+    else if(I.emb) F.push('Ainda não tem embalagem registrada para ele.');
+    if(oa&&oa.reab) F.push('Uma embalagem anterior foi reaberta'+(oa.reabPor?' por '+uEsc(oa.reabPor):'')+' '+_ajQuando(oa.reab)+(oa.reabMotivo?' ('+uEsc(oa.reabMotivo)+')':'')+'.'); }
+  if(d&&(I.env||!I.itens)) F.push('Foi despachado'+(d.quem||d.por?' por '+uEsc(d.quem||d.por):'')+(d.ts?' '+_ajQuando(d.ts):'')+'.');
+  if(I.itens){ if(KB_V16.st==='ok'&&(KB_V16.map||{})[n]){ var It=kbItens16(n), tot=It.reduce(function(a,o){ return a+o.qtd; },0);
+      F.push('São '+_ajB(tot+' peça'+(tot===1?'':'s'))+': '+It.map(function(o){ return uEsc(o.ref)+' '+uEsc(o.corD||o.cor)+' ('+o.tam.map(function(z){ return z[0]+' × '+z[1]; }).join(', ')+')'; }).join('; ')+'.'); }
+    else if(qv&&qv.q) F.push('O pedido tem '+_ajB(qv.q+' peças')+'. A grade por tamanho eu só consigo mostrar para quem tem acesso ao 16 (Vendas por ref).'); }
+  if(I.quando&&!I.nf&&!I.emb&&H.length) F.push('A última movimentação foi '+_ajQuando(H[0].ts)+': '+uEsc(H[0].acao||'')+(H[0].quem||H[0].por?' ('+uEsc(H[0].quem||H[0].por)+')':'')+'.');
+  return F.map(function(s){ return '<p style="margin:0 0 6px">'+s+'</p>'; }).join('')+(x?'<button type="button" class="ubtn" data-ajkb="'+uEsc(n)+'" style="padding:5px 10px;font-size:12.5px">Abrir o cartão no Kanban</button>':'')+_ajVerMais(ajPedido(n)); }
+function _ajOpLink(op){ return '<a href="#" data-ajq="Em que fase está a OP '+uEsc(op)+'?"><b>OP '+uEsc(op)+'</b></a>'; }
+
+function ajTxtOP(op,I){ var A=ajAchaOP(op);
+  if(!A.length) return 'Não achei a OP '+_ajB(op)+' no 01 (Ops com pedidos) que está no painel. Esse relatório só traz OPs ligadas a pedido e que ainda estão abertas — se ela não tem pedido ou já foi encerrada, não aparece nele.'+(ajAchaNF(op).length?' Mas achei uma nota fiscal com esse número: '+ajTxtNF(op,I):'');
+  var i0=A[0].i, q=A.reduce(function(s,a){ return s+(a.i.qtd||0); },0), peds=A.map(function(a){ return a.n; }).filter(function(v,i,a){ return a.indexOf(v)===i; }), exp=/EXPEDI/i.test(i0.fase||''), F=[];
+  F.push('A OP '+_ajB(op)+' é da referência '+_ajB(i0.ref)+(i0.desc?' ('+uEsc(i0.desc.toLowerCase())+')':'')+', '+q+' peça'+(q===1?'':'s')+(i0.tam&&i0.tam.length?' — '+i0.tam.map(function(t){ return t[0]+' × '+t[1]; }).join(', '):'')+'. '+(function(){ var fz=A.map(function(a){ return _ajFase(a.i.fase); }).filter(function(v,i,a){ return v&&a.indexOf(v)===i; }); return fz.length>1?'As peças dela estão nas fases '+_ajB(fz.join(' e '))+'.':'Ela está na fase '+_ajB(fz[0]||'sem fase')+'.'; })());
+  F.push((peds.length===1?'Ela é do pedido ':'Ela atende os pedidos ')+peds.map(function(n){ var c=kbColunaDe(n), cl=ajCliDe(n); return _ajPedLink(n)+(cl?', da '+uEsc(_ajCliCurto(cl)):'')+(c?', que está no Kanban em "'+uEsc(c)+'"':', que não está no Kanban agora'); }).join('; ')+'.');
+  if(I.porque||I.onde||!exp) F.push(exp?'Como ela já chegou na Expedição, a parte dela no pedido está pronta.':'Enquanto ela não chega na Expedição, o pedido não fica pronto: no Kanban ele aparece em "A sair: em produção" e no relatório de Expedição ele entra como produção, não como pronto para envio. Quando a OP for apontada na Expedição no Matriz e o 01 for atualizado e publicado, ele avança sozinho.');
+  return F.map(function(s){ return '<p style="margin:0 0 6px">'+s+'</p>'; }).join('')+_ajVerMais(ajOP(op)); }
+
+function ajTxtNF(nf,I){ var A=ajAchaNF(nf);
+  if(!A.length) return 'Não achei a nota '+_ajB(nf)+' lançada no faturamento do Kanban. Só aparecem aqui as notas que foram registradas no cartão do pedido.';
+  return A.map(function(n){ var f=KB.fat[n], c=kbColunaDe(n), cl=ajCliDe(n);
+    return '<p style="margin:0 0 6px">A nota '+_ajB(nf)+' é do pedido '+_ajPedLink(n)+(cl?', da '+_ajB(_ajCliCurto(cl)):'')+'. Ela foi lançada'+(f.quem||f.por?' por '+_ajB(f.quem||f.por):'')+(f.ts?' '+_ajQuando(f.ts):'')+(c?', e o pedido está agora em '+_ajB(c):'')+'.</p>'; }).join('')+(A.length===1&&(KB._todos||{})[A[0]]?'<button type="button" class="ubtn" data-ajkb="'+uEsc(A[0])+'" style="padding:5px 10px;font-size:12.5px">Abrir o cartão no Kanban</button>':''); }
+
+function ajTxtRef(ref){ var r0=_refSemPE(ref), ops={}, peds={};
+  Object.keys(KB.itens||{}).forEach(function(n){ (KB.itens[n]||[]).forEach(function(i){ if(_refSemPE(String(i.ref).toUpperCase())===r0) ops[i.op]=i; }); });
+  Object.keys(KB_V16.map||{}).forEach(function(n){ if(!(KB.pedAb||{})[n]&&!(KB._todos||{})[n]) return; (KB_V16.map[n]||[]).forEach(function(v){ if(_refSemPE(String(v.ref).toUpperCase())===r0) peds[n]=(peds[n]||0)+(+v.tot||0); }); });
+  var O=Object.keys(ops), PN=Object.keys(peds), g=kbGradeDe(ref), F=[];
+  if(!O.length&&!PN.length) return 'Não achei a referência '+_ajB(ref)+' em nenhuma OP com pedido, nem em pedidos em aberto'+(KB_V16.st!=='ok'?' (os itens dos pedidos — relatório 16 — não estão liberados para este login)':'')+'.';
+  if(O.length) F.push('A referência '+_ajB(ref)+' tem '+O.length+' OP'+(O.length===1?'':'s')+' com pedido: '+O.slice(0,8).map(function(k){ return _ajOpLink(k)+' em '+_ajB(_ajFase(ops[k].fase)); }).join(', ')+(O.length>8?' e mais '+(O.length-8):'')+'.');
+  if(PN.length) F.push('Ela está em '+PN.length+' pedido'+(PN.length===1?'':'s')+' em aberto: '+PN.slice(0,10).map(function(n){ var c=kbColunaDe(n); return _ajPedLink(n)+' ('+peds[n]+' pç'+(c?', '+uEsc(c):'')+')'; }).join(', ')+(PN.length>10?' e mais '+(PN.length-10):'')+'.');
+  if(g) F.push('A grade dela é '+uEsc(g.filter(Boolean).join(', '))+'.');
+  return F.map(function(s){ return '<p style="margin:0 0 6px">'+s+'</p>'; }).join(''); }
+
+function ajTxtCliente(W){ var S=ajPedidos(), G={}, t=W.map(function(w){ return _ajN(w); });
+  Object.keys(S).forEach(function(n){ var c=ajCliDe(n); if(!c) return; var X=_ajN(c).split(' '); if(t.every(function(w){ return X.some(function(x){ return x.indexOf(w)===0; }); })) (G[c]=G[c]||[]).push(n); });
+  var C=Object.keys(G); if(!C.length&&t.length>1){ t=[t.slice().sort(function(a,b){ return b.length-a.length; })[0]]; return ajTxtCliente(t); } if(!C.length) return '';
+  C.sort(function(a,b){ return G[b].length-G[a].length; });
+  var lin=function(c){ var L=G[c], noKb=L.filter(function(n){ return kbColunaDe(n); }), fora=L.length-noKb.length;
+    return '<p style="margin:0 0 6px">'+_ajB(c)+(noKb.length?' tem '+noKb.length+' pedido'+(noKb.length===1?'':'s')+' no Kanban: '+noKb.slice(0,12).map(function(n){ return _ajPedLink(n)+' ('+uEsc(kbColunaDe(n))+')'; }).join(', '):' não tem pedido no Kanban agora')+(fora?(noKb.length?'; e ':' — ')+fora+' fora do Kanban: '+L.filter(function(n){ return !kbColunaDe(n); }).slice(0,8).map(_ajPedLink).join(', '):'')+'.</p>'; };
+  return (C.length===1?'':'<p style="margin:0 0 6px">Achei '+C.length+' clientes com "'+uEsc(W.join(' ').toLowerCase())+'":</p>')+C.slice(0,6).map(lin).join('')+(C.length>6?'<p style="margin:0;color:var(--muted)">… e mais '+(C.length-6)+'. Escreva mais do nome para eu achar o certo.</p>':''); }
+
+function _ajLinha(ic,txt,cor){ return '<div style="display:flex;gap:7px;margin:3px 0"><span style="width:18px;flex:none;text-align:center;color:'+(cor||'var(--muted)')+'">'+ic+'</span><span style="flex:1;min-width:0">'+txt+'</span></div>'; }
+function _ajCab(t,sub){ return '<div style="font-weight:800;font-size:14.5px;margin-bottom:2px">'+t+'</div>'+(sub?'<div style="color:var(--muted);font-size:12px;margin-bottom:6px">'+sub+'</div>':''); }
+function _ajBtnKb(n){ return (KB._todos||{})[n]?'<button type="button" class="ubtn" data-ajkb="'+uEsc(n)+'" style="margin-top:8px;padding:6px 11px;font-size:12.5px">Abrir o cartão no Kanban</button>':''; }
+
+function ajPedido(n,soSeAchou){ var S=ajPedidos(), V='#4ecb8f', A='#f5a524', R='#e5484d';
+  var x=(KB._todos||{})[n], qv=(KB.pedQV||{})[n], ab=(KB.pedAb||{})[n], its=(KB.itens||{})[n]||[], f=(KB.fat||{})[n], o=(KB.obs||{})[n], oa=(KB.obsAnt||{})[n], d=(KB.desp||{})[n], m=(KB.mov||{})[n], v16=(KB_V16.map||{})[n];
+  var H=(KB.hist||[]).filter(function(e){ return String(e.n)===n; }).sort(function(a,b){ return (b.ts||0)-(a.ts||0); });
+  if(!S[n]){ if(soSeAchou) return ''; var p=ajParecidos(n,S);
+    return _ajCab('Pedido '+uEsc(n))+_ajLinha('✗','<b>Não achei este pedido em nenhum dado carregado</b> (Kanban, 01, 02, 03, 12, 16, faturamento, embalagem e histórico).',R)
+      +(p.length?_ajLinha('?','Será que é um destes? '+p.map(function(k){ var c=kbColunaDe(k); return '<a href="#" data-ajq="'+k+'"><b>'+k+'</b></a>'+(ajCliDe(k)?' ('+uEsc(ajCliDe(k))+')':'')+(c?' — '+uEsc(c):''); }).join(' · ')):_ajLinha('•','Confira o número. Se ele foi digitado agora no Matriz, só aparece depois que o 02 ou o 12 forem atualizados e publicados.'))
+      +(PUB.manifest&&PUB.manifest.ts?_ajLinha('🕒','Os dados do painel são da publicação de '+fmtTs(PUB.manifest.ts)+'.'):''); }
+  var cli=ajCliDe(n), col=kbColunaDe(n), L='';
+  // onde está no Kanban
+  if(col) L+=_ajLinha('▣','No Kanban em <b>'+uEsc(col)+'</b>'+(m&&m.por?' <span style="color:var(--muted)">(movido por '+uEsc(m.por)+(m.ts?' em '+_kbQuandoTxt(m.ts):'')+')</span>':''),V);
+  else L+=_ajLinha('▣','<b>Não está no Kanban agora.</b>',A);
+  // relatórios
+  if(ab) L+=_ajLinha('✓','Em aberto no Matriz (02 / 03)',V);
+  if(qv) L+=_ajLinha('✓','No relatório de pedidos'+(qv.q?' · '+qv.q+' peça(s)':'')+(qv.qe!=null&&qv.q&&qv.qe<qv.q?' · '+qv.qe+' a entregar':'')+(qv.cad?' · cadastrado em '+new Date(qv.cad).toLocaleDateString('pt-BR'):''),V);
+  if(!ab&&(qv||its.length)) L+=_ajLinha('✗','Não está no 02 / 03 (em aberto) dos dados atuais',A);
+  // OPs
+  if(its.length){ var ops={}; its.forEach(function(i){ var k=i.op; if(!ops[k]) ops[k]={op:i.op,ref:i.ref,fase:i.fase,q:0}; ops[k].q+=i.qtd||0; });
+    var OL=Object.keys(ops).map(function(k){ return ops[k]; }), prod=OL.filter(function(p){ return !/EXPEDI/i.test(p.fase||''); });
+    L+=_ajLinha('⚙',OL.length+' OP(s): '+OL.map(function(p){ return '<a href="#" data-ajq="OP '+uEsc(p.op)+'">'+uEsc(p.op)+'</a> '+uEsc(p.ref)+' <span style="color:'+(/EXPEDI/i.test(p.fase||'')?V:A)+'">'+uEsc(_ajFase(p.fase)||'—')+'</span>'; }).join(' · '),prod.length?A:V); }
+  // faturamento / embalagem / despacho
+  if(f&&String(f.nf||'').trim()) L+=_ajLinha('🧾','NF <b>'+uEsc(String(f.nf).trim())+'</b> lançada'+(f.quem||f.por?' por '+uEsc(f.quem||f.por):'')+(f.ts?' em '+_kbQuandoTxt(f.ts):''),V);
+  else if(f) L+=_ajLinha('🧾','Faturamento preenchido, ainda sem NF'+(f.por?' ('+uEsc(f.por)+')':''),A);
+  if(o){ var bip=Object.keys(o.bip||{}).reduce(function(a,k){ return a+(+o.bip[k]||0); },0);
+    L+=_ajLinha('📦','Embalagem '+(o.fechado||o.ts?'fechada':'em andamento')+(o.quem||o.por?' por '+uEsc(o.quem||o.por):'')+(o.ts?' em '+_kbQuandoTxt(o.ts):'')+(o.bip?' · '+bip+' peça(s) bipada(s)':''),o.bip&&!bip?A:V); }
+  if(oa) L+=_ajLinha('↺','Embalagem reaberta'+(oa.reabPor?' por '+uEsc(oa.reabPor):'')+(oa.reab?' em '+_kbQuandoTxt(oa.reab):'')+(oa.reabMotivo?' — '+uEsc(oa.reabMotivo):''));
+  if(d) L+=_ajLinha('🚚','Despachado'+(d.quem||d.por?' por '+uEsc(d.quem||d.por):'')+(d.ts?' em '+_kbQuandoTxt(d.ts):''),V);
+  // por que não aparece
+  var pq=ajPorQue(n,{col:col,ab:ab,qv:qv,its:its,f:f,o:o,H:H});
+  if(pq) L+='<div style="margin-top:8px;border:1px solid rgba(224,138,107,.45);background:rgba(224,138,107,.08);border-radius:9px;padding:7px 10px"><b>Por quê?</b> '+pq+'</div>';
+  // itens (16)
+  if(v16&&v16.length&&KB_V16.st==='ok'){ try{ var I=kbItens16(n); L+='<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700">Itens do pedido ('+I.reduce(function(a,o){ return a+o.qtd; },0)+' peças)</summary>'+I.map(function(o){ var Q={}; o.tam.forEach(function(t){ Q[t[2]]=t[1]; }); return '<div style="margin-top:6px"><b>'+uEsc(o.ref)+'</b> · '+uEsc(o.cor)+(o.corD?' '+uEsc(o.corD):'')+kbGradeTab(o.ref,Q)+'</div>'; }).join('')+'</details>'; }catch(e){} }
+  // histórico
+  if(H.length) L+='<details style="margin-top:8px"'+(col?'':' open')+'><summary style="cursor:pointer;font-weight:700">Histórico de movimentação ('+H.length+')</summary>'+H.slice(0,12).map(function(e){ return '<div style="font-size:12px;margin-top:4px"><span style="color:var(--muted)">'+(e.ts?_kbQuandoTxt(e.ts):'')+'</span> · '+uEsc(e.quem||e.por||'')+' · <b>'+uEsc(e.acao||'')+'</b>'+(e.det?' — '+uEsc(String(e.det).slice(0,160)):'')+'</div>'; }).join('')+(H.length>12?'<div style="font-size:11.5px;color:var(--muted);margin-top:4px">… e mais '+(H.length-12)+' no Histórico do Kanban</div>':'')+'</details>';
+  return _ajCab('Pedido '+uEsc(n),uEsc(cli||''))+L+_ajBtnKb(n); }
+
+// explica, com os dados, por que o pedido está (ou não está) onde está
+function _ajHora02(){ var f=_ajF('sistema')[0]; return f&&f.lastModified?' (o 02 que está no painel é de '+_ajQuando(f.lastModified)+')':''; }
+function ajPorQue(n,c){ var prod=(c.its||[]).filter(function(i){ return !/EXPEDI/i.test(i.fase||''); }), fases=prod.map(function(i){ return _ajFase(i.fase); }).filter(function(v,i,a){ return v&&a.indexOf(v)===i; });
+  var enviado=(c.H||[]).some(function(e){ return /enviad|despach/i.test((e.acao||'')+' '+(e.det||'')); });
+  if(!c.col){
+    if(enviado) return 'O histórico mostra o pedido como enviado. Os enviados só ficam no Kanban pelos últimos '+(KB.dias||30)+' dias.';
+    if(c.qv&&!c.ab&&prod.length) return 'O pedido está aprovado, mas ainda não está no 02 de hoje e tem OP em produção ('+uEsc(fases.join(', '))+'). Ele entra no Kanban quando as OPs chegarem na Expedição e o 02 for atualizado.';
+    if(c.qv&&!c.ab) return 'O pedido está no relatório de aprovados, mas não está no 02 / 03 (em aberto) que está no painel. Ou ele já foi todo faturado e baixado no Matriz, ou o 02 publicado é anterior à aprovação'+_ajHora02()+'.';
+    if(!c.ab&&prod.length) return 'Tem OP em produção ('+uEsc(fases.join(', '))+'), mas o pedido não está no 02 / 03 (em aberto) que está no painel — pode estar no 11 (não aprovados) ou o 02 publicado ser anterior'+_ajHora02()+'.';
+    if(c.ab&&prod.length) return 'Está em aberto e tem OP em produção ('+uEsc(fases.join(', '))+'). Entra no Kanban quando a produção avançar.';
+    if(c.f&&String(c.f.nf||'').trim()) return 'Tem NF lançada, mas o pedido não está mais em nenhum relatório em aberto — provavelmente já saiu (enviado ou retirado) antes do período do Kanban.';
+    if(!_ajPronto()) return 'Os dados do Kanban não estão carregados neste computador — clique em "Carregar agora" lá em cima.';
+    return 'Não achei nos relatórios em aberto. Confira se o 02 / 03 publicado está atualizado'+_ajHora02()+'.'; }
+  var x=(KB._todos||{})[n]||{}, k=x._auto||(x._mov?x._mov.para:x._o);
+  if(k==='etq'&&c.o){ var bip=Object.keys(c.o.bip||{}).reduce(function(a,q){ return a+(+c.o.bip[q]||0); },0); if(c.o.bip&&!bip) return 'Está em "Aguardando etiqueta" porque tem NF e a embalagem foi fechada — mas <b>nenhuma peça foi bipada</b>. Se o pedido não foi embalado, arraste o cartão para "Em embalagem" (a NF continua lançada).'; return 'Está em "Aguardando etiqueta" porque já tem NF e a embalagem foi fechada.'; }
+  if(k==='emb'&&!(c.f&&String(c.f.nf||'').trim())) return 'Está em embalagem e ainda não tem NF lançada. Ele vai para "Aguardando etiqueta / coleta" quando tiver a NF e a embalagem for fechada.';
+  if(k==='emb') return c.o&&(c.o.fechado||c.o.ts)?'':'Já tem NF lançada; falta fechar a embalagem (bipar as peças) para ele ir para "Aguardando etiqueta / coleta".';
+  if(k==='pronto') return 'Está pronto: as OPs já chegaram na Expedição. O próximo passo é alguém da Expedição arrastar o cartão para "Em embalagem" e começar a embalar.';
+  if(k==='ret') return 'Já tem NF e embalagem fechada, e o envio é retirada: está esperando o cliente buscar.';
+  if(k==='producao'&&prod.length) return 'Ainda tem OP em produção: '+uEsc(fases.join(', '))+'.';
+  return ''; }
+
+function ajOP(op,soSeAchou){ var A=[]; Object.keys(KB.itens||{}).forEach(function(n){ (KB.itens[n]||[]).forEach(function(i){ if(String(i.op).replace(/\D/g,'')===op) A.push({n:n,i:i}); }); });
+  if(!A.length) return soSeAchou?'':_ajCab('OP '+uEsc(op))+_ajLinha('✗','Não achei esta OP no 01 (Ops com pedidos) carregado. OPs sem pedido ou já encerradas não aparecem nele.','#e5484d');
+  var i0=A[0].i, q=A.reduce(function(s,a){ return s+(a.i.qtd||0); },0), peds=A.map(function(a){ return a.n; }).filter(function(v,i,a){ return a.indexOf(v)===i; });
+  return _ajCab('OP '+uEsc(op),uEsc(i0.ref)+' · '+uEsc(i0.cor)+(i0.desc?' '+uEsc(i0.desc):''))
+    +_ajLinha('⚙','Fase: <b>'+uEsc(_ajFase(i0.fase)||'—')+'</b> · '+q+' peça(s)',/EXPEDI/i.test(i0.fase||'')?'#4ecb8f':'#f5a524')
+    +(i0.tam&&i0.tam.length?_ajLinha('▦',i0.tam.map(function(t){ return '<b>'+uEsc(t[0])+'</b> × '+t[1]; }).join(' · ')):'')
+    +_ajLinha('#','Pedido(s): '+peds.map(function(n){ var c=kbColunaDe(n); return '<a href="#" data-ajq="'+n+'"><b>'+n+'</b></a>'+(ajCliDe(n)?' '+uEsc(ajCliDe(n)):'')+(c?' — '+uEsc(c):''); }).join(' · ')); }
+
+function ajNF(nf,soSeAchou){ var A=[]; Object.keys(KB.fat||{}).forEach(function(n){ var f=KB.fat[n]; if(kbNfsDe(f&&f.nf).indexOf(nf.replace(/^0+/,''))>=0) A.push(n); });
+  if(!A.length) return soSeAchou?'':_ajCab('NF '+uEsc(nf))+_ajLinha('✗','Não achei esta NF lançada no faturamento do Kanban.','#e5484d');
+  return _ajCab('NF '+uEsc(nf))+A.map(function(n){ var f=KB.fat[n], c=kbColunaDe(n); return _ajLinha('🧾','Pedido <a href="#" data-ajq="'+n+'"><b>'+n+'</b></a>'+(ajCliDe(n)?' · '+uEsc(ajCliDe(n)):'')+' · lançada'+(f.quem||f.por?' por '+uEsc(f.quem||f.por):'')+(f.ts?' em '+_kbQuandoTxt(f.ts):'')+(c?' · Kanban: <b>'+uEsc(c)+'</b>':''),'#4ecb8f'); }).join(''); }
+
+function ajRef(ref){ var r0=_refSemPE(ref), ops=[], peds={};
+  Object.keys(KB.itens||{}).forEach(function(n){ (KB.itens[n]||[]).forEach(function(i){ if(_refSemPE(String(i.ref).toUpperCase())===r0) ops.push({n:n,i:i}); }); });
+  var abertos=KB.pedAb||{}, kb=KB._todos||{};
+  Object.keys(KB_V16.map||{}).forEach(function(n){ if(!abertos[n]&&!kb[n]) return; (KB_V16.map[n]||[]).forEach(function(v){ if(_refSemPE(String(v.ref).toUpperCase())===r0) peds[n]=(peds[n]||0)+(+v.tot||0); }); });
+  var g=kbGradeDe(ref), desc=(ops[0]&&ops[0].i.desc)||'';
+  var h=_ajCab('Referência '+uEsc(ref),g?'Grade: '+uEsc(g.filter(Boolean).join(' · ')):'');
+  if(ops.length){ var OL={}; ops.forEach(function(a){ var k=a.i.op; if(!OL[k]) OL[k]={op:k,cor:a.i.cor,fase:a.i.fase,q:0,n:[]}; OL[k].q+=a.i.qtd||0; if(OL[k].n.indexOf(a.n)<0) OL[k].n.push(a.n); });
+    h+='<div style="font-weight:700;margin-top:6px">OPs com pedido (01)</div>'+Object.keys(OL).map(function(k){ var o=OL[k]; return _ajLinha('⚙','<a href="#" data-ajq="OP '+uEsc(o.op)+'">OP '+uEsc(o.op)+'</a> · '+uEsc(o.cor)+' · '+o.q+' pç · <span style="color:'+(/EXPEDI/i.test(o.fase||'')?'#4ecb8f':'#f5a524')+'">'+uEsc(_ajFase(o.fase))+'</span> · ped. '+o.n.map(function(n){ return '<a href="#" data-ajq="'+n+'">'+n+'</a>'; }).join(', ')); }).join(''); }
+  var PN=Object.keys(peds);
+  if(PN.length) h+='<div style="font-weight:700;margin-top:8px">Pedidos em aberto com esta referência ('+PN.length+')</div>'+PN.slice(0,30).map(function(n){ var c=kbColunaDe(n); return _ajLinha('#','<a href="#" data-ajq="'+n+'"><b>'+n+'</b></a> · '+peds[n]+' pç'+(ajCliDe(n)?' · '+uEsc(ajCliDe(n)):'')+(c?' · <b>'+uEsc(c)+'</b>':'')); }).join('')+(PN.length>30?'<div style="color:var(--muted);font-size:12px">… e mais '+(PN.length-30)+'</div>':'');
+  else if(KB_V16.st!=='ok') h+=_ajLinha('•','Os itens dos pedidos (16 Vendas por ref) não estão carregados neste login, por isso não listei os pedidos com esta referência.');
+  if(!ops.length&&!PN.length) h+=_ajLinha('✗','Não achei esta referência em OPs com pedido nem em pedidos em aberto.','#e5484d');
+  return h; }
+
+function ajCliente(q){ var t=_ajN(q).split(' ').filter(function(w){ return w.length>=2; }); if(!t.length) return _ajLinha('•','Digite pelo menos 2 letras do nome do cliente.');
+  var S=ajPedidos(), G={};
+  Object.keys(S).forEach(function(n){ var c=ajCliDe(n); if(!c) return; var W=_ajN(c).split(' '); if(t.every(function(w){ return W.some(function(x){ return x.indexOf(w)===0; }); })) (G[c]=G[c]||[]).push(n); });
+  var C=Object.keys(G); if(!C.length) return _ajCab('Cliente "'+uEsc(q)+'"')+_ajLinha('✗','Não achei nenhum cliente com esse nome nos pedidos carregados. Tente só uma parte do nome (ex.: "oggi").','#e5484d');
+  var ordem={producao:1,pronto:2,emb:3,etq:4,ret:5,env:6};
+  C.sort(function(a,b){ return G[b].length-G[a].length; });
+  return _ajCab('Clientes com "'+uEsc(q)+'"',C.length+' cliente(s)')+C.slice(0,12).map(function(c){ var L=G[c].sort(function(a,b){ var xa=(KB._todos||{})[a], xb=(KB._todos||{})[b], ka=xa?ordem[xa._auto||(xa._mov?xa._mov.para:xa._o)]||9:9, kb2=xb?ordem[xb._auto||(xb._mov?xb._mov.para:xb._o)]||9:9; return (ka-kb2)||(+b-+a); });
+    return '<div style="margin-top:8px"><div style="font-weight:700">'+uEsc(c)+'</div>'+L.slice(0,15).map(function(n){ var col=kbColunaDe(n); return _ajLinha('#','<a href="#" data-ajq="'+n+'"><b>'+n+'</b></a> — '+(col?uEsc(col):'<span style="color:var(--muted)">fora do Kanban</span>')); }).join('')+(L.length>15?'<div style="color:var(--muted);font-size:12px">… e mais '+(L.length-15)+'</div>':'')+'</div>'; }).join('')+(C.length>12?'<div style="color:var(--muted);font-size:12px;margin-top:6px">… e mais '+(C.length-12)+' cliente(s). Digite mais do nome.</div>':''); }
+
+function startApp(user){ current=user; try{ ajInit(); }catch(e){} HOME_MSG_I=null; temaAplicar(temaDe(currentUserKey)); if(typeof SNAP_MODE!=='undefined'&&SNAP_MODE){ enterRelatorios(user); return; } showModules(); try{ ckSyncStart(); }catch(e){} try{ if(_kbKey()&&_temExpRel(current)){ setTimeout(kbMovCarregar,3000); clearInterval(window.__kbBkIv); window.__kbBkIv=setInterval(function(){ kbMovCarregar(); try{ sideRender(); }catch(e){} },36e5); } }catch(e){} }
 (function(){
   var nb=document.getElementById('newUserBtn'); if(nb)nb.onclick=function(){ openUserForm(null); };
   var sf=document.getElementById('saveFileBtn'); if(sf)sf.onclick=downloadUsersFile;
@@ -8186,7 +8452,7 @@ $('recForm').addEventListener('submit',async function(e){
   pubStatus('Senha redefinida neste navegador. Clique em <b>Publicar alterações</b> para ela valer (anote a nova senha: '+uEsc(np)+').','var(--f-amber)');
 });
 document.getElementById('logoutBtn').addEventListener('click',function(){
-  current=null; currentUserKey=''; APPMODE=''; BASE_STASH=null; REL_STASH=null; REL_DIR=null; REL_NOTE=''; FC={fech:null,roms:[]}; fcRender(); CONTACTS={}; LOCAL={};
+  try{ ajEsconder(); }catch(e){} current=null; currentUserKey=''; APPMODE=''; BASE_STASH=null; REL_STASH=null; REL_DIR=null; REL_NOTE=''; FC={fech:null,roms:[]}; fcRender(); CONTACTS={}; LOCAL={};
   SESSION={ku:null,slots:{},m:null,sk:null}; PUB={manifest:null,loading:false,prog:'',err:'',noKey:[],fetchedAt:0}; GH_PANEL_TOKEN=''; GH_PANEL_INFO=null; ckSyncStop();
   Object.keys(FILES).forEach(k=>delete FILES[k]); Object.keys(applied).forEach(k=>delete applied[k]);
   try{ localStorage.removeItem('painelop_user'); localStorage.removeItem('painelop_ku'); }catch(e){}
