@@ -7690,23 +7690,24 @@ function kbV16Ler(){ var man=PUB.manifest, e=man&&man.slots&&man.slots.vendas, k
   if(!e||!key){ KB_V16.st='sem'; return Promise.resolve(KB_V16); } var sig=String(man.ts||''); if(KB_V16.sig===sig&&KB_V16.p) return KB_V16.p;
   KB_V16.sig=sig; KB_V16.st='lendo';
   KB_V16.p=(async function(){ try{ var meta=await decJSON(b64d(key),e.m), ano=new Date().getFullYear(), L=[];
-      var fs=meta.files.filter(function(f){ return f.n.indexOf(String(ano))>=0||f.n.indexOf(String(ano-1))>=0; }); if(!fs.length) fs=meta.files;
+      var fs=meta.files.filter(function(f){ return f.n.indexOf(String(ano))>=0||f.n.indexOf(String(ano-1))>=0; }); if(!fs.length) fs=meta.files.slice();
+      fs.sort(function(a,b){ return (a.lm||0)-(b.lm||0); }); // do mais velho para o mais novo: pedido que aparece em dois arquivos vale só o do mais novo (não soma duas vezes)
       for(var i=0;i<fs.length;i++){ var f=fs[i];
         if(f.pp&&f.pv===2&&!/\.csv$/i.test(f.n)){ PRE_META[f.pp]={k:'vendas',piv:f.piv,p:f.p,iv:f.iv,n:f.n,t:f.t,lm:f.lm}; var g=await preGz(f.pp); L.push({gz:g.buffer.slice(g.byteOffset,g.byteOffset+g.byteLength)}); }
         else { var ct=await getEncBlob(f.p), pl=await decBytes(b64d(key),f.iv,ct); L.push({buf:pl.buffer.slice(pl.byteOffset,pl.byteOffset+pl.byteLength)}); } }
       var src="var PRE_WB="+PRE_WB.toString()+";self.onmessage=function(e){try{importScripts('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');}catch(err){postMessage({ok:0});return;}"
-        +"var L=e.data,M={};var cel=function(v){return String(v==null?'':v).trim();};"
-        +"var um=function(wb){var R=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:null});var hi=R.findIndex(function(r){return r&&r.some(function(v){return cel(v)==='Nº Pedido';});});if(hi<0)return;"
+        +"var L=e.data,M={},dup=0;var cel=function(v){return String(v==null?'':v).trim();};"
+        +"var um=function(wb){var Mf={};var R=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:null});var hi=R.findIndex(function(r){return r&&r.some(function(v){return cel(v)==='Nº Pedido';});});if(hi<0)return;"
         +"var H=R[hi].map(cel),ip=H.indexOf('Nº Pedido'),ir=H.indexOf('Referência'),ic=H.indexOf('Cor'),icd=H.lastIndexOf('Cor'),it=H.indexOf('Total'),ie=H.indexOf('Qtde Entregar'),ipr=H.indexOf('Preço 1'),ids=H.indexOf('Descrição'),ica=H.indexOf('Cadastrado em');"
         +"R.slice(hi+1).forEach(function(r){if(!r)return;var p=cel(r[ip]).replace(/\\D/g,'');if(!p)return;var q=[],qe=[];for(var k=1;k<=30;k++){q.push(+r[it+k]||0);qe.push(ie>=0?+r[ie+k]||0:0);}"
-        +"(M[p]=M[p]||[]).push({ref:cel(r[ir]),cor:cel(r[ic]),corD:icd!==ic?cel(r[icd]):'',desc:cel(r[ids]),tot:+r[it]||0,q:q,qe:qe,preco:+r[ipr]||0,cad:ica>=0?r[ica]:null});});};"
-        +"var i=0;var prox=function(){if(i>=L.length){postMessage({ok:1,M:M});return;}var x=L[i++];"
+        +"(Mf[p]=Mf[p]||[]).push({ref:cel(r[ir]),cor:cel(r[ic]),corD:icd!==ic?cel(r[icd]):'',desc:cel(r[ids]),tot:+r[it]||0,q:q,qe:qe,preco:+r[ipr]||0,cad:ica>=0?r[ica]:null});});Object.keys(Mf).forEach(function(p){if(M[p])dup++;M[p]=Mf[p];});};"
+        +"var i=0;var prox=function(){if(i>=L.length){postMessage({ok:1,M:M,dup:dup});return;}var x=L[i++];"
         +"if(x.gz){new Response(new Blob([x.gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(function(t){try{um(PRE_WB(JSON.parse(t),{},XLSX));}catch(e){}prox();},function(){prox();});}"
         +"else{try{um(XLSX.read(new Uint8Array(x.buf),{type:'array'}));}catch(e){}prox();}};prox();};";
       var w=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
       var d=await new Promise(function(ok){ w.onmessage=function(ev){ ok(ev.data); }; w.onerror=function(){ ok(null); }; w.postMessage(L,L.map(function(x){ return x.gz||x.buf; })); });
       try{ w.terminate(); }catch(e){}
-      if(d&&d.ok){ KB_V16.map=d.M||{}; KB_V16.st='ok'; } else KB_V16.st='erro'; }
+      if(d&&d.ok){ KB_V16.map=d.M||{}; KB_V16.dup=d.dup||0; KB_V16.nArq=fs.length; KB_V16.st='ok'; } else KB_V16.st='erro'; }
     catch(err){ KB_V16.st='erro'; KB_V16.err=(err&&err.message)||String(err); }
     return KB_V16; })();
   return KB_V16.p; }
