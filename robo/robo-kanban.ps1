@@ -22,6 +22,16 @@ public class RK {
   [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int k);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, int f, int e);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int m, int w, int l);
+  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
+  public static List<KeyValuePair<IntPtr,string>> Todas(uint pid) {
+    var L = new List<KeyValuePair<IntPtr,string>>();
+    EnumWindows(delegate(IntPtr h, IntPtr p) { uint wp; GetWindowThreadProcessId(h, out wp);
+      if (wp != pid) return true; var sb = new StringBuilder(512); GetWindowText(h, sb, 512);
+      L.Add(new KeyValuePair<IntPtr,string>(h, sb.ToString())); return true; }, IntPtr.Zero);
+    return L; }
   [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   public delegate bool EnumProc(IntPtr h, IntPtr p);
@@ -46,7 +56,7 @@ $PONTOS = Join-Path $PSScriptRoot 'pontos.json'
 $LOG = Join-Path $PSScriptRoot 'robo-kanban.log'
 function Log($t) { $l = (Get-Date -Format 'dd/MM HH:mm:ss') + '  ' + $t; try { Add-Content -Path $LOG -Value $l -Encoding UTF8 } catch {}; Write-Host $l }
 # qualquer erro inesperado aparece numa mensagem (em vez de o robô sumir sem dizer nada)
-trap { $m = "$_"; Log "ERRO: $m"; [System.Windows.Forms.MessageBox]::Show("O robô deu erro:`n`n$m`n`nMande uma foto desta mensagem para o Guilherme.", 'Robô Kanban', 'OK', 'Error') | Out-Null; exit 1 }
+trap { $m = "$_"; Log "ERRO: $m"; [System.Windows.Forms.MessageBox]::Show("O robô deu erro:`n`n$m`n`nMande uma foto desta mensagem para o Guilherme.", 'Robô Kanban', 'OK', 'Error', 'Button1', 'DefaultDesktopOnly') | Out-Null; exit 1 }
 
 # ---- instalação: Documentos\RoboKanban + atalhos na área de trabalho ----
 if ($Instalar) {
@@ -79,11 +89,12 @@ if (-not $JaAtualizado -and -not $Mapear) {
       $ar = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-JaAtualizado'); if ($SemPerguntar) { $ar += '-SemPerguntar' }
       Start-Process "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $ar -WindowStyle Minimized; exit 0 } }
   catch { Log ('sem atualização pelo site: ' + $_.Exception.Message) } }
+function Aviso($texto, $icone) { [System.Windows.Forms.MessageBox]::Show($texto, 'Robô Kanban', 'OK', $icone, 'Button1', 'DefaultDesktopOnly') | Out-Null }   # DefaultDesktopOnly = na frente de tudo
 function Falha($t) {
   Log "PAROU: $t"
   try { $b = New-Object System.Drawing.Bitmap $TELA.Width, $TELA.Height; $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($TELA.X, $TELA.Y, 0, 0, $b.Size)
         $b.Save((Join-Path $PSScriptRoot 'robo-erro.png')); $g.Dispose(); $b.Dispose(); $t += "`n`n(foto da tela salva em robo-erro.png, na pasta do robô)" } catch {}
-  [System.Windows.Forms.MessageBox]::Show("O robô parou:`n`n$t`n`nNada foi apagado. Confira o Matriz e rode de novo.", 'Robô Kanban', 'OK', 'Warning') | Out-Null
+  Aviso "O robô parou:`n`n$t`n`nNada foi apagado. Confira o Matriz e rode de novo." 'Warning'
   exit 1 }
 
 # tela inteira (pixels de verdade); posições mapeadas numa referência de 1389 x 868
@@ -92,6 +103,7 @@ function P($x, $y) { @([int]($TELA.X + $x / 1389 * $TELA.Width), [int]($TELA.Y +
 $PT = @{
   listaConsultas = P 28 156    # 2º ícone da coluna da esquerda (tela inicial) — abre "Selecione o Registro"
   linha20069     = P 240 378   # linha "20069 Consulta OPs x Pedidos" na lista
+  menuModulos    = P 28 216    # 3º ícone da coluna da esquerda (tela inicial) — mostra os módulos (Gerencial, Vendas…)
   vendas         = P 104 650   # módulo Vendas (tela inicial)
   pedDigitados   = P 320 382   # "Consulta de Pedidos Digitados" dentro de Vendas
   lupa           = P 1324 38   # lupa (pesquisar) das telas de consulta
@@ -101,6 +113,7 @@ $PT = @{
 }
 # posições mapeadas neste computador (-Mapear) valem mais que as do computador do Guilherme
 if (Test-Path $PONTOS) { $pj = Get-Content $PONTOS -Raw -Encoding UTF8 | ConvertFrom-Json
+  if (-not $Mapear -and -not $pj.menuModulos) { Falha 'O mapeamento deste computador é antigo (falta o 3º ícone, o dos módulos). Clique no atalho "Robô Kanban - mapear" e faça os 9 pontos de novo.' }
   foreach ($k in @($PT.Keys)) { if ($pj.$k) { $PT[$k] = @([int]($TELA.X + $pj.$k[0] * $TELA.Width), [int]($TELA.Y + $pj.$k[1] * $TELA.Height)) } } }
 
 if ($Mapear) {
@@ -110,7 +123,8 @@ if ($Mapear) {
     @('lupa',           'Abra a 20069 (duplo clique na linha). Aponte a LUPA (pesquisar), no alto à direita.'),
     @('sair',           'Aponte o botão de SAIR (seta verde no canto de cima, à direita).'),
     @('grade',          'Clique na lupa e espere a lista aparecer. Aponte um ponto no MEIO da grade de resultado.'),
-    @('vendas',         'Feche a tela (botão sair). Na tela inicial, aponte o módulo VENDAS (coluna da esquerda).'),
+    @('menuModulos',    'Feche a tela (botão sair). Na tela inicial, aponte o 3º ÍCONE de cima para baixo da coluna da esquerda (o que mostra os módulos).'),
+    @('vendas',         'Clique nesse ícone. Aponte o módulo VENDAS.'),
     @('pedDigitados',   'Clique em Vendas. Aponte "Consulta de Pedidos Digitados".'),
     @('aprovacao',      'Abra a Consulta de Pedidos Digitados. Aponte a lista "Aprovação do Pedido" (a caixinha). Depois feche a tela.')
   )
@@ -144,22 +158,37 @@ function Janela($regex) { [RK]::Janelas($PID_M) | Where-Object { $_.Value -match
 function Esperar($regex, $seg, $oque) {
   $fim = (Get-Date).AddSeconds($seg)
   while ((Get-Date) -lt $fim) { $j = Janela $regex; if ($j) { return $j }; Start-Sleep -Milliseconds 400 }
+  $av = Janela '^(Aviso|Erro|Atenção|Informação|Confirma)'
+  if ($av) { Falha "o Matriz mostrou uma janela '$($av.Value)' por cima (às vezes é falta de conexão com o servidor). Clique em OK nela, confira se o Matriz está funcionando e rode o robô de novo." }
   Falha "não apareceu: $oque (esperei $seg s)." }
-function Frente($j) { if ([RK]::IsIconic($j.Key)) { [void][RK]::ShowWindow($j.Key, 9) }; [void][RK]::ShowWindow($j.Key, 3); [void][RK]::SetForegroundWindow($j.Key); Start-Sleep -Milliseconds 600 }
+# traz a janela para a frente: o Windows só deixa trocar a janela da frente logo depois de uma tecla, por isso o "Alt" falso antes
+function Frente($j) { for ($n = 0; $n -lt 4; $n++) {
+    if ([RK]::IsIconic($j.Key)) { [void][RK]::ShowWindow($j.Key, 9); Start-Sleep -Milliseconds 400 }
+    [RK]::keybd_event(0x12, 0, 0, 0); [RK]::keybd_event(0x12, 0, 2, 0)
+    [void][RK]::ShowWindow($j.Key, 3); [void][RK]::BringWindowToTop($j.Key); [void][RK]::SetForegroundWindow($j.Key); Start-Sleep -Milliseconds 600
+    if ([RK]::GetForegroundWindow() -eq $j.Key) { return } }
+  Log ('aviso: não confirmei a janela da frente (' + $j.Value + ')') }
 
 # não começa se já houver uma tela de consulta aberta (o robô parte da tela inicial)
 $aberta = [RK]::Janelas($PID_M) | Where-Object { $_.Value -match '^\d{5} - ' }
 if ($aberta) { Falha ("Feche no Matriz a tela '" + $aberta[0].Value + "' e deixe só a tela inicial.") }
 # Matriz minimizado: a tela inicial some da lista; restaura a janela do programa e procura de novo
 $inicio = Janela '^Matriz - '
-if (-not $inicio) { [RK]::Janelas($PID_M) | ForEach-Object { if ([RK]::IsIconic($_.Key)) { [void][RK]::ShowWindow($_.Key, 9) } }
-  if ($proc.MainWindowHandle -ne [IntPtr]::Zero) { [void][RK]::ShowWindow($proc.MainWindowHandle, 9); [void][RK]::SetForegroundWindow($proc.MainWindowHandle) }
-  Start-Sleep -Seconds 2; $inicio = Janela '^Matriz - ' }
+if (-not $inicio) { Log 'Matriz minimizado: restaurando'
+  foreach ($w in [RK]::Todas($PID_M)) { if ([RK]::IsIconic($w.Key)) { [void][RK]::PostMessage($w.Key, 0x0112, 0xF120, 0); [void][RK]::ShowWindow($w.Key, 9) } }   # WM_SYSCOMMAND / SC_RESTORE
+  if ($proc.MainWindowHandle -ne [IntPtr]::Zero) { [RK]::keybd_event(0x12, 0, 0, 0); [RK]::keybd_event(0x12, 0, 2, 0); [void][RK]::ShowWindow($proc.MainWindowHandle, 9); [void][RK]::SetForegroundWindow($proc.MainWindowHandle) }
+  for ($n = 0; $n -lt 10 -and -not $inicio; $n++) { Start-Sleep -Milliseconds 500; $inicio = Janela '^Matriz - ' }
+  if (-not $inicio) { $h = [RK]::Todas($PID_M) | Where-Object { $_.Value -match '^Matriz - ' } | Select-Object -First 1
+    if ($h) { [void][RK]::ShowWindow($h.Key, 9); Start-Sleep -Seconds 1; $inicio = Janela '^Matriz - ' } } }
+$av0 = Janela '^(Aviso|Erro|Atenção)'
+if ($av0) { Falha "o Matriz está com uma janela '$($av0.Value)' aberta (às vezes é falta de conexão com o servidor). Clique em OK nela e rode o robô de novo." }
 if (-not $inicio) { Falha 'Não achei a tela inicial do Matriz (janela "Matriz - …"). Deixe o Matriz aberto e logado.' }
 
-if (-not $SemPerguntar) {
-  $r = [System.Windows.Forms.MessageBox]::Show("O robô vai usar o mouse e o teclado por mais ou menos 1 minuto para baixar o 01 e o 02 do Matriz.`n`nNão mexa no computador até aparecer o aviso de pronto.", 'Robô Kanban', 'OKCancel', 'Information')
-  if ($r -ne 'OK') { exit 0 } }
+if (-not $SemPerguntar) {   # aviso na frente de tudo por 3 s (sem pergunta: uma pergunta escondida atrás das janelas travava o robô)
+  $av = New-Object System.Windows.Forms.Form; $av.TopMost = $true; $av.FormBorderStyle = 'None'; $av.StartPosition = 'CenterScreen'; $av.Width = 620; $av.Height = 120; $av.BackColor = 'DarkGreen'; $av.ShowInTaskbar = $false
+  $al = New-Object System.Windows.Forms.Label; $al.Dock = 'Fill'; $al.ForeColor = 'White'; $al.TextAlign = 'MiddleCenter'; $al.Font = New-Object System.Drawing.Font('Segoe UI', 14)
+  $al.Text = "🤖 Robô do Kanban começando…`nNão mexa no mouse nem no teclado por 1 minuto."; $av.Controls.Add($al); $av.Show()
+  for ($n = 0; $n -lt 30; $n++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }; $av.Close() }
 
 function Exportar($nomeArq) {
   $alvo = Join-Path $PASTA $nomeArq; $antes = if (Test-Path $alvo) { (Get-Item $alvo).LastWriteTime } else { [datetime]::MinValue }
@@ -183,7 +212,6 @@ function Exportar($nomeArq) {
 Log '--- início'
 # 01 — Consulta OPs x Pedidos (20069), sem filtro
 Frente $inicio
-Clique $PT.vendas; Start-Sleep -Milliseconds 700   # clique neutro: garante a janela ativa antes do ícone da lista
 Clique $PT.listaConsultas
 Esperar '^Selecione o Registro' 10 'a lista de consultas (Selecione o Registro)' | Out-Null
 Clique $PT.linha20069 -Duplo
@@ -196,7 +224,8 @@ Frente $j; Clique $PT.sair; Start-Sleep -Seconds 2
 # 02 — Consulta de Pedidos Digitados (05002), Aprovação = Somente Aprovados (padrão da tela)
 $inicio = Esperar '^Matriz - ' 10 'a tela inicial do Matriz'
 Frente $inicio
-# o 1º clique às vezes só ativa a janela do Matriz (aí o 2º cairia em outro botão da tela inicial, como o assistente): clica em Vendas 2 vezes
+# o 1º clique às vezes só ativa a janela do Matriz (aí o seguinte cairia em outro botão da tela inicial, como o assistente): clica em Vendas 2 vezes
+Clique $PT.menuModulos; Start-Sleep -Milliseconds 1500   # 3º ícone: mostra os módulos
 Clique $PT.vendas; Start-Sleep -Seconds 1; Frente $inicio; Clique $PT.vendas; Start-Sleep -Seconds 2
 Clique $PT.pedDigitados
 $j = Esperar '^05002 - ' 20 'a tela 05002 – Consulta de Pedidos Digitados'
