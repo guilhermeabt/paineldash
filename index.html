@@ -4219,6 +4219,27 @@ function renderFicha(){
   var b=$('fcXlsx'); if(b)b.onclick=exportFichaXlsx;
   _wireCopy(document,'fcEmailCopy','fcEmailTxt','fcEmailOk');
 }
+/* ===== Robô do Kanban: instalador para os computadores da expedição (arquivos em robo/ no site; o robô se atualiza sozinho pelo site) ===== */
+var KB_ROBO_CMD="powershell -ep bypass -c \"[Net.ServicePointManager]::SecurityProtocol='Tls12'; iwr -useb painel.dashuniformes.com.br/robo/robo-kanban.ps1 -OutFile $env:TEMP\\rk.ps1; & $env:TEMP\\rk.ps1 -Instalar\"";
+function kbRoboModal(){
+  var li=function(h){ return '<li style="margin:0 0 9px">'+h+'</li>'; };
+  var m=openProgModal('<div style="color:var(--ink);line-height:1.5"><h2 style="margin:0 0 4px">🤖 Robô do Kanban</h2>'
+    +'<div style="color:var(--muted);font-size:13px;margin-bottom:14px">Um clique e ele abre o Matriz, baixa o <b>01</b> (OPs x Pedidos) e o <b>02</b> (Pedidos em aberto, só aprovados) e atualiza o Kanban para todos. Para computadores com Windows e o Matriz instalado. Depois de instalado, ele se atualiza sozinho.</div>'
+    +'<a class="apply-btn big" href="robo/instalar-robo-kanban.cmd" download="instalar-robo-kanban.cmd" style="display:inline-block;text-decoration:none;margin-bottom:16px">⬇ Baixar o instalador</a>'
+    +'<h3 style="margin:6px 0 8px;font-size:15px">Instalar (uma vez por computador)</h3><ol style="margin:0;padding-left:20px;font-size:14px">'
+    +li('Clique em <b>Baixar o instalador</b>. Se o navegador avisar que o arquivo pode ser perigoso, escolha <b>Manter</b>.')
+    +li('Abra o arquivo baixado (<b>instalar-robo-kanban.cmd</b>). Se aparecer “O Windows protegeu o computador”, clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>.')
+    +li('Ele instala em <b>Documentos › RoboKanban</b> e cria na área de trabalho os atalhos <b>Atualizar Kanban</b> e <b>Robô Kanban - mapear</b>.')
+    +li('<b>Mapear</b>: abra o Matriz <b>maximizado</b>, na tela inicial, e clique em OK. Uma janelinha diz onde apontar o mouse — com o mouse parado em cima, aperte <b>F8</b> (sem clicar). Quando ela pedir para abrir uma tela, aí sim clique normalmente. São 8 pontos.')
+    +'</ol><h3 style="margin:14px 0 8px;font-size:15px">Usar</h3><ol style="margin:0;padding-left:20px;font-size:14px">'
+    +li('Deixe o Matriz logado, <b>maximizado</b>, na <b>tela inicial</b>, sem nada por cima.')
+    +li('Clique em <b>Atualizar Kanban</b> e não mexa no computador por 1 minuto.')
+    +li('O painel abre sozinho. Na primeira vez: entre marcando <b>Lembrar-me neste computador</b>; na faixa do robô clique em <b>Escolher a pasta</b> e escolha <b>Documentos › RoboKanban › Arquivos atualizados até hoje</b>; na pergunta do navegador escolha <b>Permitir em todas as visitas</b>.')
+    +li('Faixa <span style="color:var(--f-green)"><b>verde</b></span> = Kanban atualizado para todos. Se o robô parar, ele avisa o motivo e salva uma foto da tela em Documentos › RoboKanban › robo-erro.png.')
+    +'</ol><details style="margin-top:14px;font-size:13px"><summary style="cursor:pointer;color:var(--muted)">O navegador não deixa baixar? Instalar pelo Executar do Windows</summary>'
+    +'<div style="margin-top:8px">Aperte <b>Windows + R</b>, cole o comando abaixo e dê Enter:</div>'
+    +'<div style="display:flex;gap:8px;margin-top:6px"><input id="kbRoboCmd" readonly value="'+uEsc(KB_ROBO_CMD)+'" style="flex:1;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:7px 9px;font-size:12px;font-family:monospace"><button class="ubtn" id="kbRoboCopia" style="padding:7px 12px">Copiar</button></div></details></div>');
+  var cp=m.querySelector('#kbRoboCopia'); if(cp) cp.onclick=function(){ var i=m.querySelector('#kbRoboCmd'); i.select(); try{ navigator.clipboard.writeText(KB_ROBO_CMD).then(function(){ toast('Comando copiado.'); },function(){ document.execCommand('copy'); toast('Comando copiado.'); }); }catch(e){ document.execCommand('copy'); toast('Comando copiado.'); } }; }
 function openProgModal(body, printFn){
   var m=document.getElementById('progModal');
   if(!m){ m=document.createElement('div'); m.id='progModal'; m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:28px'; document.body.appendChild(m); m.addEventListener('click',function(e){ if(e.target===m)m.style.display='none'; }); }
@@ -6122,6 +6143,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
       +((F.de||F.ate||(F.sem!=null&&F.sem!=='')||F.sit||F.transp||F.difal||F.tipo||F.trat||F.fatst||F.embst||F.atr||F.bol||F.inv||F.aud||F.saldo||KB.q)?'<button class="ubtn" id="kbLimpa" style="padding:8px 12px;font-size:13px">Limpar filtros</button>':'')
       +'<button class="ubtn" id="kbExp" style="padding:8px 12px;font-size:13px">'+(KB.exp?'Recolher tudo':'Expandir tudo')+'</button>'
       +'<button class="ubtn" id="kbLinks" style="padding:8px 12px;font-size:13px" title="Links sem login, só para ver: um para a TV e um para os vendedores">🔗 Links de visualização</button>'
+      +'<button class="ubtn" id="kbRobo" style="padding:8px 12px;font-size:13px" title="Programa que baixa o 01 e o 02 do Matriz e atualiza o Kanban com um clique (computadores da expedição)">🤖 Robô do Kanban</button>'
       +'<button class="ubtn" id="kbDifMail" style="padding:8px 12px;font-size:13px" title="Monta o e-mail do DIFAL diário do dia (NFs lançadas no faturamento) para o financeiro">✉ E-mail DIFAL diário</button>'
       +'<button class="ubtn" id="kbBackup" style="padding:8px 12px;font-size:13px" title="Gera o Excel com todos os pedidos do Kanban, as OPs, os enviados e os movimentos, baixa e abre o e-mail pronto para a expedição">📦 Criar backup agora</button>'
       +'</div>'
@@ -6165,7 +6187,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
   if($('kbVerBol')) $('kbVerBol').onclick=function(){ KB.f.bol='atraso'; kbRender(); };
   if($('kbFilaAgora')) $('kbFilaAgora').onclick=function(){ kbFilaReenviar(true); };
   if($('kbVerSaldo')) $('kbVerSaldo').onclick=function(){ KB.f.saldo=1; kbRender(); };
-  host.querySelectorAll('.kbBolOk').forEach(function(b){ b.addEventListener('click',function(ev){ ev.stopPropagation(); var nb=b.getAttribute('data-n'); kbQuem('fat',nb,function(){ b.disabled=true; b.textContent='Salvando…'; kbBolEmitido(nb); }); }); b.addEventListener('mousedown',function(ev){ ev.stopPropagation(); }); }); if($('kbBackup')) $('kbBackup').onclick=kbBackup; if($('kbLinks')) $('kbLinks').onclick=kbLinksModal; if($('kbDifMail')) $('kbDifMail').onclick=function(){ kbDifalEmail(_calISO(new Date())); }; host.querySelectorAll('.kbBkAgora').forEach(function(x){ x.onclick=kbBackup; }); if($('kbLimpa')) $('kbLimpa').onclick=function(){ KB.f={}; KB.q=''; kbRender(); };
+  host.querySelectorAll('.kbBolOk').forEach(function(b){ b.addEventListener('click',function(ev){ ev.stopPropagation(); var nb=b.getAttribute('data-n'); kbQuem('fat',nb,function(){ b.disabled=true; b.textContent='Salvando…'; kbBolEmitido(nb); }); }); b.addEventListener('mousedown',function(ev){ ev.stopPropagation(); }); }); if($('kbBackup')) $('kbBackup').onclick=kbBackup; if($('kbLinks')) $('kbLinks').onclick=kbLinksModal; if($('kbRobo')) $('kbRobo').onclick=kbRoboModal; if($('kbDifMail')) $('kbDifMail').onclick=function(){ kbDifalEmail(_calISO(new Date())); }; host.querySelectorAll('.kbBkAgora').forEach(function(x){ x.onclick=kbBackup; }); if($('kbLimpa')) $('kbLimpa').onclick=function(){ KB.f={}; KB.q=''; kbRender(); };
   host.querySelectorAll('.kbColRec').forEach(function(b){ b.onclick=function(ev){ ev.stopPropagation(); var c=b.getAttribute('data-c'); KB.colRec=KB.colRec||{}; KB.colRec[c]=!KB.colRec[c]; try{ localStorage.setItem('kb_col_rec',JSON.stringify(KB.colRec)); }catch(e){} kbRender(); }; });
   host.querySelectorAll('.kbDespBt').forEach(function(b){ b.addEventListener('click',function(ev){ ev.stopPropagation(); var nb=b.getAttribute('data-n'); kbQuem('desp',nb,function(){ kbDespEditar(nb); },true); }); b.addEventListener('mousedown',function(ev){ ev.stopPropagation(); }); });
   // arrastar e soltar

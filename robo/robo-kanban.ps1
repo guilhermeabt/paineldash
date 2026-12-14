@@ -1,0 +1,211 @@
+﻿# Robô Kanban — baixa do Matriz o 01 (Consulta OPs x Pedidos, tela 20069) e o 02 (Consulta de Pedidos Digitados,
+# tela 05002, Somente Aprovados) em .txt, direto na pasta "Arquivos atualizados até hoje".
+# Mapeado em 14/12/2026 no computador do Guilherme (Matriz maximizado, tela 2880x1800).
+# As posições de clique são proporções da tela (valem em outra resolução se o Matriz estiver maximizado).
+# Cada passo confere o título da janela; se algo não bater, o robô para e avisa (não sai clicando no escuro).
+
+# Instalação: baixe pelo botão "🤖 Robô do Kanban" no Kanban do painel (instalar-robo-kanban.cmd), que baixa este arquivo e roda -Instalar.
+# Em cada computador: -Mapear uma vez (você aponta com o mouse onde ficam os botões; fica salvo em pontos.json).
+# Atualiza sozinho: a cada execução confere no site se há versão nova deste arquivo.
+param([switch]$SemPerguntar, [switch]$Mapear, [switch]$Instalar, [switch]$JaAtualizado)
+$URL_ROBO = 'https://painel.dashuniformes.com.br/robo/robo-kanban.ps1'
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type @"
+using System; using System.Text; using System.Runtime.InteropServices; using System.Collections.Generic;
+public class RK {
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int k);
+  [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  public delegate bool EnumProc(IntPtr h, IntPtr p);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr p);
+  public static List<KeyValuePair<IntPtr,string>> Janelas(uint pid) {
+    var L = new List<KeyValuePair<IntPtr,string>>();
+    EnumWindows(delegate(IntPtr h, IntPtr p) {
+      if (!IsWindowVisible(h)) return true; uint wp; GetWindowThreadProcessId(h, out wp);
+      if (pid != 0 && wp != pid) return true;
+      var sb = new StringBuilder(512); GetWindowText(h, sb, 512); var t = sb.ToString();
+      if (t.Length > 0) L.Add(new KeyValuePair<IntPtr,string>(h, t)); return true; }, IntPtr.Zero);
+    return L; }
+}
+"@
+[void][RK]::SetProcessDPIAware()
+
+# pasta dos arquivos: a "Arquivos atualizados até hoje" ao lado da pasta do robô (computador do Guilherme, OneDrive);
+# nos outros computadores (robô instalado em Documentos\RoboKanban) fica dentro da própria pasta do robô
+$PASTA = Join-Path (Split-Path $PSScriptRoot -Parent) 'Arquivos atualizados até hoje'
+if (-not (Test-Path $PASTA)) { $PASTA = Join-Path $PSScriptRoot 'Arquivos atualizados até hoje'; New-Item -ItemType Directory -Force $PASTA | Out-Null }
+$PONTOS = Join-Path $PSScriptRoot 'pontos.json'
+$LOG = Join-Path $PSScriptRoot 'robo-kanban.log'
+function Log($t) { $l = (Get-Date -Format 'dd/MM HH:mm:ss') + '  ' + $t; try { Add-Content -Path $LOG -Value $l -Encoding UTF8 } catch {}; Write-Host $l }
+# qualquer erro inesperado aparece numa mensagem (em vez de o robô sumir sem dizer nada)
+trap { $m = "$_"; Log "ERRO: $m"; [System.Windows.Forms.MessageBox]::Show("O robô deu erro:`n`n$m`n`nMande uma foto desta mensagem para o Guilherme.", 'Robô Kanban', 'OK', 'Error') | Out-Null; exit 1 }
+
+# ---- instalação: Documentos\RoboKanban + atalhos na área de trabalho ----
+if ($Instalar) {
+  $dest = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'RoboKanban'
+  New-Item -ItemType Directory -Force $dest | Out-Null
+  New-Item -ItemType Directory -Force (Join-Path $dest 'Arquivos atualizados até hoje') | Out-Null
+  $alvo = Join-Path $dest 'robo-kanban.ps1'
+  if ($PSCommandPath -ne $alvo) { Copy-Item $PSCommandPath $alvo -Force }
+  try { Unblock-File $alvo } catch {}
+  $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+  $ico = if (Test-Path 'C:\Sisfab_SQL\SisFab.exe') { 'C:\Sisfab_SQL\SisFab.exe,0' } else { "$ps,0" }
+  $desk = [Environment]::GetFolderPath('Desktop'); $ws = New-Object -ComObject WScript.Shell
+  foreach ($a in @(@('Atualizar Kanban', '-WindowStyle Minimized ', ''), @('Robô Kanban - mapear', '', ' -Mapear'))) {
+    $l = $ws.CreateShortcut((Join-Path $desk ($a[0] + '.lnk')))
+    $l.TargetPath = $ps; $l.Arguments = "-NoProfile -ExecutionPolicy Bypass " + $a[1] + "-File `"$alvo`"" + $a[2]
+    $l.WorkingDirectory = $dest; $l.IconLocation = $ico; $l.Save() }
+  $jaMap = Test-Path (Join-Path $dest 'pontos.json')
+  $r = [System.Windows.Forms.MessageBox]::Show("Robô instalado em $dest`n`nNa área de trabalho: 'Atualizar Kanban' e 'Robô Kanban - mapear'." + $(if ($jaMap) { "`n`nEste computador já foi mapeado antes. Quer mapear de novo?" } else { "`n`nAgora falta MAPEAR uma vez: abra o Matriz MAXIMIZADO, na tela inicial, e clique em OK." }), 'Robô Kanban', 'OKCancel', 'Information')
+  if ($r -eq 'OK') { & $ps -NoProfile -ExecutionPolicy Bypass -File $alvo -Mapear }
+  exit 0 }
+
+# ---- atualiza sozinho pelo site (se não tiver internet, segue com a versão que tem) ----
+if (-not $JaAtualizado -and -not $Mapear) {
+  try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $tmp = Join-Path $env:TEMP 'robo-kanban-novo.ps1'
+    Invoke-WebRequest -UseBasicParsing -TimeoutSec 15 -Uri ($URL_ROBO + '?t=' + [DateTime]::Now.Ticks) -OutFile $tmp
+    $novo = [IO.File]::ReadAllBytes($tmp); $atual = [IO.File]::ReadAllBytes($PSCommandPath)
+    if ($novo.Length -gt 2000 -and [Text.Encoding]::UTF8.GetString($novo).Contains('URL_ROBO') -and -not [Linq.Enumerable]::SequenceEqual($novo, $atual)) {
+      [IO.File]::WriteAllBytes($PSCommandPath, $novo); Log 'robô atualizado pelo site'
+      $ar = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-JaAtualizado'); if ($SemPerguntar) { $ar += '-SemPerguntar' }
+      Start-Process "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $ar -WindowStyle Minimized; exit 0 } }
+  catch { Log ('sem atualização pelo site: ' + $_.Exception.Message) } }
+function Falha($t) {
+  Log "PAROU: $t"
+  try { $b = New-Object System.Drawing.Bitmap $TELA.Width, $TELA.Height; $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($TELA.X, $TELA.Y, 0, 0, $b.Size)
+        $b.Save((Join-Path $PSScriptRoot 'robo-erro.png')); $g.Dispose(); $b.Dispose(); $t += "`n`n(foto da tela salva em robo-erro.png, na pasta do robô)" } catch {}
+  [System.Windows.Forms.MessageBox]::Show("O robô parou:`n`n$t`n`nNada foi apagado. Confira o Matriz e rode de novo.", 'Robô Kanban', 'OK', 'Warning') | Out-Null
+  exit 1 }
+
+# tela inteira (pixels de verdade); posições mapeadas numa referência de 1389 x 868
+$TELA = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+function P($x, $y) { @([int]($TELA.X + $x / 1389 * $TELA.Width), [int]($TELA.Y + $y / 868 * $TELA.Height)) }
+$PT = @{
+  listaConsultas = P 28 156    # 2º ícone da coluna da esquerda (tela inicial) — abre "Selecione o Registro"
+  linha20069     = P 240 378   # linha "20069 Consulta OPs x Pedidos" na lista
+  vendas         = P 104 650   # módulo Vendas (tela inicial)
+  pedDigitados   = P 320 382   # "Consulta de Pedidos Digitados" dentro de Vendas
+  lupa           = P 1324 38   # lupa (pesquisar) das telas de consulta
+  sair           = P 1370 38   # botão sair (seta) das telas de consulta
+  grade          = P 500 300   # um ponto dentro da grade de resultado
+  aprovacao      = P 678 367   # lista 'Aprovação do Pedido' (aba Filtros da 05002) — abre em 'Todos'
+}
+# posições mapeadas neste computador (-Mapear) valem mais que as do computador do Guilherme
+if (Test-Path $PONTOS) { $pj = Get-Content $PONTOS -Raw -Encoding UTF8 | ConvertFrom-Json
+  foreach ($k in @($PT.Keys)) { if ($pj.$k) { $PT[$k] = @([int]($TELA.X + $pj.$k[0] * $TELA.Width), [int]($TELA.Y + $pj.$k[1] * $TELA.Height)) } } }
+
+if ($Mapear) {
+  $passos = @(
+    @('listaConsultas', 'Na TELA INICIAL do Matriz, aponte o 2º ícone da coluna da esquerda (o que abre "Selecione o Registro").'),
+    @('linha20069',     'Clique nesse ícone para abrir a lista. Aponte a linha "20069 Consulta OPs x Pedidos".'),
+    @('lupa',           'Abra a 20069 (duplo clique na linha). Aponte a LUPA (pesquisar), no alto à direita.'),
+    @('sair',           'Aponte o botão de SAIR (seta verde no canto de cima, à direita).'),
+    @('grade',          'Clique na lupa e espere a lista aparecer. Aponte um ponto no MEIO da grade de resultado.'),
+    @('vendas',         'Feche a tela (botão sair). Na tela inicial, aponte o módulo VENDAS (coluna da esquerda).'),
+    @('pedDigitados',   'Clique em Vendas. Aponte "Consulta de Pedidos Digitados".'),
+    @('aprovacao',      'Abra a Consulta de Pedidos Digitados. Aponte a lista "Aprovação do Pedido" (a caixinha). Depois feche a tela.')
+  )
+  $f = New-Object System.Windows.Forms.Form; $f.Text = 'Robô Kanban — mapear'; $f.TopMost = $true; $f.Width = 560; $f.Height = 190
+  $f.StartPosition = 'Manual'; $f.Left = $TELA.Right - 600; $f.Top = $TELA.Bottom - 280; $f.FormBorderStyle = 'FixedToolWindow'
+  $lb = New-Object System.Windows.Forms.Label; $lb.Dock = 'Fill'; $lb.Font = New-Object System.Drawing.Font('Segoe UI', 12); $lb.Padding = 10; $f.Controls.Add($lb)
+  $f.Show(); $f.WindowState = 'Normal'; $f.Activate(); $f.BringToFront(); $res = @{}
+  for ($i = 0; $i -lt $passos.Count; $i++) {
+    $lb.Text = "Passo $($i+1) de $($passos.Count):`n" + $passos[$i][1] + "`n`nCom o mouse parado em cima, aperte F8.   (Esc cancela)"
+    while ($true) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 40
+      if ([RK]::GetAsyncKeyState(0x1B) -band 0x8000) { $f.Close(); Write-Host 'cancelado'; exit 0 }
+      if ([RK]::GetAsyncKeyState(0x77) -band 0x8000) { $c = [System.Windows.Forms.Cursor]::Position
+        $res[$passos[$i][0]] = @([math]::Round(($c.X - $TELA.X) / $TELA.Width, 4), [math]::Round(($c.Y - $TELA.Y) / $TELA.Height, 4))
+        while ([RK]::GetAsyncKeyState(0x77) -band 0x8000) { Start-Sleep -Milliseconds 40 }; break } } }
+  $f.Close(); $res | ConvertTo-Json | Set-Content $PONTOS -Encoding UTF8
+  [System.Windows.Forms.MessageBox]::Show("Pronto! As posições deste computador foram salvas.`n`nAgora deixe o Matriz na tela inicial e clique no atalho Atualizar Kanban para testar.", 'Robô Kanban', 'OK', 'Information') | Out-Null
+  exit 0 }
+
+function Clique($p, [switch]$Direito, [switch]$Duplo) {
+  [void][RK]::SetCursorPos($p[0], $p[1]); Start-Sleep -Milliseconds 150
+  if ($Direito) { [RK]::mouse_event(0x0008,0,0,0,0); [RK]::mouse_event(0x0010,0,0,0,0) }
+  else { [RK]::mouse_event(0x0002,0,0,0,0); [RK]::mouse_event(0x0004,0,0,0,0)
+         if ($Duplo) { Start-Sleep -Milliseconds 90; [RK]::mouse_event(0x0002,0,0,0,0); [RK]::mouse_event(0x0004,0,0,0,0) } }
+  Start-Sleep -Milliseconds 300 }
+function Teclas($k) { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 250 }
+
+$proc = Get-Process SisFab -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $proc) { Falha 'O Matriz não está aberto. Abra e faça login, depois rode o robô.' }
+$PID_M = [uint32]$proc.Id
+function Janela($regex) { [RK]::Janelas($PID_M) | Where-Object { $_.Value -match $regex } | Select-Object -First 1 }
+function Esperar($regex, $seg, $oque) {
+  $fim = (Get-Date).AddSeconds($seg)
+  while ((Get-Date) -lt $fim) { $j = Janela $regex; if ($j) { return $j }; Start-Sleep -Milliseconds 400 }
+  Falha "não apareceu: $oque (esperei $seg s)." }
+function Frente($j) { if ([RK]::IsIconic($j.Key)) { [void][RK]::ShowWindow($j.Key, 9) }; [void][RK]::ShowWindow($j.Key, 3); [void][RK]::SetForegroundWindow($j.Key); Start-Sleep -Milliseconds 600 }
+
+# não começa se já houver uma tela de consulta aberta (o robô parte da tela inicial)
+$aberta = [RK]::Janelas($PID_M) | Where-Object { $_.Value -match '^\d{5} - ' }
+if ($aberta) { Falha ("Feche no Matriz a tela '" + $aberta[0].Value + "' e deixe só a tela inicial.") }
+# Matriz minimizado: a tela inicial some da lista; restaura a janela do programa e procura de novo
+$inicio = Janela '^Matriz - '
+if (-not $inicio) { [RK]::Janelas($PID_M) | ForEach-Object { if ([RK]::IsIconic($_.Key)) { [void][RK]::ShowWindow($_.Key, 9) } }
+  if ($proc.MainWindowHandle -ne [IntPtr]::Zero) { [void][RK]::ShowWindow($proc.MainWindowHandle, 9); [void][RK]::SetForegroundWindow($proc.MainWindowHandle) }
+  Start-Sleep -Seconds 2; $inicio = Janela '^Matriz - ' }
+if (-not $inicio) { Falha 'Não achei a tela inicial do Matriz (janela "Matriz - …"). Deixe o Matriz aberto e logado.' }
+
+if (-not $SemPerguntar) {
+  $r = [System.Windows.Forms.MessageBox]::Show("O robô vai usar o mouse e o teclado por mais ou menos 1 minuto para baixar o 01 e o 02 do Matriz.`n`nNão mexa no computador até aparecer o aviso de pronto.", 'Robô Kanban', 'OKCancel', 'Information')
+  if ($r -ne 'OK') { exit 0 } }
+
+function Exportar($nomeArq) {
+  $alvo = Join-Path $PASTA $nomeArq; $antes = if (Test-Path $alvo) { (Get-Item $alvo).LastWriteTime } else { [datetime]::MinValue }
+  for ($t = 1; $t -le 2; $t++) {
+    Clique $PT.grade -Direito; Start-Sleep -Milliseconds 500
+    Teclas '{DOWN 5}'; Teclas '{ENTER}'            # 5º item do menu: "Exportar Grid para arquivo TXT"
+    $fim = (Get-Date).AddSeconds(8); $dlg = $null
+    while ((Get-Date) -lt $fim -and -not $dlg) { $dlg = Janela '^Salvar como$'; Start-Sleep -Milliseconds 300 }
+    if ($dlg) { break }
+    Teclas '{ESC}' }
+  if (-not $dlg) { Falha "a janela 'Salvar como' não abriu para o $nomeArq." }
+  Frente $dlg
+  Set-Clipboard -Value $alvo; Teclas '^a'; Teclas '^v'; Teclas '{ENTER}'
+  Start-Sleep -Milliseconds 800
+  $conf = Janela '^Confirmar Salvar como$'; if ($conf) { Frente $conf; Teclas '%s' }   # "já existe, substituir?" → Sim
+  $info = Esperar '^Informa' 30 "o aviso de arquivo gerado do $nomeArq"
+  Frente $info; Teclas '{ENTER}'
+  if (-not (Test-Path $alvo) -or (Get-Item $alvo).LastWriteTime -le $antes) { Falha "o arquivo $nomeArq não foi gravado." }
+  Log ("✓ $nomeArq salvo (" + [math]::Round((Get-Item $alvo).Length / 1KB) + ' KB)') }
+
+Log '--- início'
+# 01 — Consulta OPs x Pedidos (20069), sem filtro
+Frente $inicio
+Clique $PT.vendas; Start-Sleep -Milliseconds 700   # clique neutro: garante a janela ativa antes do ícone da lista
+Clique $PT.listaConsultas
+Esperar '^Selecione o Registro' 10 'a lista de consultas (Selecione o Registro)' | Out-Null
+Clique $PT.linha20069 -Duplo
+$j = Esperar '^20069 - ' 20 'a tela 20069 – Consulta OPs x Pedidos'
+if (-not $j) { Falha 'abriu outra tela no lugar da 20069.' }
+Frente $j; Clique $PT.lupa; Start-Sleep -Seconds 10
+Exportar '01_Ops com pedidos.txt'
+Frente $j; Clique $PT.sair; Start-Sleep -Seconds 2
+
+# 02 — Consulta de Pedidos Digitados (05002), Aprovação = Somente Aprovados (padrão da tela)
+$inicio = Esperar '^Matriz - ' 10 'a tela inicial do Matriz'
+Frente $inicio
+# o 1º clique às vezes só ativa a janela do Matriz (aí o 2º cairia em outro botão da tela inicial, como o assistente): clica em Vendas 2 vezes
+Clique $PT.vendas; Start-Sleep -Seconds 1; Frente $inicio; Clique $PT.vendas; Start-Sleep -Seconds 2
+Clique $PT.pedDigitados
+$j = Esperar '^05002 - ' 20 'a tela 05002 – Consulta de Pedidos Digitados'
+Frente $j; Start-Sleep -Seconds 1
+Clique $PT.aprovacao; Start-Sleep -Milliseconds 500; Teclas '{HOME}'; Teclas '{DOWN}'; Teclas '{ENTER}'   # Todos -> Somente Aprovados
+Clique $PT.lupa; Start-Sleep -Seconds 10
+Exportar '02_Pedidos em aberto.txt'
+Frente $j; Clique $PT.sair; Start-Sleep -Seconds 1
+
+Log '--- arquivos baixados; abrindo o painel para publicar'
+# o painel (com ?auto=kanban) abre o Kanban, lê a pasta e publica o 01 e o 02 para todos; o resultado aparece numa faixa no alto da tela
+Start-Process 'https://painel.dashuniformes.com.br/?auto=kanban'
