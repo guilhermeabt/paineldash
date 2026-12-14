@@ -5950,7 +5950,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
       x._saldo=sal; if(sal.ops.length) x.ops=sal.ops; if(!sal.pronto) return;
       var b=String(x.n).split('-')[0], q=(KB.pedQV||{})[b]||{}, y={n:nx,cli:x.cli,prev:x.prev,data:x.data,valor:q.ve!=null?q.ve:null,transp:x.transp,pe:0,atr:0,ops:sal.ops,saldoDe:x.n,I:INFO[b]||{},_o:'pronto',_mov:null,_auto:''};
       x._saldo.nx=nx; todos[nx]=y; dest.pronto.push(y); }); })();
-  enc.forEach(function(x){ x._auto='etq'; x._etapas=kbEtapas(x); dest.etq.push(x); }); // faturado no Matriz sem passar pelo Kanban: falta embalagem/etiqueta
+  enc.forEach(function(x){ x._etapas=kbEtapas(x); dest.emb.push(x); }); // faturado no Matriz sem passar pelo Kanban: NF já existe, mas a embalagem ainda não foi registrada -> Em embalagem (registrada a embalagem, vai para Aguardando etiqueta)
   // todas as colunas por urgência: atrasados primeiro, depois a data de entrega mais próxima; sem data no fim
   Object.keys(dest).forEach(function(c){ dest[c].sort(function(a,b){ var da=a.data?a.data.getTime():9e15, db=b.data?b.data.getTime():9e15; return da-db||String(a.n).localeCompare(String(b.n)); }); });
   var kbAtrX=function(x){ var f=x._auto||(x._mov?x._mov.para:x._o), d=x.data; if(f==='env'||f==='ret'||x.inv||!d) return false; return new Date(d.getFullYear(),d.getMonth(),d.getDate())<hoje; };
@@ -7245,7 +7245,7 @@ function kbVisaoMontar(){ var T=KB._todos||{}, R=KB.pedRep||{}, out=[], lim=Date
     out.push({n:String(x.n),cli:x.cli||'',f:f,ent:x.data?_calISO(x.data):'',pe:(x.pe||(x.I||{}).pe)?1:0,tr:String((nfF&&nfF.envio)||x.modo||x.transp||(x.I||{}).transp||'').trim(),nf:nf,ra:String((D&&(D.rastreio||(D.retirada?'retirado'+(D.quemRet?' por '+D.quemRet:''):'')))||x.rastr||'').trim(),sa:sai?_calISO(sai):'',rep:R[String(x.n).replace(/\D/g,'')]||'',ju:((KB.just||{})[k]||{}).m||''}); });
   return out; }
 // versão do código que monta a TV: um computador com o painel antigo aberto não sobrescreve a TV — ele se recarrega
-var KB_CV=7;
+var KB_CV=8;
 async function kbVisaoPublicar(forca){ var key=_kbKey(); if(!key||!ghToken()||KB_VIS.busy||PUB.loading) return;
   var vk=KB.viewKey; if(!vk) return; // sem link criado ainda: nada a publicar
   var ped=kbVisaoMontar(); if(!ped.length) return; var hash=JSON.stringify(ped).length+':'+ped.map(function(p){ return p.n+p.f+p.nf+p.ra; }).join('').length+':'+JSON.stringify(KB_VIS.agora);
