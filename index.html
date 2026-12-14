@@ -3001,20 +3001,22 @@ var prodActive=null;
    mestra do administrador (SESSION.m). Aqui só existe a calculadora. Para carregar/atualizar, o administrador cola o
    "código do orçamento" (texto base64 com o JSON) e publica em Controle de Usuários. */
 var ORC={dados:null,g:null,msg:'',erro:''};
-var ORC_IDS=['in','v','p','mp','fc','f','md','ds','nc','rs','t'];
+var ORC_IDS=['in','v','p','mp','fc','f','md','ds','as','nc','rs','iv','t'];
+// rescisões e investimentos eram um controle só (rs); agora são dois. Cenário antigo: investimento = até R$ 50 mil do que estava junto (o lifting da loja SP), o resto fica em rescisões.
+function orcNorm(g){ g=Object.assign({},g||{}); if(g.iv==null){ var t=+g.rs||0; g.iv=Math.min(50,t); g.rs=t-g.iv; } if(g.as==null) g.as=0; ORC_IDS.forEach(function(k){ if(g[k]==null||isNaN(+g[k])) g[k]=0; }); return g; }
 async function orcEnter(){ ORC.erro=''; ORC.dados=null;
   try{ if(KEYS&&KEYS.orc&&SESSION.m) ORC.dados=await decJSON(SESSION.m,KEYS.orc); }catch(e){ ORC.erro='não consegui abrir os números guardados ('+((e&&e.message)||e)+').'; }
-  if(ORC.dados&&!ORC.g) ORC.g=Object.assign({},ORC.dados.realista||{});
+  if(ORC.dados&&!ORC.g) ORC.g=orcNorm(ORC.dados.realista);
   orcRender(); }
 async function orcGuardar(txt){ var d;
   try{ var limpo=String(txt||'').replace(/\s+/g,''); d=JSON.parse(limpo.charAt(0)==='{'?limpo:new TextDecoder().decode(Uint8Array.from(atob(limpo),function(c){return c.charCodeAt(0);}))); }
   catch(e){ ORC.erro='o código não é válido — copie de novo o código inteiro.'; orcRender(); return; }
   if(!d||!d.base||!d.realista){ ORC.erro='o código não tem a base do orçamento.'; orcRender(); return; }
   if(!SESSION.m){ ORC.erro='só o administrador consegue guardar (entre de novo com o seu login).'; orcRender(); return; }
-  KEYS.orc=await encJSON(SESSION.m,d); USERS_DIRTY=true; ORC.dados=d; ORC.g=Object.assign({},d.realista); ORC.erro='';
+  KEYS.orc=await encJSON(SESSION.m,d); USERS_DIRTY=true; ORC.dados=d; ORC.g=orcNorm(d.realista); ORC.erro='';
   ORC.msg='Números guardados cifrados. Para valer em qualquer computador, publique em Controle de Usuários.'; orcRender(); }
 function orcCalc(o){ var B=ORC.dados.base, R1=B.R0*(1+o.v/100), R2=R1*(1+o.inP/100)*(1+o.p/100);
-  var F=B.F0*(1+o.f/100)-o.md/1000+B.FOL*o.ds/100+B.DEM*o.inF/100+o.nc/1000+o.rs/1000;
+  var F=B.F0*(1+o.f/100)-o.md/1000+B.FOL*o.ds/100+(o.as||0)/1000+B.DEM*o.inF/100+o.nc/1000+o.rs/1000+(o.iv||0)/1000;
   return {R:R2,F:F,L:R2-(B.TX+o.t/100)*R2-B.MP*R1*(1-o.mp/100)-B.FC*R1*(1-o.fc/100)-B.OUT*R1-F-B.OT}; }
 function orcRender(){ var host=$('orcContent'); if(!host) return; var D=ORC.dados;
   var inp='background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 10px;font-size:14px', card='background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px';
@@ -3035,16 +3037,17 @@ function orcRender(){ var host=$('orcContent'); if(!host) return; var D=ORC.dado
     +(min<0&&max>0?'<div style="position:absolute;top:2px;height:16px;width:2px;margin-left:-1px;background:var(--muted);opacity:.7;pointer-events:none;left:calc(8px + (100% - 16px)*'+((0-min)/(max-min)).toFixed(4)+')"></div><span style="position:absolute;bottom:0;font-size:10.5px;color:var(--muted);transform:translateX(-50%);pointer-events:none;left:calc(8px + (100% - 16px)*'+((0-min)/(max-min)).toFixed(4)+')">0</span>':'')
     +'<input type="range" id="orc_'+id+'" data-k="'+id+'" class="orcR" min="'+min+'" max="'+max+'" step="'+step+'" value="'+g[id]+'" style="position:relative;width:100%;margin:0;accent-color:var(--f-green)"></div>'
     +'<button type="button" class="orcB" data-k="'+id+'" data-d="1" title="Aumentar" style="'+bt+'">+</button></div>'+(dica?'<small style="grid-column:1/-1;font-size:11.5px;color:var(--muted)">'+dica+'</small>':'')+'</div>'; };
-  var z={v:0,inP:0,p:0,mp:0,fc:0,f:0,md:0,ds:0,inF:0,nc:0,rs:0,t:0};
-  var steps=[['Volume',{v:g.v}],['Preço: inflação',{inP:g.in}],['Preço: ganho real',{p:g.p}],['Matéria-prima',{mp:g.mp}],['Facção e terceiros',{fc:g.fc}],['Cortes nomeados',{f:g.f}],['Modelagem',{md:g.md}],['Dissídio na folha',{ds:g.ds}],['Inflação nos demais fixos',{inF:g.in}],['Novas contratações',{nc:g.nc}],['Rescisões e investimentos',{rs:g.rs}],['Imposto',{t:g.t}]];
+  var z={v:0,inP:0,p:0,mp:0,fc:0,f:0,md:0,ds:0,as:0,inF:0,nc:0,rs:0,iv:0,t:0};
+  var steps=[['Volume',{v:g.v}],['Preço: inflação',{inP:g.in}],['Preço: ganho real',{p:g.p}],['Matéria-prima',{mp:g.mp}],['Facção e terceiros',{fc:g.fc}],['Cortes nomeados',{f:g.f}],['Modelagem',{md:g.md}],['Dissídio na folha',{ds:g.ds}],['Aumentos de salário',{as:g.as}],['Inflação nos demais fixos',{inF:g.in}],['Novas contratações',{nc:g.nc}],['Rescisões',{rs:g.rs}],['Investimentos',{iv:g.iv}],['Imposto',{t:g.t}]];
   var cur=Object.assign({},z), prev=orcCalc(cur).L, ponte=[['Lucro base 2026',prev,1]];
   steps.forEach(function(s){ Object.assign(cur,s[1]); var x=orcCalc(cur).L; ponte.push([s[0],x-prev,0]); prev=x; });
-  var r=orcCalc(cur), meta=D.meta||2; ponte.push(['Lucro 2027',r.L,1]);
+  var r=orcCalc(cur), r0=orcCalc(z), meta=D.meta||2; ponte.push(['Lucro 2027',r.L,1]); ponte.push(['Variação 2027 × 2026',r.L-r0.L,2]);
   var mx=Math.max.apply(null,ponte.map(function(x){return Math.abs(x[1]);}).concat([0.01]));
+  var vs=function(a,b){ return b?' <span style="font-size:12px;font-weight:600;color:'+(a>=b?'var(--f-green)':'#e5484d')+'">'+sg((a-b)/Math.abs(b)*100)+' vs 2026</span>':''; };
   var presets=[['base','Base 2026'],['real','Cenário realista (salvo)'],['vm','Realista com volume mantido']];
-  var kpi=function(l,v,c){ return '<div style="background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0"><div style="font-size:12.5px;color:var(--muted)">'+l+'</div><div style="font-size:22px;font-weight:700;color:'+(c||'var(--ink)')+'">'+v+'</div></div>'; };
+  var kpi=function(l,v,c,sub){ return '<div style="background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0"><div style="font-size:12.5px;color:var(--muted)">'+l+'</div><div style="font-size:22px;font-weight:700;color:'+(c||'var(--ink)')+'">'+v+'</div>'+(sub?'<div style="font-size:12px;color:var(--muted);margin-top:2px">'+sub+'</div>':'')+'</div>'; };
   h+='<p style="color:var(--muted);font-size:13px;margin:0 0 14px">Simulador de lucro com a base de 2026 do DRE de caixa. O cenário realista salvo é o oficial'+(D.versao?' ('+uEsc(D.versao)+')':'')+'. Mexer nos controles não altera nada guardado.</p>'
-    +'<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px">'+kpi('Faturamento 2027',mi(r.R))+kpi('Custo fixo 2027',mi(r.F))+kpi('Lucro 2027',mi(r.L),r.L>=meta?'var(--f-green)':'')+kpi('Margem líquida',nf(r.L/r.R*100,1)+'%')+'</div>'
+    +'<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px">'+kpi('Faturamento 2027',mi(r.R),'','2026: '+mi(r0.R)+vs(r.R,r0.R))+kpi('Custo fixo 2027',mi(r.F),'','2026: '+mi(r0.F)+' <span style="font-size:12px;font-weight:600;color:'+(r.F<=r0.F?'var(--f-green)':'#e5484d')+'">'+sg((r.F-r0.F)/r0.F*100)+' vs 2026</span>')+kpi('Lucro 2027',mi(r.L),r.L>=meta?'var(--f-green)':'','2026: '+mi(r0.L)+vs(r.L,r0.L))+kpi('Margem líquida',nf(r.L/r.R*100,1)+'%','','2026: '+nf(r0.L/r0.R*100,1)+'%')+'</div>'
     +'<div style="position:relative;height:12px;background:var(--line);border-radius:6px;overflow:hidden"><div style="position:absolute;inset:0 auto 0 0;width:'+Math.max(0,Math.min(100,r.L/(meta*1.25)*100))+'%;background:'+(r.L>=meta?'var(--f-green)':'var(--f-amber)')+'"></div><div style="position:absolute;top:0;bottom:0;left:80%;width:2px;background:var(--ink)"></div></div>'
     +'<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin:4px 0 16px"><span>0</span><span>'+(r.L>=meta?'Meta de '+mi(meta)+' batida':'Faltam '+mi(meta-r.L)+' para a meta de '+mi(meta))+'</span><span>'+mi(meta*1.25)+'</span></div>'
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">'+presets.map(function(p){ return '<button class="ubtn orcP" data-p="'+p[0]+'">'+p[1]+'</button>'; }).join('')+'<button class="ubtn" id="orcSalvar" style="margin-left:auto">Salvar como cenário realista</button></div>'
@@ -3056,10 +3059,11 @@ function orcRender(){ var host=$('orcContent'); if(!host) return; var D=ORC.dado
       +ctl('t','Variação do imposto (p.p.)',-4,8,0.5,(g.t>0?'+':'')+nf(g.t,1).replace(/,0$/,'')+' p.p.')+'</div>'
     +'<div style="'+card+'"><div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px">Custo fixo (base '+mi(B.F0)+')</div>'
       +ctl('f','Cortes nomeados',-20,10,0.5,sg(g.f))+ctl('md','Modelagem (modelista → freelancers)',0,250,5,'−R$ '+g.md+' mil')
-      +ctl('ds','Dissídio na folha ('+mi(B.FOL)+')',0,12,0.5,sg(g.ds))+ctl('nc','Novas contratações',0,500,1,'R$ '+g.nc+' mil')+ctl('rs','Rescisões e investimentos',0,400,10,'R$ '+g.rs+' mil')+'</div></div>'
+      +ctl('ds','Dissídio na folha ('+mi(B.FOL)+')',0,12,0.5,sg(g.ds))+ctl('as','Aumentos de salário (algumas pessoas)',0,300,5,'+R$ '+g.as+' mil','Soma no ano, com encargos, dos aumentos individuais além do dissídio. Ex.: R$ 2 mil/mês a mais para um CLT ≈ R$ 45 mil no ano.')+ctl('nc','Novas contratações',0,500,1,'R$ '+g.nc+' mil')+ctl('rs','Rescisões',0,400,10,'R$ '+g.rs+' mil')+ctl('iv','Investimentos',0,300,10,'R$ '+g.iv+' mil')+'</div></div>'
     +'<div style="'+card+'"><div style="font-weight:600;color:var(--ink);margin-bottom:8px">Ponte do lucro: 2026 → 2027</div>'
       +ponte.map(function(x){ var c=x[2]?'#4aa3df':(x[1]>=0?'var(--f-green)':'#e5484d'), z0=Math.abs(x[1])<0.0005;
-        return '<div style="display:grid;grid-template-columns:200px minmax(0,1fr) 110px;gap:12px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px'+(x[2]?';font-weight:700':'')+'"><span style="color:var(--ink)">'+x[0]+'</span><div style="height:12px"><div style="height:12px;border-radius:3px;width:'+(Math.abs(x[1])/mx*100).toFixed(1)+'%;background:'+c+'"></div></div><span style="text-align:right;color:'+(x[2]?'var(--ink)':z0?'var(--muted)':c)+'">'+(x[2]?mi(x[1]):z0?'—':(x[1]>0?'+':'')+mi(x[1]))+'</span></div>'; }).join('')+'</div>';
+        if(x[2]===2){ var cv=x[1]>=0?'var(--f-green)':'#e5484d'; return '<div style="display:grid;grid-template-columns:200px minmax(0,1fr) 150px;gap:12px;align-items:center;padding:8px 0 4px;border-top:2px solid var(--line);font-size:13.5px;font-weight:700;margin-top:4px"><span style="color:var(--ink)">'+x[0]+'</span><div style="height:12px"><div style="height:12px;border-radius:3px;width:'+(Math.abs(x[1])/mx*100).toFixed(1)+'%;background:'+cv+'"></div></div><span style="text-align:right;color:'+cv+'">'+(x[1]>0?'+':'')+mi(x[1])+(r0.L?' ('+sg(x[1]/Math.abs(r0.L)*100)+')':'')+'</span></div>'; }
+        return '<div style="display:grid;grid-template-columns:200px minmax(0,1fr) 150px;gap:12px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px'+(x[2]?';font-weight:700':'')+'"><span style="color:var(--ink)">'+x[0]+'</span><div style="height:12px"><div style="height:12px;border-radius:3px;width:'+(Math.abs(x[1])/mx*100).toFixed(1)+'%;background:'+c+'"></div></div><span style="text-align:right;color:'+(x[2]?'var(--ink)':z0?'var(--muted)':c)+'">'+(x[2]?mi(x[1]):z0?'—':(x[1]>0?'+':'')+mi(x[1]))+'</span></div>'; }).join('')+'</div>';
   if(D.projetos&&D.projetos.length) h+='<div style="'+card+'"><div style="font-weight:600;color:var(--ink);margin-bottom:8px">Projetos a acompanhar mês a mês</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr>'+['Projeto','No lucro (ano)','Indicador mensal e meta'].map(function(c){ return '<th style="text-align:left;padding:6px 8px;color:var(--muted);border-bottom:1px solid var(--line)">'+c+'</th>'; }).join('')+'</tr>'
     +D.projetos.map(function(p){ return '<tr>'+p.map(function(c,i){ return '<td style="padding:6px 8px;border-bottom:1px solid var(--line);color:var(--ink);'+(i===1?'white-space:nowrap':'')+'">'+uEsc(c)+'</td>'; }).join('')+'</tr>'; }).join('')+'</table></div></div>';
   if(D.premissas&&D.premissas.length) h+='<div style="'+card+'"><div style="font-weight:600;color:var(--ink);margin-bottom:8px">Premissas do cenário realista</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">'
@@ -3070,10 +3074,10 @@ function orcRender(){ var host=$('orcContent'); if(!host) return; var D=ORC.dado
   host.querySelectorAll('.orcR').forEach(function(s){ s.onchange=function(){ ORC.g[s.getAttribute('data-k')]=+s.value; var y=window.scrollY; orcRender(); window.scrollTo(0,y); var n=$('orc_'+s.getAttribute('data-k')); if(n) n.focus(); }; });
   // botões − / +: 1 ponto por clique nos controles em % (nos de R$ mil, R$ 10 mil)
   host.querySelectorAll('.orcB').forEach(function(b){ b.onclick=function(){ var k=b.getAttribute('data-k'), s=$('orc_'+k); if(!s) return;
-    var passo=/^(md|nc|rs)$/.test(k)?10:1, v=Math.round((+s.value+(+b.getAttribute('data-d'))*passo)*100)/100;
+    var passo=/^(md|nc|rs|iv)$/.test(k)?10:k==='as'?5:1, v=Math.round((+s.value+(+b.getAttribute('data-d'))*passo)*100)/100;
     v=Math.max(+s.min,Math.min(+s.max,v)); ORC.g[k]=v; var y=window.scrollY; orcRender(); window.scrollTo(0,y); }; });
   host.querySelectorAll('.orcP').forEach(function(b){ b.onclick=function(){ var p=b.getAttribute('data-p'), R=D.realista;
-    ORC.g=p==='base'?ORC_IDS.reduce(function(a,k){ a[k]=0; return a; },{}):Object.assign({},R,p==='vm'?{v:0}:{}); orcRender(); }; });
+    ORC.g=p==='base'?ORC_IDS.reduce(function(a,k){ a[k]=0; return a; },{}):Object.assign(orcNorm(R),p==='vm'?{v:0}:{}); orcRender(); }; });
   $('orcSalvar').onclick=async function(){ D.realista=Object.assign({},ORC.g); KEYS.orc=await encJSON(SESSION.m,D); USERS_DIRTY=true; ORC.msg='Cenário realista atualizado. Publique em Controle de Usuários para guardar de vez.'; orcRender(); };
   $('orcTrocar').onclick=function(e){ e.preventDefault(); ORC.dados=null; ORC.g=null; ORC.msg=''; orcRender(); };
 }
