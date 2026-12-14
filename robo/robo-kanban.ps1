@@ -166,10 +166,10 @@ function Esperar($regex, $seg, $oque) {
   if ($av) { Falha "o Matriz mostrou uma janela '$($av.Value)' por cima (às vezes é falta de conexão com o servidor). Clique em OK nela, confira se o Matriz está funcionando e rode o robô de novo." }
   Falha "não apareceu: $oque (esperei $seg s)." }
 # traz a janela para a frente: o Windows só deixa trocar a janela da frente logo depois de uma tecla, por isso o "Alt" falso antes
-function Frente($j) { for ($n = 0; $n -lt 4; $n++) {
+function Frente($j, [switch]$SemMax) { for ($n = 0; $n -lt 4; $n++) {
     if ([RK]::IsIconic($j.Key)) { [void][RK]::ShowWindow($j.Key, 9); Start-Sleep -Milliseconds 400 }
     [RK]::keybd_event(0x12, 0, 0, 0); [RK]::keybd_event(0x12, 0, 2, 0)
-    [void][RK]::ShowWindow($j.Key, 3); [void][RK]::BringWindowToTop($j.Key); [void][RK]::SetForegroundWindow($j.Key); Start-Sleep -Milliseconds 600
+    [void][RK]::ShowWindow($j.Key, $(if ($SemMax) { 5 } else { 3 })); [void][RK]::BringWindowToTop($j.Key); [void][RK]::SetForegroundWindow($j.Key); Start-Sleep -Milliseconds 600
     if ([RK]::GetForegroundWindow() -eq $j.Key) { return } }
   Log ('aviso: não confirmei a janela da frente (' + $j.Value + ')') }
 
@@ -210,12 +210,17 @@ function Exportar($nomeArq) {
     if ($dlg) { break }
     Teclas '{ESC}' }
   if (-not $dlg) { Falha "a janela 'Salvar como' não abriu para o $nomeArq." }
-  Frente $dlg
+  Frente $dlg -SemMax
   Set-Clipboard -Value $alvo; Teclas '^a'; Teclas '^v'; Teclas '{ENTER}'
   Start-Sleep -Milliseconds 800
-  $conf = Janela '^Confirmar Salvar como$'; if ($conf) { Frente $conf; Teclas '%s' }   # "já existe, substituir?" → Sim
+  $conf = Janela '^Confirmar Salvar como$'; if ($conf) { Frente $conf -SemMax; Teclas '%s' }   # "já existe, substituir?" → Sim
   $info = Esperar '^Informa' 30 "o aviso de arquivo gerado do $nomeArq"
-  Frente $info; Teclas '{ENTER}'
+  # fecha o aviso "gerado com sucesso" (OK); se o Enter não fechar, fecha a janela direto
+  for ($k = 0; $k -lt 6; $k++) {
+    $info = Janela '^Informa'; if (-not $info) { break }
+    if ($k -lt 3) { Frente $info -SemMax; Teclas '{ENTER}' } else { [void][RK]::PostMessage($info.Key, 0x0010, 0, 0) }   # WM_CLOSE
+    Start-Sleep -Milliseconds 700 }
+  if (Janela '^Informa') { Falha "não consegui fechar o aviso de arquivo gerado do $nomeArq (clique em OK e rode de novo)." }
   if (-not (Test-Path $alvo) -or (Get-Item $alvo).LastWriteTime -le $antes) { Falha "o arquivo $nomeArq não foi gravado." }
   Log ("✓ $nomeArq salvo (" + [math]::Round((Get-Item $alvo).Length / 1KB) + ' KB)') }
 
