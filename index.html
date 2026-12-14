@@ -6491,9 +6491,40 @@ function cbTxtCompacto(txt){ var out=[], L=txt.split(/\r?\n/), H=null;
 function cbLerCompacto(txt,M){ var n=0; txt.split('\n').forEach(function(l){ var c=l.split('|'); var k=_cbK(c[0]); if(!k||!c[1]) return; M[k]={ref:c[1].toUpperCase(),cor:c[2]||'',corD:c[3]||'',tam:c[4]||'',desc:''}; n++; }); return n; }
 function kbCbAchar(code){ var k=_cbK(code); if(!k) return null; var a=(KB.cb||{})[k]; if(a) return Object.assign({fonte:'aprendido'},a); var b=KB_CB.map[k]; return b?Object.assign({fonte:'base'},b):null; }
 // linhas do pedido: uma por referência + cor + tamanho (16 = quantidade por posição da grade; nome do tamanho vem da grade do 01)
+// Grade (nome do tamanho por posição T1..T10). 1º a grade da referência no 01; depois a da mesma referência sem o PE;
+// por último: os tamanhos dessa referência na base de códigos de barras, encaixados na grade da Dash que tem exatamente esses tamanhos
+// (a base de códigos não está na ordem da grade, por isso não dá para usar a ordem dela). Testado: 308 de 308 referências do 01 iguais.
+var KB_GRADES_STD=[['34','36','38','40','42','44','46','48','50','52'],['PP','P','M','G','GG','EG','EGG','EXGG','SN'],['0','1','2','3','4','5','6','7','8','SN'],['U','SN'],['PP','P','M','G','GG','EG','EGG','EXGG','3GGG','SN'],['54','56','58','60','62','64','SN'],['46','48','50','52','54','56','58','60','62','64'],['9','10','SN'],['1','2','3','4','5','6','SN'],['40','42','44','46','48','50','52','54','56','58'],['6G','7G','8G','9G','SN'],['68','70','72'],['33','34','35','36','37','38','39','40','41','42']];
+var _KB_GR={sig:'',tam:{},cache:{}};
+function _kbGrTam(){ var sig=(KB_CB.st||'')+':'+(KB_CB.n||0)+':'+Object.keys(KB.cb||{}).length+':'+Object.keys(KB.grade||{}).length; if(_KB_GR.sig===sig) return _KB_GR.tam;
+  var T={}; var add=function(o){ if(!o||!o.ref||!o.tam) return; var r=String(o.ref).toUpperCase(), t=String(o.tam).trim().toUpperCase(); if(!t) return; (T[r]=T[r]||{})[t]=1; };
+  var M=KB_CB.map||{}; for(var k in M) add(M[k]); var A=KB.cb||{}; for(var k2 in A) add(A[k2]);
+  _KB_GR={sig:sig,tam:T,cache:{}}; return T; }
+function kbGradeDe(ref){ var G=KB.grade||{}, r=String(ref||'').toUpperCase(), s=_refSemPE(r), ok=function(g){ return g&&g.some(function(v){ return String(v||'').trim(); }); };
+  if(ok(G[r])) return G[r]; if(ok(G[s])) return G[s];
+  var T=_kbGrTam(); if(_KB_GR.cache[r]!==undefined) return _KB_GR.cache[r];
+  var sz=T[r]||T[s], res=null;
+  if(sz){ var tem=Object.keys(sz).filter(function(t){ return t!=='SN'; }), seqs={}, best=null;
+    Object.keys(G).forEach(function(k){ var g=(G[k]||[]).map(function(v){ return String(v||'').trim().toUpperCase(); }); while(g.length&&!g[g.length-1]) g.pop(); if(g.length){ var key=g.join('|'); seqs[key]=seqs[key]||{g:g,n:0}; seqs[key].n++; } });
+    KB_GRADES_STD.forEach(function(g){ var key=g.join('|'); seqs[key]=seqs[key]||{g:g,n:0}; });
+    Object.keys(seqs).forEach(function(key){ var q=seqs[key], set={}; q.g.forEach(function(t){ if(t!=='SN') set[t]=1; });
+      if(!tem.every(function(t){ return set[t]; })) return; var sobra=Object.keys(set).length-tem.length;
+      if(!best||sobra<best.sobra||(sobra===best.sobra&&q.n>best.n)) best={g:q.g,sobra:sobra,n:q.n}; });
+    if(best) res=best.g; }
+  _KB_GR.cache[r]=res; return res; }
+function kbGradeTab(ref,Q,B){ var g=(kbGradeDe(ref)||[]).map(function(v){ return String(v||'').trim(); }), mx=g.length;
+  while(mx&&!g[mx-1]) mx--; Object.keys(Q).forEach(function(i){ if(+Q[i]>0&&+i+1>mx) mx=+i+1; });
+  var th='border:1px solid var(--line);padding:2px 6px;min-width:30px;text-align:center;font-size:11.5px;font-weight:700;color:var(--muted);background:var(--surface2)',
+      td='border:1px solid var(--line);padding:3px 6px;min-width:30px;text-align:center;font-size:13px;font-weight:700;color:var(--ink)';
+  var h='', q='', b='';
+  for(var i=0;i<mx;i++){ var n=+Q[i]||0, c=B?(+B[i]||0):0, ok=B&&n&&c>=n;
+    h+='<th style="'+th+'">'+uEsc(g[i]||('T'+(i+1)))+'</th>';
+    q+='<td style="'+td+(ok?';background:rgba(78,203,143,.15)':'')+'">'+(n||'')+'</td>';
+    if(B) b+='<td style="'+td+';font-size:11.5px;font-weight:400;color:'+(!n?'var(--muted)':ok?'#4ecb8f':c?'#f5a524':'var(--muted)')+'">'+(n?c:'')+'</td>'; }
+  return '<div style="overflow-x:auto;margin-top:4px"><table style="border-collapse:collapse"><tr>'+(B?'<th style="'+th+';text-align:left">Tam.</th>':'')+h+'</tr><tr>'+(B?'<td style="'+td+';text-align:left;font-size:11.5px;color:var(--muted)">Qtd</td>':'')+q+'</tr>'+(B?'<tr><td style="'+td+';text-align:left;font-size:11.5px;font-weight:400;color:var(--muted)">Bipado</td>'+b+'</tr>':'')+'</table></div>'; }
 function kbObsLinhas(n){ var V=(KB_V16.map||{})[String(n).replace(/\D/g,'')]||[], ag={}, L=[];
   V.forEach(function(v){ var k=(v.ref+'|'+v.cor).toUpperCase(), a=ag[k]||(ag[k]={ref:v.ref,cor:v.cor,corD:v.corD,desc:v.desc,q:[]}); (v.q||[]).forEach(function(q,i){ a.q[i]=(a.q[i]||0)+(+q||0); }); });
-  Object.keys(ag).forEach(function(k){ var a=ag[k], g=(KB.grade||{})[a.ref]; a.q.forEach(function(q,i){ if(q>0) L.push({k:k+'|'+i,it:k,ref:a.ref,cor:a.cor,corD:a.corD,desc:a.desc,pos:i,lab:(g&&g[i])||'',qtd:q}); }); });
+  Object.keys(ag).forEach(function(k){ var a=ag[k], g=kbGradeDe(a.ref); a.q.forEach(function(q,i){ if(q>0) L.push({k:k+'|'+i,it:k,ref:a.ref,cor:a.cor,corD:a.corD,desc:a.desc,pos:i,lab:(g&&g[i])||'',qtd:q}); }); });
   return L; }
 function _refSemPE(r){ return _nzC(r).replace(/^PE(?=[A-Z]{3}\d{4})/,''); }
 function kbBipCasa(pc,L,C){ var cand=L.filter(function(l){ return _refSemPE(l.ref)===_refSemPE(pc.ref)&&(!pc.cor&&!pc.corD||[pc.cor,pc.corD].filter(Boolean).some(function(c){ c=_nzC(c); return c===_nzC(l.cor)||(l.corD&&c===_nzC(l.corD)); })); });
@@ -6513,7 +6544,7 @@ function kbObsItensHTML(n,x,conf,C){ C=C||{}; var L=kbObsLinhas(n);
   var ops=x.ops||(KB._ops||{})[x.n]||[], its={}, ord=[]; L.forEach(function(l){ if(!its[l.it]){ its[l.it]={l:[]}; ord.push(l.it); } its[l.it].l.push(l); });
   var tq=0, tb=0; L.forEach(function(l){ tq+=l.qtd; tb+=Math.min(C[l.k]||0,l.qtd); });
   var html=ord.map(function(k){ var ls=its[k].l, a=ls[0], tot=ls.reduce(function(s,l){ return s+l.qtd; },0), bip=ls.reduce(function(s,l){ return s+Math.min(C[l.k]||0,l.qtd); },0), ok=bip>=tot;
-    var gr=ls.map(function(l){ var c=C[l.k]||0, cp=c>=l.qtd; return '<span style="display:inline-block;border:1px solid '+(cp?'rgba(78,203,143,.6)':'var(--line)')+';background:'+(cp?'rgba(78,203,143,.12)':'transparent')+';border-radius:6px;padding:1px 7px;margin:3px 4px 0 0;font-size:12.5px"><b>'+uEsc(l.lab||('T'+(l.pos+1)))+'</b> × '+l.qtd+' · <span style="color:'+(cp?'#4ecb8f':c?'#f5a524':'var(--muted)')+'">bipado '+c+'</span></span>'; }).join('');
+    var Qg={}, Bg={}; ls.forEach(function(l){ Qg[l.pos]=l.qtd; Bg[l.pos]=Math.min(C[l.k]||0,l.qtd); }); var gr=kbGradeTab(a.ref,Qg,Bg);
     var op=ops.filter(function(o){ return _nzC(o.ref)===_nzC(a.ref)&&(!o.cor||_nzC(o.cor)===_nzC(a.cor)); });
     var opTxt=op.length?op.map(function(o){ return 'OP '+uEsc(o.op)+(o.ok?' ✓':' · '+uEsc((o.fases||[]).map(function(f){ return f.charAt(0)+f.slice(1).toLowerCase(); }).join(', ')||'em produção')); }).join(' · '):'';
     return '<div class="obIt" data-it="'+uEsc(k)+'" style="display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid '+(ok?'rgba(78,203,143,.6)':'var(--line)')+';border-radius:9px;margin-bottom:6px;background:'+(ok?'rgba(78,203,143,.10)':'var(--surface2)')+'">'
@@ -6589,7 +6620,7 @@ function kbObsEditar(n,doArrasto){ var x=KB._todos&&KB._todos[n]; if(!x) return;
   $('obBip').onkeydown=function(ev){ if(ev.key!=='Enter') return; ev.preventDefault(); var code=($('obBip').value||'').trim(); $('obBip').value=''; if(!code) return;
     var pc=kbCbAchar(code); if(pc) conta(pc,code); else if(KB_CB.st==='lendo') msg('Ainda lendo a base de códigos… bipe de novo em instantes.','#f5a524',false); else ensina(code); };
   $('obBipZ').onclick=function(){ if(!confirm('Zerar todas as peças bipadas deste pedido?')) return; B.c={}; bSalva(); redesenha(); msg('Bipagem zerada.','var(--muted)'); foco(); };
-  cbSt(); kbCbLer().then(function(){ cbSt(); });
+  cbSt(); kbCbLer().then(function(){ cbSt(); redesenha(); });
   if(KB_V16.st!=='ok'||!KB.itensLido){ Promise.all([kbV16Ler(),KB.itensLido?null:kbItensLer()]).then(redesenha).catch(function(){}); }
   $('obPular').onclick=fechar; z.onclick=function(e){ if(e.target===z) fechar(); };
   if($('obApagar')) $('obApagar').onclick=function(){ if(!confirm('Apagar os dados de embalagem do pedido #'+n+'?')) return; fechar(); kbObsSalvar(n,null,0); };
@@ -6732,18 +6763,22 @@ function kbItensLer(){ var sg=kbItensSig(); if(KB_ITENS_P&&KB_ITENS_SIG===sg) re
       .then(function(L){ L=L.filter(Boolean); w.postMessage(L,L.map(function(x){ return x.gz||x.buf; })); },function(){ acabou(null); }); });
   return KB_ITENS_P; }
 // itens do pedido pelo 16 (igual à embalagem): referência (clique copia), cor, grade e quantidade
-function kbItens16(n){ var L=kbObsLinhas(n), its={}, ord=[]; L.forEach(function(l){ if(!its[l.it]){ its[l.it]={ref:l.ref,cor:l.cor,corD:l.corD,desc:l.desc,tam:[],qtd:0}; ord.push(l.it); } its[l.it].tam.push([l.lab||('T'+(l.pos+1)),l.qtd]); its[l.it].qtd+=l.qtd; }); return ord.map(function(k){ return its[k]; }); }
+function kbItens16(n){ var L=kbObsLinhas(n), its={}, ord=[]; L.forEach(function(l){ if(!its[l.it]){ its[l.it]={ref:l.ref,cor:l.cor,corD:l.corD,desc:l.desc,tam:[],qtd:0}; ord.push(l.it); } its[l.it].tam.push([l.lab||('T'+(l.pos+1)),l.qtd,l.pos]); its[l.it].qtd+=l.qtd; }); return ord.map(function(k){ return its[k]; }); }
 document.addEventListener('click',function(ev){ var b=ev.target&&ev.target.closest&&ev.target.closest('.kbCpRef'); if(!b) return; ev.preventDefault(); ev.stopPropagation(); var r=b.getAttribute('data-r'), t0=b.innerHTML;
   (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(r):Promise.reject()).then(function(){ b.innerHTML='✓ copiado'; setTimeout(function(){ b.innerHTML=t0; },1200); },function(){ prompt('Copie a referência:',r); }); },true);
-function kbItensHTML(n,x,curto){ var I0=x.I||{}, V=kbItens16(n);
+function kbItensHTML(n,x,curto){ var h=_kbItensHTML(n,x,curto), V=kbItens16(n);
+  if(V.some(function(o){ return o.tam.some(function(t){ return /^T\d+$/.test(t[0]); }); })&&KB_CB.st!=='ok'&&KB_CB.st!=='lendo'&&KB_CB.st!=='sem'){
+    kbCbLer().then(function(){ document.querySelectorAll('[data-kbitens]').forEach(function(el){ var n2=el.getAttribute('data-kbitens'), x2=(KB._todos||{})[n2]||{n:n2}; el.innerHTML=_kbItensHTML(n2,x2); var c2=el.querySelector('#fItensCp'); if(c2) c2.onclick=function(){ kbItensCopiar(n2,x2,c2); }; }); }).catch(function(){}); }
+  return '<div data-kbitens="'+uEsc(n)+'">'+h+'</div>'; }
+function _kbItensHTML(n,x,curto){ var I0=x.I||{}, V=kbItens16(n);
   if(V.length){ var tot=0, th='text-align:left;padding:4px 6px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid var(--line)', td='padding:6px;font-size:12.5px;color:var(--ink);border-bottom:1px solid var(--line);vertical-align:top';
     var cab16='<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="flex:1;font-size:12.5px;color:#e08a6b">↔ Transferência entre CNPJs — itens do pedido</b><button class="ubtn" id="fItensCp" style="padding:4px 9px;font-size:12px">Copiar tudo</button></div>';
     var rows=V.map(function(o){ tot+=o.qtd; return '<tr><td style="'+td+'"><button type="button" class="kbCpRef" data-r="'+uEsc(o.ref)+'" title="Clique para copiar a referência" style="font-family:ui-monospace,Consolas,monospace;font-weight:700;font-size:13px;background:var(--surface2);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:3px 8px;cursor:pointer;user-select:all">'+uEsc(o.ref)+' <span style="font-weight:400;color:var(--muted);font-size:11px">⧉</span></button></td>'
       +'<td style="'+td+'">'+'<button type="button" class="kbCpRef" data-r="'+uEsc(o.cor)+'" title="Clique para copiar o código da cor" style="font-family:ui-monospace,Consolas,monospace;font-weight:700;font-size:12.5px;background:var(--surface2);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:2px 7px;cursor:pointer">'+uEsc(o.cor)+' <span style="font-weight:400;color:var(--muted);font-size:11px">⧉</span></button>'+(o.corD?' <span style="color:var(--muted)">'+uEsc(o.corD)+'</span>':'')+'<div style="font-size:11px;color:var(--muted)">'+uEsc(o.desc||'')+'</div></td>'
-      +'<td style="'+td+'">'+o.tam.map(function(t){ return '<span style="display:inline-block;border:1px solid var(--line);border-radius:6px;padding:1px 7px;margin:0 4px 3px 0;white-space:nowrap"><b>'+uEsc(t[0])+'</b> × '+t[1]+'</span>'; }).join('')+'</td>'
+      +'<td style="'+td+'">'+(function(){ var Q={}; o.tam.forEach(function(t){ Q[t[2]]=t[1]; }); return kbGradeTab(o.ref,Q); })()+'</td>'
       +'<td style="'+td+';text-align:right;font-weight:700">'+o.qtd+'</td></tr>'; }).join('');
     return '<div style="border:1px solid rgba(224,138,107,.45);background:rgba(224,138,107,.07);border-radius:10px;padding:9px 11px">'+cab16+'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="'+th+'">Ref. (clique copia)</th><th style="'+th+'">Cor (clique copia)</th><th style="'+th+'">Grade</th><th style="'+th+';text-align:right">Qtd</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
-      +'<div style="font-size:12px;color:var(--muted);margin-top:5px;text-align:right">'+V.length+' ite'+(V.length===1?'m':'ns')+' · <b style="color:var(--ink)">'+tot+' peça'+(tot===1?'':'s')+'</b> · fonte: 16 Vendas por ref'+(V.some(function(o){ return o.tam.some(function(t){ return /^T\d+$/.test(t[0]); }); })?' · T1, T2… = posição da grade (a referência não está no 01)':'')+'</div></div>'; }
+      +'<div style="font-size:12px;color:var(--muted);margin-top:5px;text-align:right">'+V.length+' ite'+(V.length===1?'m':'ns')+' · <b style="color:var(--ink)">'+tot+' peça'+(tot===1?'':'s')+'</b> · fonte: 16 Vendas por ref'+(V.some(function(o){ return o.tam.some(function(t){ return /^T\d+$/.test(t[0]); }); })?' · T1, T2… = posição da grade (tamanho não achado no 01 nem na base de códigos de barras)':'')+'</div></div>'; }
   if(KB_V16.st!=='ok'&&KB_V16.st!=='sem'&&KB_V16.st!=='erro') return '<div style="border:1px solid rgba(224,138,107,.45);background:rgba(224,138,107,.07);border-radius:10px;padding:9px 11px;font-size:12.5px;color:var(--muted)">↔ Transferência entre CNPJs — carregando os itens do pedido (16 Vendas por ref)…</div>';
   return kbItensHTML01(n,x,curto); }
 function kbItensHTML01(n,x,curto){ var nk=String(n).replace(/\D/g,''), L=(KB.itens||{})[nk], snap=false; if(!(L&&L.length)&&(KB.itensSnap||{})[n]){ L=KB.itensSnap[n]; snap=true; } var I=x.I||{};
