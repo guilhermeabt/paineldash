@@ -6596,6 +6596,8 @@ function kbObsEditar(n,doArrasto){ var x=KB._todos&&KB._todos[n]; if(!x) return;
   $('obSalvar').onclick=function(){ var q=Math.round(+$('obQ').value||0), t='CX'; // embalagem é sempre em caixa
      if(q<1){ $('obErr').textContent='Informe quantos volumes.'; return; }
     var L=kbObsLinhas(n), falta=L.filter(function(l){ return (B.c[l.k]||0)<l.qtd; }), fTxt=falta.map(function(l){ return l.ref+' '+(l.corD||l.cor)+' '+(l.lab||('T'+(l.pos+1)))+' ('+(B.c[l.k]||0)+' de '+l.qtd+')'; });
+    var nBip=Object.keys(B.c||{}).reduce(function(a,k){ return a+(+B.c[k]||0); },0);
+    if(L.length&&!nBip&&KB_CB.st==='ok'){ $('obErr').textContent='Nenhuma peça foi bipada. Bipe as peças antes de fechar a embalagem — fechar a embalagem manda o pedido para "Aguardando etiqueta / coleta".'; foco(); return; }
     if(!L.length){ if(!confirm('Não consegui conferir as peças (os itens do pedido não carregaram).\n\nFechar a embalagem assim mesmo?')) return; }
     else if(falta.length){ if(!confirm('⚠ Está faltando peça:\n\n'+fTxt.map(function(t){ return '  • '+t; }).join('\n')+'\n\nÉ isso mesmo? Você confirma fechar a embalagem com peça faltando?')) { foco(); return; }
       if(val('obP')!=='1'){ var rp=z.querySelector('input[name="obP"][value="1"]'); if(rp) rp.checked=true; }
@@ -7042,6 +7044,25 @@ async function kbObsSalvar(n,val,tent){ var key=_kbKey(); if(!key||!ghToken()) r
   finally{ KB_SYNC=false; }
   if(outra){ if(cbN) val.cbNovos=cbN; return kbObsSalvar(n,val,tent+1); }
   kbRender(); setTimeout(function(){ if(KB.salvo&&KB.salvo.ok){ KB.salvo=null; kbRender(); } },4000); }
+// Reabrir embalagem: tira a "embalagem fechada" do pedido (guarda em obsAnt, com quem e quando) e ele volta para "Em processo de embalagem". NF/faturamento não mudam.
+async function kbEmbReabrir(L,motivo,tent){ var key=_kbKey(); if(!key||!ghToken()) return; tent=tent||0; var por=(current&&current.name)||currentUserKey||'';
+  if(!tent){ L.forEach(function(n){ var _x=(KB._todos||{})[n]||{}; kbHistAdd({n:n,cli:_x.cli,tipo:'emb',area:'Embalagem',quem:por,acao:'reaberta',det:'Voltou para Em embalagem'+(motivo?' — '+motivo:'')+'. NF mantida.'}); kbSujo('obs',n,null); if(KB.obs) delete KB.obs[n]; }); KB.salvo={ok:true,t:'Reabrindo a embalagem…'}; kbRender(); }
+  while(KB_SYNC) await new Promise(function(r){ setTimeout(r,400); });
+  KB_SYNC=true; var outra=false;
+  try{ var r=await _kbLerRemoto(), g=r.g, agora=Date.now(); g.obs=g.obs||{}; g.obsAnt=g.obsAnt||{};
+    L.forEach(function(n){ var o=g.obs[n]; if(!o) return; g.obsAnt[n]=Object.assign({},o,{reab:agora,reabPor:por,reabMotivo:motivo||''}); delete g.obs[n]; });
+    var _hf=_kbHistFlush(g);
+    var bl=await gh('/git/blobs',{method:'POST',body:{content:JSON.stringify(await encJSON(key,g)),encoding:'utf-8'}});
+    var body={tree:[{path:KB_PATH,mode:'100644',type:'blob',sha:bl.sha}]}; if(r.sha) body.base_tree=(await gh('/git/commits/'+r.sha)).tree.sha;
+    var tr=await gh('/git/trees',{method:'POST',body:body});
+    var nc=await gh('/git/commits',{method:'POST',body:{message:'Kanban: embalagem reaberta '+L.join(', ')+' ('+por+')',tree:tr.sha,parents:r.sha?[r.sha]:[]}});
+    try{ await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); }
+    catch(e){ if(e.status===422&&tent<3) outra=true; else throw e; }
+    if(!outra){ KB.hist=g.hist; _kbHistOk(_hf,g); KB.obs=g.obs; KB.mov=g.mov; KB.salvo={ok:true,t:'✓ Pedido'+(L.length>1?'s':'')+' #'+L.join(', #')+' de volta em "Em processo de embalagem". A NF continua lançada.'}; } }
+  catch(e){ KB.salvo={ok:false,t:'Não consegui reabrir a embalagem ('+((e&&e.message)||e)+'). Tente de novo.'}; }
+  finally{ KB_SYNC=false; }
+  if(outra) return kbEmbReabrir(L,motivo,tent+1);
+  kbRender(); setTimeout(function(){ if(KB.salvo&&KB.salvo.ok){ KB.salvo=null; kbRender(); } },5000); }
 /* ===== Histórico de movimentações: tudo o que se faz no Kanban (arrastar, embalagem, faturamento, NF, alertas, backup).
    Guardado em exp/kanban.json (g.hist, cifrado, vale para todos). Vai no backup na aba "Movimentação". */
 var KB_FASE={producao:'A sair: em produção',pronto:'Pronto para envio',emb:'Em embalagem',env:'Enviado',etq:'Aguardando etiqueta / coleta',ret:'Pronto para retirada'};
@@ -7245,7 +7266,7 @@ function kbVisaoMontar(){ var T=KB._todos||{}, R=KB.pedRep||{}, out=[], lim=Date
     out.push({n:String(x.n),cli:x.cli||'',f:f,ent:x.data?_calISO(x.data):'',pe:(x.pe||(x.I||{}).pe)?1:0,tr:String((nfF&&nfF.envio)||x.modo||x.transp||(x.I||{}).transp||'').trim(),nf:nf,ra:String((D&&(D.rastreio||(D.retirada?'retirado'+(D.quemRet?' por '+D.quemRet:''):'')))||x.rastr||'').trim(),sa:sai?_calISO(sai):'',rep:R[String(x.n).replace(/\D/g,'')]||'',ju:((KB.just||{})[k]||{}).m||''}); });
   return out; }
 // versão do código que monta a TV: um computador com o painel antigo aberto não sobrescreve a TV — ele se recarrega
-var KB_CV=8;
+var KB_CV=9;
 async function kbVisaoPublicar(forca){ var key=_kbKey(); if(!key||!ghToken()||KB_VIS.busy||PUB.loading) return;
   var vk=KB.viewKey; if(!vk) return; // sem link criado ainda: nada a publicar
   var ped=kbVisaoMontar(); if(!ped.length) return; var hash=JSON.stringify(ped).length+':'+ped.map(function(p){ return p.n+p.f+p.nf+p.ra; }).join('').length+':'+JSON.stringify(KB_VIS.agora);
@@ -7980,6 +8001,10 @@ function kbSnapGuardar(o){ try{ var lim=Date.now()-120*864e5; Object.keys(o).for
 function kbMover(n,para){ var x=KB._todos&&KB._todos[n]; if(!x) return; var atual=x._auto||(x._mov?x._mov.para:x._o); if(atual===para) return;
   if(para==='etq'||para==='ret'){ KB.salvo={ok:false,t:para==='ret'?'"Prontos para retirada" vem sozinho: quando o faturamento marca RETIRADA e a NF foi lançada.':'"Aguardando etiqueta / coleta" vem sozinho: quando o pedido tem NF e a embalagem foi fechada.'}; kbRender(); return; }
   if(para==='env'&&(x._auto==='etq'||x._auto==='ret')){ kbQuem('desp',n,function(){ kbDespEditar(n); },true); return; }
+  if(x._auto==='etq'&&para==='emb'){ if(!kbPodeMover()){ alert('Para mover os cartões, este computador precisa do token do GitHub. Fale com o administrador.'); return; }
+    if(!(KB.obs||{})[n]){ KB.salvo={ok:false,t:'O pedido #'+n+' não tem embalagem fechada para reabrir.'}; kbRender(); return; }
+    if(!confirm('Voltar o pedido #'+n+' para "Em processo de embalagem"?\n\nA embalagem fechada é reaberta (o registro antigo fica guardado no histórico). A nota fiscal e o faturamento não mudam.')) return;
+    kbEmbReabrir([n],'voltou para Em embalagem (arrastado de Aguardando etiqueta)'); return; }
   if(!kbPodeSoltar(n,para)){ KB.salvo={ok:false,t:(para==='producao'?'"A sair: em produção"':'"Prontos para envio"')+' vem só dos relatórios.'}; kbRender(); return; }
   if(!kbPodeMover()){ alert('Para mover os cartões, este computador precisa do token do GitHub. Fale com o administrador.'); return; }
   if(x._o==='producao'&&(para==='emb'||para==='env')&&!kbMover._ok){ // confere OPs e NF antes de mover
