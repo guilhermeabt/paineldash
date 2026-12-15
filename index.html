@@ -315,9 +315,14 @@ html[data-tema="claro"] img.logo-inv{filter:invert(1)}
 [contenteditable]:focus-visible{outline:2px solid var(--f-blue);outline-offset:2px}
 :focus:not(:focus-visible){outline:none}
 
+/* ===== Kanban: cartão que acabou de chegar numa coluna */
+@keyframes kbChegou{0%{outline-color:var(--f-green);background-color:rgba(78,203,143,.16)}100%{outline-color:transparent}}
+.kbCard.kbChegou{outline:2px solid transparent;outline-offset:2px;animation:kbChegou 1.6s ease-out both}
+
 /* ===== Quem pediu "reduzir movimento" no sistema: sem deslizar nem pulsar */
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+  .kbCard.kbChegou{animation:none!important;outline-color:var(--f-green)}
 }
 </style>
 </head>
@@ -6222,6 +6227,21 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
   host.querySelectorAll('.kbIncBtn').forEach(function(b){ b.addEventListener('click',function(ev){ ev.stopPropagation(); kbIncAbrir(b.getAttribute('data-n')); }); });
   host.querySelectorAll('.kbJuBtn').forEach(function(b){ b.addEventListener('click',function(ev){ ev.stopPropagation(); kbJustEditar(b.getAttribute('data-n')); }); });
   KB._ops=OPS; host.querySelectorAll('.kbCard').forEach(function(c){ c.addEventListener('click',function(){ kbDetalhe(c.getAttribute('data-n')); }); });
+  try{ kbChegadas(host); }catch(e){} // só visual: nunca atrapalha o Kanban
+}
+// cartão que chegou numa coluna (movido aqui, por outra pessoa ou pelo robô): um realce rápido no lugar de chegada.
+// Compara com o desenho anterior; filtros e busca não contam (o cartão não mudou de coluna). Só visual: não grava nada.
+function kbChegadas(host){ var agora=Date.now(), ant=KB._colAnt, nova={}, DUR=1600;
+  host.querySelectorAll('.kbCol').forEach(function(col){ var c=col.getAttribute('data-c');
+    col.querySelectorAll('.kbCard').forEach(function(el){ var n=el.getAttribute('data-n'); if(n) nova[n]=c; }); });
+  if(ant&&KB._colAntVisao===KB.visao){ KB._chegou=KB._chegou||{};
+    Object.keys(nova).forEach(function(n){ if(ant[n]&&ant[n]!==nova[n]) KB._chegou[n]=agora; }); }
+  KB._colAnt=nova; KB._colAntVisao=KB.visao;
+  var ch=KB._chegou||{};
+  Object.keys(ch).forEach(function(n){ var t=agora-ch[n]; if(t>=DUR){ delete ch[n]; return; }
+    host.querySelectorAll('.kbCard').forEach(function(el){ if(el.getAttribute('data-n')!==n) return;
+      el.style.animationDelay=(-t)+'ms'; el.classList.add('kbChegou');
+      setTimeout(function(){ el.classList.remove('kbChegou'); el.style.animationDelay=''; },DUR-t); }); });
 }
 // backup do Kanban em Excel: tudo o que o Kanban sabe (sem filtros), para guardar fora do painel
 function kbBackupWB(){ var T=KB._todos||{}, NOME={producao:'A sair: em produção',pronto:'Pronto para envio',emb:'Em embalagem',env:'Enviado'};
