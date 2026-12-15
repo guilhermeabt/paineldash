@@ -219,6 +219,10 @@
 .ckrow:hover{background:var(--elev)}
 .ubtn{background:var(--elev);border:1px solid var(--line);color:var(--ink);padding:5px 10px;border-radius:var(--r-sm);cursor:pointer;font-size:12px}
 .ubtn.danger{color:var(--danger)}
+/* estilos que se repetiam escritos direto no código: agora um lugar só */
+.btnOk{background:var(--f-green);color:#0c241a;border:none;font-weight:600;cursor:pointer}
+.pgTit{margin:0 0 4px;color:var(--ink);font-weight:600}
+.backMod{background:none;border:1px solid var(--line);color:var(--muted);padding:8px 14px;border-radius:var(--r-sm);cursor:pointer}
 #modUsers input,#modUsers select{background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:var(--r-sm);padding:7px 9px;font-family:inherit}
 #usersTbody td{padding:6px;border-bottom:1px solid var(--line)}
 
@@ -374,7 +378,7 @@ html[data-tema="claro"] img.logo-inv{filter:invert(1)}
 </div>
 <div id="modProd" style="display:none;min-height:100vh;flex-direction:column">
   <header style="display:flex;align-items:center;gap:14px;padding:12px 20px;border-bottom:1px solid var(--line)">
-    <button class="backMod" style="background:none;border:1px solid var(--line);color:var(--muted);padding:8px 14px;border-radius:8px;cursor:pointer">&larr; Módulos</button>
+    <button class="backMod">&larr; Módulos</button>
     <div style="flex:1"><span class="logo-dash" style="font-size:20px">Dash<sup>&reg;</sup></span><span class="subtag" style="color:var(--muted);margin-left:8px;font-size:12px;text-transform:uppercase;letter-spacing:1px">Programação da Produção</span></div>
     <button class="logout" id="prodLogout">Sair</button>
   </header>
@@ -385,7 +389,7 @@ html[data-tema="claro"] img.logo-inv{filter:invert(1)}
 </div>
 <div id="modGest" style="display:none;min-height:100vh;flex-direction:column">
   <header style="display:flex;align-items:center;gap:14px;padding:12px 20px;border-bottom:1px solid var(--line)">
-    <button class="backMod" style="background:none;border:1px solid var(--line);color:var(--muted);padding:8px 14px;border-radius:8px;cursor:pointer">&larr; Módulos</button>
+    <button class="backMod">&larr; Módulos</button>
     <div style="flex:1"><span class="logo-dash" style="font-size:20px">Dash<sup>&reg;</sup></span><span class="subtag" style="color:var(--muted);margin-left:8px;font-size:12px;text-transform:uppercase;letter-spacing:1px">Gestão</span></div>
     <button class="logout" id="gestLogout">Sair</button>
   </header>
@@ -396,7 +400,7 @@ html[data-tema="claro"] img.logo-inv{filter:invert(1)}
 </div>
 <div id="modOrc" style="display:none;min-height:100vh">
   <header style="display:flex;align-items:center;gap:14px;padding:12px 20px;border-bottom:1px solid var(--line)">
-    <button class="backMod" style="background:none;border:1px solid var(--line);color:var(--muted);padding:8px 14px;border-radius:8px;cursor:pointer">&larr; Módulos</button>
+    <button class="backMod">&larr; Módulos</button>
     <div style="flex:1"><span class="logo-dash" style="font-size:20px">Dash<sup>&reg;</sup></span><span class="subtag" style="color:var(--muted);margin-left:8px;font-size:12px;text-transform:uppercase;letter-spacing:1px">Orçamento 2027</span></div>
     <button class="logout" id="orcLogout">Sair</button>
   </header>
@@ -404,7 +408,7 @@ html[data-tema="claro"] img.logo-inv{filter:invert(1)}
 </div>
 <div id="modUsers" style="display:none;min-height:100vh;padding:28px;max-width:1000px;margin:0 auto">
   <div style="display:flex;align-items:center;gap:14px;margin-bottom:20px">
-    <button class="backMod" style="background:none;border:1px solid var(--line);color:var(--muted);padding:8px 14px;border-radius:8px;cursor:pointer">&larr; Módulos</button>
+    <button class="backMod">&larr; Módulos</button>
     <h2 style="margin:0;color:var(--ink);font-weight:600">Controle de Usuários</h2>
   </div>
   <div id="secBox" style="margin-bottom:18px"></div>
@@ -420,7 +424,7 @@ html[data-tema="claro"] img.logo-inv{filter:invert(1)}
   </div>
   <div style="margin-top:22px;border-top:1px solid var(--line);padding-top:16px">
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <button id="publishUsersBtn" style="background:var(--f-green);border:none;color:#0c241a;font-weight:600;padding:10px 18px;border-radius:9px;cursor:pointer">&#9729; Publicar alterações</button>
+      <button id="publishUsersBtn" class="btnOk" style="padding:10px 18px;border-radius:9px;cursor:pointer">&#9729; Publicar alterações</button>
       <span id="uDirty" style="display:none;color:var(--f-amber);font-size:13px">há alterações ainda não publicadas — os outros usuários só veem depois de publicar</span>
     </div>
     <div id="publishStatus" style="font-size:13px;margin-top:10px;min-height:16px"></div>
@@ -442,7 +446,7 @@ html[data-tema="claro"] img.logo-inv{filter:invert(1)}
 
 <div id="modFaccao" style="display:none;min-height:100vh;padding:28px;max-width:1000px;margin:0 auto">
   <div style="display:flex;align-items:center;gap:14px;margin-bottom:8px">
-    <button class="backMod" style="background:none;border:1px solid var(--line);color:var(--muted);padding:8px 14px;border-radius:8px;cursor:pointer">&larr; Módulos</button>
+    <button class="backMod">&larr; Módulos</button>
     <h2 style="margin:0;color:var(--ink);font-weight:600">Fechamento da Facção</h2>
   </div>
   <p style="color:var(--muted);margin:0 0 20px;font-size:13.5px">Confere o fechamento do beneficiador contra os romaneios (Ordens de Serviço) enviados: totais e OPs enviadas que não foram cobradas.</p>
@@ -461,7 +465,7 @@ html[data-tema="claro"] img.logo-inv{filter:invert(1)}
     </div>
   </div>
   <div style="margin-top:20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
-    <button id="fcGo" style="background:var(--f-green);border:none;color:#0c241a;font-weight:600;padding:11px 22px;border-radius:9px;cursor:pointer;font-size:14px">Conciliar</button>
+    <button id="fcGo" class="btnOk" style="padding:11px 22px;border-radius:9px;cursor:pointer;font-size:14px">Conciliar</button>
     <button id="fcClear" class="ubtn">Limpar tudo</button>
     <span id="fcStat" style="font-size:13px;color:var(--muted)"></span>
   </div>
@@ -475,7 +479,7 @@ html[data-tema="claro"] img.logo-inv{filter:invert(1)}
 <div id="procZoom" style="display:none;position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.92);overflow:auto;cursor:zoom-out"></div>
 <div id="modEstoque" style="display:none;min-height:100vh;padding:24px 16px;max-width:780px;margin:0 auto;box-sizing:border-box">
   <div style="display:flex;align-items:center;gap:14px;margin-bottom:6px;flex-wrap:wrap">
-    <button class="backMod" style="background:none;border:1px solid var(--line);color:var(--muted);padding:8px 14px;border-radius:8px;cursor:pointer">&larr; Módulos</button>
+    <button class="backMod">&larr; Módulos</button>
     <h2 style="margin:0;color:var(--ink);font-weight:600">Localização do Estoque</h2>
   </div>
   <div id="estSub" style="color:var(--muted);font-size:13px;margin-bottom:12px"></div>
@@ -490,7 +494,7 @@ html[data-tema="claro"] img.logo-inv{filter:invert(1)}
     <button id="estMic" class="ubtn" style="padding:0 16px;font-size:15px">🎤 Falar</button>
     <button id="estFotoBtn" class="ubtn" style="padding:0 16px;font-size:15px">📷 Foto</button>
     <input id="estFoto" type="file" accept="image/*" style="display:none">
-    <button id="estGoBtn" style="background:var(--f-green);border:none;color:#0c241a;font-weight:600;padding:0 20px;border-radius:10px;cursor:pointer;font-size:15px;min-height:48px">Buscar</button>
+    <button id="estGoBtn" class="btnOk" style="padding:0 20px;border-radius:10px;cursor:pointer;font-size:15px;min-height:48px">Buscar</button>
   </div>
   <div style="color:var(--muted);font-size:12px;margin-top:8px">Pode digitar com ou sem a cor: “CLF0710 preto”, “BLF0077”, “polo branca”, “calça cecilia”. Ou um número: OP “61140”, pedido do Matriz “907862”, pedido do site “#3445” — ou tire uma 📷 foto do pedido/OP.</div>
   <div id="estRes"></div>
@@ -501,7 +505,7 @@ html[data-tema="claro"] img.logo-inv{filter:invert(1)}
     <div style="color:var(--muted);font-size:12.5px;margin-bottom:8px;line-height:1.6">OP: <b>61140</b> · pedido do Matriz: <b>907862</b> · pedido do site: <b>#3445</b> · ou a peça: <b>CLF0710 preto 42 2</b> (referência, cor, tamanho e quantidade)</div>
     <textarea id="estRotaTxt" rows="6" placeholder="61140&#10;907862&#10;#3445&#10;CLF0710 preto 42 2" style="width:100%;box-sizing:border-box;font-size:16px;padding:12px;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:10px;resize:vertical"></textarea>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-      <button id="estRotaGo" style="background:var(--f-green);border:none;color:#0c241a;font-weight:600;padding:0 20px;border-radius:10px;cursor:pointer;font-size:15px;min-height:46px">Gerar rota</button>
+      <button id="estRotaGo" class="btnOk" style="padding:0 20px;border-radius:10px;cursor:pointer;font-size:15px;min-height:46px">Gerar rota</button>
       <button id="estRotaPdf" class="ubtn" style="padding:0 16px;font-size:15px;display:none">🖨 Imprimir / PDF</button>
       <button id="estRotaLimpar" class="ubtn" style="padding:0 16px;font-size:15px">Limpar</button>
     </div>
@@ -1593,7 +1597,7 @@ function renderSecBox(){
   var box='border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.5;';
   if(!cryptoOn()){
     b.innerHTML='<div style="'+box+'background:rgba(224,150,45,.08);border:1px solid rgba(224,150,45,.45);color:var(--ink)"><b>&#128275; Proteção dos dados desativada.</b> As senhas ficam visíveis no código do painel e não dá para publicar os dados da Base. Ative a proteção: você define sua nova senha, recebe um código de recuperação e depois cadastra senhas novas para cada pessoa.'
-      +'<div style="margin-top:10px"><button class="ubtn" id="secActivate" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">&#128274; Ativar proteção</button></div></div>';
+      +'<div style="margin-top:10px"><button class="ubtn btnOk" id="secActivate">&#128274; Ativar proteção</button></div></div>';
     $('secActivate').onclick=openActivateForm; return;
   }
   var leg=legacyUsers();
@@ -1613,7 +1617,7 @@ function openActivateForm(){
     +'<div style="font-size:12px;color:var(--muted);line-height:1.45">Defina a <b>sua</b> nova senha de administrador (mínimo 12 caracteres). As senhas dos outros você cadastra em seguida, editando cada usuário.</div>'
     +'<label style="font-size:12px;color:var(--muted)">Sua nova senha'+pwInputHtml('actPass','mínimo 12 caracteres')+'</label>'
     +'<div id="actErr" style="color:var(--danger);font-size:12px;min-height:14px"></div>'
-    +'<div style="display:flex;gap:8px"><button class="ubtn" id="actGo" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">Ativar</button><button class="ubtn" id="actCancel">Cancelar</button></div></div>';
+    +'<div style="display:flex;gap:8px"><button class="ubtn btnOk" id="actGo">Ativar</button><button class="ubtn" id="actCancel">Cancelar</button></div></div>';
   wireGen(f);
   $('actCancel').onclick=function(){ f.innerHTML=''; };
   $('actGo').onclick=async function(){ var p=$('actPass').value, pr=pwProblem(p); if(pr){ $('actErr').textContent=pr; return; }
@@ -1629,7 +1633,7 @@ function showRecoveryCode(code,myPass){
     +'<div id="rcCode" style="font-family:ui-monospace,Consolas,monospace;font-size:17px;letter-spacing:1px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;text-align:center;user-select:all">'+uEsc(code)+'</div>'
     +(myPass?'<div style="font-size:12px;color:var(--muted)">Sua nova senha: <b style="color:var(--ink);user-select:all">'+uEsc(myPass)+'</b> — use-a no próximo login.</div>':'')
     +'<label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="rcOk"> Guardei o código em local seguro</label>'
-    +'<button class="ubtn" id="rcDone" disabled style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">Continuar</button>'
+    +'<button class="ubtn btnOk" id="rcDone" disabled>Continuar</button>'
     +'<div style="font-size:12px;color:var(--muted)">Depois: edite cada usuário, defina uma nova senha e clique em <b>Publicar alterações</b>.</div></div>';
   $('rcOk').onchange=function(){ $('rcDone').disabled=!this.checked; };
   $('rcDone').onclick=function(){ f.innerHTML=''; renderUsers(); };
@@ -1690,7 +1694,7 @@ function openUserForm(key){
      +panels.filter(function(pk){ return pk!=='expedicao'; }).map(function(pk){var on=Array.isArray(u.panels)&&u.panels.indexOf(pk)>=0; return '<label style="font-size:12px;color:var(--ink)"><input type="checkbox" class="ufp" value="'+pk+'" '+(on?'checked':'')+'> '+uEsc(panelName(pk))+'</label>';}).join('')
    +'</div>'
    +'<div id="ufErr" style="color:var(--danger);font-size:12px;min-height:14px"></div>'
-   +'<div style="display:flex;gap:8px"><button class="ubtn" id="ufSave" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">Salvar</button><button class="ubtn" id="ufCancel">Cancelar</button></div>'
+   +'<div style="display:flex;gap:8px"><button class="ubtn btnOk" id="ufSave">Salvar</button><button class="ubtn" id="ufCancel">Cancelar</button></div>'
    +'</div>';
   $('userForm').innerHTML=html; wireGen($('userForm'));
   function sync(){var a=$('ufAdmin').checked; document.querySelectorAll('#ufMods .ufm,#ufExp,#ufExpK,#ufEstMov').forEach(function(c){c.disabled=a; if(a&&c.id!=='ufEstMov')c.checked=true;}); $('ufOrc').checked=a; $('ufMods').style.opacity=a?0.5:1;
@@ -3039,13 +3043,13 @@ function orcCalc(o){ var B=ORC.dados.base, R1=B.R0*(1+o.v/100), R2=R1*(1+o.inP/1
   return {R:R2,F:F,L:R2-(B.TX+o.t/100)*R2-B.MP*R1*(1-o.mp/100)-B.FC*R1*(1-o.fc/100)-B.OUT*R1-F-B.OT}; }
 function orcRender(){ var host=$('orcContent'); if(!host) return; var D=ORC.dados;
   var inp='background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 10px;font-size:14px', card='background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px';
-  var h='<h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Orçamento 2027</h2>';
+  var h='<h2 class="pgTit">Orçamento 2027</h2>';
   if(ORC.msg) h+='<div style="margin:0 0 12px;padding:8px 12px;border-radius:8px;background:rgba(224,150,45,.12);border:1px solid rgba(224,150,45,.45);color:var(--f-amber);font-size:13px">'+uEsc(ORC.msg)+'</div>';
   if(ORC.erro) h+='<div style="margin:0 0 12px;color:var(--danger);font-size:13px">'+uEsc(ORC.erro)+'</div>';
   if(!D){ host.innerHTML=h+'<div style="'+card+'"><div style="font-weight:600;color:var(--ink);margin-bottom:6px">Carregar os números do orçamento</div>'
       +'<div style="color:var(--muted);font-size:13px;line-height:1.5;margin-bottom:10px">Os números ficam cifrados com a sua chave de administrador — o código do site não guarda nenhum valor. Cole aqui o <b>código do orçamento</b> que o Claude te passou e clique em Guardar. Depois publique em Controle de Usuários.</div>'
       +'<textarea id="orcCod" rows="5" style="'+inp+';width:100%;box-sizing:border-box;font-family:monospace;font-size:12px" placeholder="Cole o código aqui"></textarea>'
-      +'<div style="margin-top:10px"><button class="ubtn" id="orcGuardar" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">Guardar cifrado</button></div></div>';
+      +'<div style="margin-top:10px"><button class="ubtn btnOk" id="orcGuardar">Guardar cifrado</button></div></div>';
     $('orcGuardar').onclick=function(){ orcGuardar($('orcCod').value); }; return; }
   var g=ORC.g, B=D.base, nf=function(x,d){ return x.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}); }, mi=function(x){ return (x<0?'−':'')+'R$ '+nf(Math.abs(x),2)+' mi'; };
   var sg=function(x,d){ return (x>0?'+':x<0?'−':'')+nf(Math.abs(x),d==null?1:d).replace(/,0$/,'')+'%'; };
@@ -3279,9 +3283,9 @@ function renderInputArquivos(){
     +rw('benefFile','benefFileSt','08 \u2014 Acompanhamento de Beneficiador','Fase e datas por beneficiador \u2014 data de corte','.txt,.xls,.xlsx',(window.__PROG_BENEF||[]).length>0,(window.__PROG_BENEF||[]).length+' linhas')
     +rw('tecFileIn','tecFileInSt','Cadastro Oficial de Tecidos','Coluna Código — Auditoria 9.2','.txt,.xls,.xlsx',kcnt(window.__TEC_OFICIAL)>0,kcnt(window.__TEC_OFICIAL)+' tecidos');
   host.innerHTML='<div style="max-width:860px">'
-   +'<h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Input de arquivos</h2>'
+   +'<h2 class="pgTit">Input de arquivos</h2>'
    +'<p style="color:var(--muted);margin:0 0 14px">Suba os arquivos das análises de produção. Pode subir um a um ou apontar uma pasta.</p>'
-   +'<div style="margin:0 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="progFolderBtn" class="ubtn">📁 Selecionar pasta</button><button id="progRefresh" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">↻ Atualizar análises</button><button id="clrAll" class="ubtn">Limpar tudo</button><input type="file" id="progFolder" webkitdirectory multiple style="display:none"></div>'
+   +'<div style="margin:0 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="progFolderBtn" class="ubtn">📁 Selecionar pasta</button><button id="progRefresh" class="ubtn btnOk">↻ Atualizar análises</button><button id="clrAll" class="ubtn">Limpar tudo</button><input type="file" id="progFolder" webkitdirectory multiple style="display:none"></div>'
    +'<div style="color:var(--muted);font-size:12px;margin:0 0 14px">A pasta é lida localmente; cada arquivo vai pro input certo pelo nome.</div>'
    +'<table style="width:100%;border-collapse:collapse;border:1px solid var(--line);border-radius:10px;overflow:hidden"><thead><tr style="color:var(--muted);text-align:left;font-size:12px;background:var(--surface2)"><th style="padding:8px 10px">Arquivo</th><th style="padding:8px 10px">Situação</th><th style="padding:8px 10px;text-align:right">Ação</th></tr></thead><tbody>'+rows+'</tbody></table>'
    +'</div>';
@@ -3433,10 +3437,10 @@ function _pedSelListModal(titulo){
     body='<div style="max-width:520px"><h2 style="margin:0 0 8px;color:var(--ink);font-weight:600">'+titulo+'</h2>'
       +'<div style="color:var(--f-amber);padding:18px;border:1px dashed var(--line);border-radius:10px">Suba o arquivo <b>Pedidos Selecionados Quarta</b> no passo 1 da aba Quarta-feira.</div></div>';
   } else {
-    body='<div style="max-width:620px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">'+titulo+'</h2>'
+    body='<div style="max-width:620px"><h2 class="pgTit">'+titulo+'</h2>'
       +'<p style="color:var(--muted);margin:0 0 12px;font-size:13px">'+peds.length+' pedidos do arquivo de quarta, formatados para colar na consulta do Matriz. Copie e cole.</p>'
       +'<textarea id="soTxt" readonly style="width:100%;height:120px;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:10px;font-family:monospace;font-size:13px;box-sizing:border-box;resize:vertical">'+txt+'</textarea>'
-      +'<div style="margin-top:10px;display:flex;align-items:center;gap:10px"><button id="soCopy" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">Copiar</button><span id="soOk" style="display:none;color:var(--f-green);font-size:13px">✓ copiado</span></div></div>';
+      +'<div style="margin-top:10px;display:flex;align-items:center;gap:10px"><button id="soCopy" class="ubtn btnOk">Copiar</button><span id="soOk" style="display:none;color:var(--f-green);font-size:13px">✓ copiado</span></div></div>';
   }
   var m=openProgModal(body, null);
   _wireCopy(m,'soCopy','soTxt','soOk');
@@ -3445,7 +3449,7 @@ function openMichelleModal(){
   var txt='Michelle, bom dia, as OPs já foram emitidas.';
   var body='<div style="max-width:560px"><h2 style="margin:0 0 12px;color:var(--ink);font-weight:600">Aviso para a Michelle</h2>'
     +'<textarea id="miTxt" readonly style="width:100%;height:80px;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:10px;font-size:14px;box-sizing:border-box;resize:vertical">'+txt+'</textarea>'
-    +'<div style="margin-top:10px;display:flex;align-items:center;gap:10px"><button id="miCopy" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">Copiar</button><span id="miOk" style="display:none;color:var(--f-green);font-size:13px">✓ copiado</span></div></div>';
+    +'<div style="margin-top:10px;display:flex;align-items:center;gap:10px"><button id="miCopy" class="ubtn btnOk">Copiar</button><span id="miOk" style="display:none;color:var(--f-green);font-size:13px">✓ copiado</span></div></div>';
   var m=openProgModal(body, null);
   _wireCopy(m,'miCopy','miTxt','miOk');
 }
@@ -3453,7 +3457,7 @@ function openValSorModal(){
   var txt='Valéria e Soraya, bom dia. As OPs estão prontas para serem lançadas.';
   var body='<div style="max-width:560px"><h2 style="margin:0 0 12px;color:var(--ink);font-weight:600">Aviso para a Valéria e a Soraya</h2>'
     +'<textarea id="vsTxt" readonly style="width:100%;height:80px;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:10px;font-size:14px;box-sizing:border-box;resize:vertical">'+txt+'</textarea>'
-    +'<div style="margin-top:10px;display:flex;align-items:center;gap:10px"><button id="vsCopy" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">Copiar</button><span id="vsOk" style="display:none;color:var(--f-green);font-size:13px">✓ copiado</span></div></div>';
+    +'<div style="margin-top:10px;display:flex;align-items:center;gap:10px"><button id="vsCopy" class="ubtn btnOk">Copiar</button><span id="vsOk" style="display:none;color:var(--f-green);font-size:13px">✓ copiado</span></div></div>';
   var m=openProgModal(body, null);
   _wireCopy(m,'vsCopy','vsTxt','vsOk');
 }
@@ -3486,7 +3490,7 @@ function _anSec(title,ops,scheme,dark){
 function openAnotarModal(){
   if(!(window.__PROG_OPS||[]).length){ openProgModal('<div style="padding:24px;color:var(--f-amber);max-width:440px">Suba o PDF com todas as OPs (passo 3 da aba Quinta-feira) para gerar as listas.</div>', null); return; }
   var A=computeAnotar();
-  var body='<div style="max-width:720px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Anotações nas OPs</h2>'
+  var body='<div style="max-width:720px"><h2 class="pgTit">Anotações nas OPs</h2>'
     +'<p style="color:var(--muted);margin:0 0 16px;font-size:13px">Listas extraídas do PDF das OPs. Use o botão Imprimir para a versão colorida.</p>'
     +_anSec('Cinto',A.cinto,'verde',true)+_anSec('Tecido diverso',A.diverso,'laranja',true)+_anSec('Comprado pronto',A.pronto,'rosa',true)+'</div>';
   openProgModal(body, printAnotar);
@@ -3528,9 +3532,9 @@ function printConfDatas(which){ if(!(window.__PROG_PEDSEL||[]).length){ alert('S
 function openConfDatasModal(){
   if(!(window.__PROG_PEDSEL||[]).length){ openProgModal('<div style="padding:24px;color:var(--f-amber);max-width:480px">Suba o arquivo <b>Pedidos Selecionados Quarta</b> (passo 1 da aba Quarta-feira) para conferir as datas.</div>', null); return; }
   var C=computeConfDatas();
-  var body='<div style="max-width:760px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Conferência de datas</h2>'
+  var body='<div style="max-width:760px"><h2 class="pgTit">Conferência de datas</h2>'
     +'<p style="color:var(--muted);margin:0 0 12px;font-size:13px">Dias entre hoje e a previsão de entrega. Vermelho = menos de 30 dias (investigar).</p>'
-    +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px"><button id="cdPrV" class="ubtn">Imprimir vermelhos</button><button id="cdPrG" class="ubtn">Imprimir verdes</button><button id="cdPrB" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">Imprimir os dois</button></div>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px"><button id="cdPrV" class="ubtn">Imprimir vermelhos</button><button id="cdPrG" class="ubtn">Imprimir verdes</button><button id="cdPrB" class="ubtn btnOk">Imprimir os dois</button></div>'
     +_confSec('Investigar — menos de 30 dias',C.verm,true,true)+_confSec('OK — 30 dias ou mais',C.verde,false,true)+'</div>';
   var m=openProgModal(body, null);
   var bv=m.querySelector('#cdPrV'); if(bv)bv.onclick=function(){ printConfDatas('verm'); };
@@ -3764,7 +3768,7 @@ function renderAuditoria(){
     +'<li>9.5 BORDADO (Personalizações): <b>'+A.bordHits.length+'</b> · COMPRADO PRONTO: <b>'+A.prontoHits.length+'</b></li>'
     +'</ul>';
   var html='<div style="max-width:860px">'
-   +'<h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Auditoria das OPs</h2>'
+   +'<h2 class="pgTit">Auditoria das OPs</h2>'
    +'<p style="color:var(--muted);margin:0 0 16px">Base: '+ops.length+' OPs do PDF carregado'+(window.__PROG_OPS_DT?' · gerado '+window.__PROG_OPS_DT:'')+'.</p>'
    +(tec?'':'<div style="border:1px solid var(--f-amber);border-radius:10px;padding:10px 14px;margin-bottom:16px;color:var(--f-amber);font-size:13px">Para validar o 9.2, suba o <b>Cadastro Oficial de Tecidos</b> no Checklist.</div>')
    +audSec('9.1','OPs candidatas a sem consumo de tecido'+(tec?'':' (triagem preliminar)'), audList(A.r91)+(A.r91.length?'<div style="color:var(--muted);font-size:11.5px;margin-top:8px">Excluídas as compradas prontas e as refs SNM0001/SNF0001/CAF0001.</div>':''))
@@ -3875,7 +3879,7 @@ function openComprasModal(){
   var totBuy=Object.keys(R.buy).reduce(function(a,k){return a+R.buy[k];},0);
   var det=R.lines.slice().sort(function(a,b){ var ka=a.ref+a.cor+a.size,kb=b.ref+b.cor+b.size; return ka<kb?-1:(ka>kb?1:(a.op<b.op?-1:1)); });
   var detRows=det.map(function(l){ var c=l.buy>0?'var(--f-amber)':'var(--f-green)'; return '<tr style="border-bottom:1px solid var(--line)"><td style="padding:4px 8px;font-weight:600">'+l.op+'</td><td style="padding:4px 8px">'+l.pedido+'</td><td style="padding:4px 8px">'+l.ref+'</td><td style="padding:4px 8px">'+l.cor+'</td><td style="padding:4px 8px">'+l.size+'</td><td style="padding:4px 8px;text-align:right">'+l.need+'</td><td style="padding:4px 8px;text-align:right">'+l.stock+'</td><td style="padding:4px 8px;text-align:right;font-weight:600;color:'+c+'">'+l.buy+'</td></tr>'; }).join('');
-  var body='<div style="max-width:880px;width:88vw"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Controle de compras</h2>'
+  var body='<div style="max-width:880px;width:88vw"><h2 class="pgTit">Controle de compras</h2>'
     +'<p style="color:var(--muted);margin:0 0 14px;font-size:13px">Peças comprado pronto (pela auditoria) × estoque (18), por ref, cor e tamanho.</p>'
     +(semEst?'<div style="border:1px solid var(--f-amber);border-radius:10px;padding:10px 14px;margin-bottom:14px;color:var(--f-amber);font-size:13px">Sem o estoque (18) carregado, tudo aparece como “comprar”.</div>':'')
     +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'+kpiBox('OPs comprado pronto',R.nops)+kpiBox('Peças a comprar',totBuy.toLocaleString('pt-BR'))+kpiBox('Itens na lista',Object.keys(R.buy).length)+'</div>'
@@ -3960,7 +3964,7 @@ function printReprog(){ if(!(window.__PROG_REPROG||[]).length){ alert('Suba o OP
 function openReprogModal(){
   if(!(window.__PROG_REPROG||[]).length){ openProgModal('<div style="padding:24px;color:var(--f-amber);max-width:500px">Suba o <b>OPs com pedidos atualizado</b> no passo anterior da Segunda-feira.</div>', null); return; }
   var R=computeReprog();
-  var body='<div style="max-width:780px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Reprogramação</h2>'
+  var body='<div style="max-width:780px"><h2 class="pgTit">Reprogramação</h2>'
     +'<p style="color:var(--muted);margin:0 0 14px;font-size:13px">Pedidos em que alguma OP tem previsão de encerramento <b>depois</b> da previsão de entrega do pedido.</p>'
     +'<h3 style="color:#ff8a8a;font-weight:700;margin:0 0 8px;font-size:15px">Data estourada ('+R.verm.length+')</h3>'
     +_reprogRows(R,true)
@@ -3994,7 +3998,7 @@ function renderImpressao(){
   ];
   var rows=reps.map(function(r){ return '<tr style="border-bottom:1px solid var(--line)"><td style="padding:9px 10px;color:var(--ink);font-weight:600">'+r.nome+'</td><td style="padding:9px 10px"><span style="font-size:12.5px;color:'+(r.ready?'var(--f-green)':'var(--f-amber)')+'">'+(r.ready?'✓ pronto':'faltam dados ('+r.need+')')+'</span></td><td style="padding:9px 10px;text-align:right"><button id="'+r.id+'" class="ubtn"'+(r.ready?'':' disabled')+'>Imprimir</button></td></tr>'; }).join('');
   var anyReady=reps.some(function(r){return r.ready;});
-  host.innerHTML='<div style="max-width:780px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Impressão</h2>'
+  host.innerHTML='<div style="max-width:780px"><h2 class="pgTit">Impressão</h2>'
     +'<p style="color:var(--muted);margin:0 0 14px">Imprima cada relatório ou todos de uma vez. Layout compacto para poupar páginas.</p>'
     +'<div style="margin:0 0 14px"><button id="prAll" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600;padding:9px 16px"'+(anyReady?'':' disabled')+'>🖨 Imprimir tudo</button></div>'
     +'<table style="width:100%;border-collapse:collapse;border:1px solid var(--line);border-radius:10px;overflow:hidden"><thead><tr style="color:var(--muted);text-align:left;font-size:12px;background:var(--surface2)"><th style="padding:8px 10px">Relatório</th><th style="padding:8px 10px">Situação</th><th style="padding:8px 10px;text-align:right">Ação</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
@@ -4039,7 +4043,7 @@ function openPEModal(){
   if(!(window.__PROG_OPS||[]).length){ openProgModal('<div style="padding:24px;color:var(--f-amber);max-width:480px">Suba o <b>PDF com todas as OPs</b> (passo 3 da Quinta) para a análise.</div>', null); return; }
   var A=computePEAnalise();
   var warn=_kc(window.__PROG_ESTOQUE)>0?'':'<p style="color:var(--f-amber);font-size:12px;margin:0 0 10px">Estoque não carregado — sem ele, tudo que não tem conjunto cai em "mandar para produção".</p>';
-  var body='<div style="max-width:780px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Referências pronta entrega</h2>'
+  var body='<div style="max-width:780px"><h2 class="pgTit">Referências pronta entrega</h2>'
     +'<p style="color:var(--muted);margin:0 0 10px;font-size:13px">Refs PE (código começa com PE) analisadas por pedido.</p>'+warn
     +_peSec('Ajustar no Matriz e mandar para produção (tem conjunto)',A.ajustar,'laranja',true,true)
     +_peSec('Mandar para produção (sem conjunto, sem estoque)',A.producao,'rosa',true,false)
@@ -4092,7 +4096,7 @@ function renderCortarJunto(){
   loadProgOps(); loadProgExtra();
   var host=$('prodContent');
   var ped=window.__PROG_OPSPED||[], ger=window.__PROG_OPSGER||[];
-  var title='<div style="max-width:900px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Cortar junto</h2>';
+  var title='<div style="max-width:900px"><h2 class="pgTit">Cortar junto</h2>';
   if(!ped.length||!ger.length){ host.innerHTML=title+'<div style="padding:40px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)">Suba o <b>02 - OPs com pedidos</b> e o <b>03 - OPs geradas</b> no Checklist.</div></div>'; return; }
   var R=computeCortar();
   var inBlk=R.blocks.reduce(function(a,b){return a+b.ops.length;},0);
@@ -4133,7 +4137,7 @@ function renderDatas(){
   loadProgOps(); loadProgExtra();
   var host=$('prodContent');
   var ped=window.__PROG_OPSPED||[];
-  var title='<div style="max-width:900px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Datas</h2>';
+  var title='<div style="max-width:900px"><h2 class="pgTit">Datas</h2>';
   if(!ped.length){ host.innerHTML=title+'<div style="padding:40px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)">Suba o <b>02 - OPs com pedidos</b> no Checklist.</div></div>'; return; }
   var R=computeDatas();
   var semData=R.filter(function(o){return o.minK==='99999999';}).length;
@@ -4184,7 +4188,7 @@ function renderCompras(){
   loadProgOps(); loadProgExtra();
   var host=$('prodContent');
   var pdf=window.__PROG_OPS||[], ped=window.__PROG_OPSPED||[], est=window.__PROG_ESTOQUE||{};
-  var title='<div style="max-width:1000px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Compras</h2>';
+  var title='<div style="max-width:1000px"><h2 class="pgTit">Compras</h2>';
   if(!pdf.length||!ped.length){ host.innerHTML=title+'<div style="padding:40px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)">Suba o <b>PDF das OPs</b> e o <b>02 - OPs com pedidos</b> no Checklist.</div></div>'; return; }
   var semEst=!Object.keys(est).length;
   var R=computeCompras();
@@ -4223,12 +4227,12 @@ function exportFichaXlsx(){
 function _wireCopy(root,btnId,preId,okId){ var b=root.querySelector('#'+btnId); if(!b)return; b.onclick=function(){ var pre=root.querySelector('#'+preId); var txt=pre?pre.textContent:''; function ok(){ var o=root.querySelector('#'+okId); if(o)o.style.display='inline'; } try{ if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(ok,function(){}); } else { var r=document.createRange(); r.selectNodeContents(pre); var s=window.getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('copy'); ok(); } }catch(e){} }; }
 function fichaBody(){
   var pec=window.__PROG_PECAS||{};
-  var h='<h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Ficha técnica</h2>';
+  var h='<h2 class="pgTit">Ficha técnica</h2>';
   if(!Object.keys(pec).length) return h+'<div style="padding:40px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)">Suba o <b>05 - Peças Produção</b> no Checklist.</div>';
   var R=computeFicha();
   function tbl(list){ if(!list.length)return '<div style="color:var(--f-green);font-size:13px;padding:6px 0">Nenhuma.</div>'; return '<div style="overflow:auto;border:1px solid var(--line);border-radius:10px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="color:var(--muted);text-align:left;background:var(--surface2)"><th style="padding:7px 8px">Referência</th><th style="padding:7px 8px">Descrição</th><th style="padding:7px 8px;text-align:right">Necessidade</th><th style="padding:7px 8px;text-align:right">Produzindo</th></tr></thead><tbody>'+list.map(function(r){return '<tr style="border-bottom:1px solid var(--line)"><td style="padding:5px 8px;font-weight:600">'+r+'</td><td style="padding:5px 8px;color:var(--muted)">'+uEsc((R.pec[r].desc||'').slice(0,40))+'</td><td style="padding:5px 8px;text-align:right">'+R.pec[r].nec+'</td><td style="padding:5px 8px;text-align:right">'+(R.pec[r].prd||0)+'</td></tr>';}).join('')+'</tbody></table></div>'; }
   var _etxt='Luiza, bom dia\n\nGentileza providenciar ficha técnica das referências abaixo.\n'+(R.falta.length?R.falta.join('\n'):'(nenhuma referência sem ficha no momento)')+(R.semc.length?'\n\nE incluir o consumo (material principal) nas fichas destas referências:\n'+R.semc.join('\n'):'')+'\nDesde já agradeço\nBom dia. ótimo trabalho';
-  var _email=('<h3 style="color:var(--ink);font-weight:600;margin:18px 0 6px;font-size:15px">E-mail para a Luiza (ficha técnica)</h3><pre id="fcEmailTxt" style="white-space:pre-wrap;background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:14px;color:var(--ink);font-family:inherit;font-size:14px;line-height:1.5;margin:0">'+uEsc(_etxt)+'</pre><div style="margin-top:10px"><button id="fcEmailCopy" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">Copiar</button> <span id="fcEmailOk" style="color:var(--f-green);font-size:13px;margin-left:8px;display:none">copiado!</span></div>');
+  var _email=('<h3 style="color:var(--ink);font-weight:600;margin:18px 0 6px;font-size:15px">E-mail para a Luiza (ficha técnica)</h3><pre id="fcEmailTxt" style="white-space:pre-wrap;background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:14px;color:var(--ink);font-family:inherit;font-size:14px;line-height:1.5;margin:0">'+uEsc(_etxt)+'</pre><div style="margin-top:10px"><button id="fcEmailCopy" class="ubtn btnOk">Copiar</button> <span id="fcEmailOk" style="color:var(--f-green);font-size:13px;margin-left:8px;display:none">copiado!</span></div>');
   return h
     +'<p style="color:var(--muted);margin:0 0 14px">Refs com Necessidade &gt; 0 ou já produzindo (OP emitida) no 05 que não têm ficha técnica no 06, ou que têm ficha mas sem consumo (sem material principal no 06). O arquivo de ficha pode ser uma versão antiga.</p>'
     +(R.hasFicha?'':'<div style="border:1px solid var(--f-amber);border-radius:10px;padding:10px 14px;margin-bottom:14px;color:var(--f-amber);font-size:13px">Nenhum arquivo de ficha técnica carregado — suba o 06 no Checklist (pode ser uma versão antiga).</div>')
@@ -4268,7 +4272,7 @@ function kbRoboModal(){
 function openProgModal(body, printFn){
   var m=document.getElementById('progModal');
   if(!m){ m=document.createElement('div'); m.id='progModal'; m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:28px'; document.body.appendChild(m); m.addEventListener('click',function(e){ if(e.target===m)m.style.display='none'; }); }
-  m.innerHTML='<div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;max-width:920px;width:100%;box-shadow:0 12px 44px rgba(0,0,0,.45)"><div style="display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface);border-radius:12px 12px 0 0">'+(printFn?'<button id="pmPrint" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">🖨 Imprimir relatório</button>':'')+'<button id="pmClose" class="ubtn">Fechar</button></div><div style="padding:18px 20px">'+body+'</div></div>';
+  m.innerHTML='<div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;max-width:920px;width:100%;box-shadow:0 12px 44px rgba(0,0,0,.45)"><div style="display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface);border-radius:12px 12px 0 0">'+(printFn?'<button id="pmPrint" class="ubtn btnOk">🖨 Imprimir relatório</button>':'')+'<button id="pmClose" class="ubtn">Fechar</button></div><div style="padding:18px 20px">'+body+'</div></div>';
   m.style.display='flex';
   var c=m.querySelector('#pmClose'); if(c)c.onclick=function(){ m.style.display='none'; };
   var p=m.querySelector('#pmPrint'); if(p&&printFn)p.onclick=printFn;
@@ -4286,7 +4290,7 @@ function openEmailModal(){
   var txt=emailModelo();
   var body='<div style="color:var(--muted);font-size:13px;margin-bottom:8px">Modelo do e-mail (já preenchido com os números do 07). Copie e cole no seu e-mail.</div>'
     +'<pre id="emTxt" style="white-space:pre-wrap;background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:14px;color:var(--ink);font-family:inherit;font-size:14px;line-height:1.6;margin:0">'+uEsc(txt)+'</pre>'
-    +'<div style="margin-top:12px"><button id="emCopy" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">Copiar</button> <span id="emCopyOk" style="color:var(--f-green);font-size:13px;margin-left:8px;display:none">copiado!</span></div>';
+    +'<div style="margin-top:12px"><button id="emCopy" class="ubtn btnOk">Copiar</button> <span id="emCopyOk" style="color:var(--f-green);font-size:13px;margin-left:8px;display:none">copiado!</span></div>';
   var m=openProgModal(body, null);
   var b=m.querySelector('#emCopy'); if(b)b.onclick=function(){ function ok(){ var o=m.querySelector('#emCopyOk'); if(o)o.style.display='inline'; } try{ if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(ok,function(){}); } else { var ta=m.querySelector('#emTxt'); var r=document.createRange(); r.selectNodeContents(ta); var sel=window.getSelection(); sel.removeAllRanges(); sel.addRange(r); document.execCommand('copy'); ok(); } }catch(e){} };
 }
@@ -4453,7 +4457,7 @@ function renderPrevisao(){
   var host=$('prodContent'), o=_pvLoad(), ini=o.inicio||_pvProxSegunda(), dias=o.dias||30, sem=o.semanas||6, cop=o.copias||5;
   var cols=computePrevisao(ini,dias,sem), inp='background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:7px 9px;font-size:14px';
   var ateEnc=cols?cols[cols.length-1][cols[cols.length-1].length-1]:null;
-  host.innerHTML='<div style="max-width:1100px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Previsão de entrega</h2>'
+  host.innerHTML='<div style="max-width:1100px"><h2 class="pgTit">Previsão de entrega</h2>'
     +'<p style="color:var(--muted);font-size:13px;margin:0 0 14px">Para cada data de liberação do pedido, o encerramento da produção = liberação + <b>'+dias+' dias úteis</b> (pula sábado, domingo e feriados).</p>'
     +'<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px">'
       +'<label style="font-size:12.5px;color:var(--muted)">Data inicial (1ª liberação)<br><input type="date" id="pvIni" value="'+ini+'" style="'+inp+'"></label>'
@@ -4578,7 +4582,7 @@ function renderP2(){
     if(pon==='p1') s+='<td style="'+td+';white-space:nowrap">'+_calBRs(o.date)+'</td><td style="'+td+';text-align:right;white-space:nowrap">'+_brl(o.total)+'</td><td style="'+td+'">'+uEsc(o.erp)+'</td><td style="'+td+'">'+uEsc(o.email)+'</td><td style="'+td+'">'+uEsc(o.uf)+'</td>';
     else s+='<td style="'+td+'">'+uEsc(o.num)+'</td><td style="'+td+'">'+uEsc(o.cliente)+(o.pe==='misto'?' <span style="color:var(--muted);font-size:11.5px">(misto)</span>':'')+'</td><td style="'+td+';white-space:nowrap">'+_calBRs(o.date)+'</td><td style="'+td+';white-space:nowrap">'+(o.prev?_calBRs(o.prev):'')+'</td><td style="'+td+';text-align:right;white-space:nowrap">'+_brl(o.total)+'</td><td style="'+td+';color:'+P2_COR[o.pcp]+';white-space:nowrap">'+P2_ST[o.pcp]+'</td><td style="'+td+'">'+uEsc(o.uf)+'</td>';
     return s+'<td style="'+td+';text-align:center"><input type="checkbox" class="p2Done" data-n="'+uEsc(o.name)+'"'+(o.done?' checked':'')+'></td></tr>'; };
-  host.innerHTML='<div style="max-width:1150px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Conciliação de Pedidos — Shopify → Matriz → Produção</h2>'
+  host.innerHTML='<div style="max-width:1150px"><h2 class="pgTit">Conciliação de Pedidos — Shopify → Matriz → Produção</h2>'
     +'<p style="color:var(--muted);font-size:13px;margin:0 0 16px">Pedidos pagos na Shopify a partir de 01/03/2026. Pedidos de teste da implantação (Raquel Fernandes / raquelotonif@gmail.com) são ignorados'+(C.lixo?' — '+C.lixo+' fora da conta':'')+'.</p>'
     +_concBanner('p2')
     +'<div style="'+card+'"><div style="font-weight:600;color:var(--ink);margin-bottom:4px">Arquivos necessários para atualizar as pontes</div>'
@@ -4602,7 +4606,7 @@ function renderP2(){
       +'<select id="p2Mes" style="'+inp+'"><option value="">Todos os meses</option>'+meses.map(function(m){ return '<option value="'+m+'"'+(m===P2_UI.mes?' selected':'')+'>'+m.slice(5)+'/'+m.slice(0,4)+'</option>'; }).join('')+'</select>'
       +(pon==='p2'?'<select id="p2St" style="'+inp+'"><option value="">Todos os status</option>'+['fila','bordado','sem'].map(function(k){ return '<option value="'+k+'"'+(k===P2_UI.st?' selected':'')+'>'+P2_ST[k]+'</option>'; }).join('')+'</select>':'')
       +'<label style="font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="p2Ocultar"'+(P2_UI.ocultar?' checked':'')+'> ocultar tratados</label>'
-      +'<button id="p2Exp" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">⬇ Exportar Excel</button>'+(pon==='p2'?'<button id="p2Print" class="ubtn">🖨 Imprimir (desde ago/26)</button>':'')+'</div>'
+      +'<button id="p2Exp" class="ubtn btnOk">⬇ Exportar Excel</button>'+(pon==='p2'?'<button id="p2Print" class="ubtn">🖨 Imprimir (desde ago/26)</button>':'')+'</div>'
     +'<div style="color:var(--muted);font-size:12.5px;margin-bottom:6px">'+rows.length+' pedido(s) na lista'+(rows.length!==base.length?' (de '+base.length+')':'')+'.</div>'
     +'<div style="overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:10px"><table style="width:100%;border-collapse:collapse"><thead><tr>'
       +cols.map(function(h){ return '<th style="'+th+'">'+h+'</th>'; }).join('')+'</tr></thead><tbody>'
@@ -4946,9 +4950,9 @@ function renderChecklist(){
   var body = daySteps.length
     ? '<div style="border:1px solid var(--line);border-radius:10px;overflow:hidden">'+rowsHtml+'</div>'
     : '<div style="color:var(--muted);padding:34px;border:1px dashed var(--line);border-radius:10px;text-align:center">Passos de '+dayName+' ainda não cadastrados. Em breve.</div>';
-  host.innerHTML='<div style="max-width:820px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Checklist</h2>'
+  host.innerHTML='<div style="max-width:820px"><h2 class="pgTit">Checklist</h2>'
     +'<p style="color:var(--muted);margin:0 0 16px">Sua base da programação: faça os inputs e acompanhe as etapas. Fica salvo até você clicar em Limpar checklist.</p>'
-    +'<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:16px"><label style="color:var(--muted);font-size:13px">Checklist iniciado em <input type="date" id="ckDate" value="'+(st.date||'')+'" style="background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:6px 9px;margin-left:6px"></label><button id="ckRefresh" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">\u21bb Atualizar análises</button><button id="ckClear" class="ubtn danger">Limpar checklist</button></div>'
+    +'<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:16px"><label style="color:var(--muted);font-size:13px">Checklist iniciado em <input type="date" id="ckDate" value="'+(st.date||'')+'" style="background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:6px 9px;margin-left:6px"></label><button id="ckRefresh" class="ubtn btnOk">\u21bb Atualizar análises</button><button id="ckClear" class="ubtn danger">Limpar checklist</button></div>'
     +'<div id="ckSyncSt" style="font-size:12px;color:var(--muted);margin:-8px 0 12px;min-height:14px"></div>'
     +'<div style="display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:16px;flex-wrap:wrap">'+tabsHtml+'</div>'
     +body+'</div>';
@@ -5068,7 +5072,7 @@ async function confAbrir(f){ if(!f) return; CONF.busy=true; CONF.msg='Lendo o pe
   CONF.busy=false; renderGestConf(); }
 function renderGestConf(){ var host=$('gestContent'); if(!host) return; var P=CONF.ped, R=CONF.res;
   var ok='#2eab86', warn='var(--f-amber)', card='background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px';
-  var h='<div style="max-width:1050px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Conferência do pedido</h2>'
+  var h='<div style="max-width:1050px"><h2 class="pgTit">Conferência do pedido</h2>'
     +'<p style="color:var(--muted);margin:0 0 16px;max-width:75ch">Suba o PDF da <b>Confirmação do Pedido</b> do Matriz. O painel confere se a grade de cada peça bate com os nomes da personalização (por tamanho e cor) e se os conjuntos (calça ou saia com blazer ou colete) estão no mesmo tecido e na mesma cor. Nada fica salvo.</p>'
     +'<label id="confDrop" style="display:flex;align-items:center;justify-content:center;gap:10px;border:2px dashed var(--line);border-radius:12px;padding:18px;cursor:pointer;color:var(--muted);margin-bottom:16px"><span style="font-size:20px">&#128196;</span><span>'+(P?'Trocar pedido — atual: <b style="color:var(--ink)">'+uEsc(CONF.nome)+'</b>':'Clique para escolher o PDF do pedido ou arraste aqui')+'</span><input type="file" id="confFile" accept="application/pdf,.pdf" style="display:none"></label>';
   if(CONF.msg) h+='<div style="margin:0 0 12px;font-size:13px;color:'+(/^Não deu/.test(CONF.msg)?warn:'var(--muted)')+'">'+uEsc(CONF.msg)+'</div>';
@@ -5201,7 +5205,7 @@ async function logoAbrir(f){ if(!f) return; LOGO.busy=true; LOGO.msg='Abrindo o 
   catch(e){ LOGO.busy=false; LOGO.msg='Não deu certo: '+((e&&e.message)||e); renderGestLogos(); } }
 function renderGestLogos(){ var host=$('gestContent'); if(!host) return;
   var inp='background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:6px 9px', box='flex:1;min-width:260px;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px';
-  var h='<div style="max-width:1000px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Logos para bordado</h2>'
+  var h='<div style="max-width:1000px"><h2 class="pgTit">Logos para bordado</h2>'
     +'<p style="color:var(--muted);margin:0 0 16px;max-width:70ch">Suba a logo que o cliente mandou (JPG, PNG ou PDF). O painel redesenha a logo com cores chapadas e gera um arquivo grande e nítido para a matriz da Nayara. Se alguma parte some (letra branca no fundo branco), troque a cor dela na paleta. Tudo acontece neste computador: a logo não é enviada para lugar nenhum.</p>'
     +'<label id="logoDrop" style="display:flex;align-items:center;justify-content:center;gap:10px;border:2px dashed var(--line);border-radius:12px;padding:18px;cursor:pointer;color:var(--muted);margin-bottom:16px">'
     +'<span style="font-size:20px">&#128228;</span><span>'+(LOGO.src?'Trocar arquivo — atual: <b style="color:var(--ink)">'+uEsc(LOGO.src.nome)+'</b> ('+LOGO.src.w+' × '+LOGO.src.h+' px)':'Clique para escolher a logo ou arraste o arquivo aqui')+'</span>'
@@ -5220,7 +5224,7 @@ function renderGestLogos(){ var host=$('gestContent'); if(!host) return;
       +'<div style="'+box+'"><div style="font-size:12.5px;color:var(--muted)">Original do cliente · '+LOGO.src.w+' × '+LOGO.src.h+' px</div><div style="background:repeating-conic-gradient(#8884 0 25%,transparent 0 50%) 0 0/16px 16px;border-radius:8px;display:flex;align-items:center;justify-content:center;min-height:220px"><img src="'+LOGO.src.orig+'" style="max-width:100%;max-height:340px;image-rendering:auto"></div></div>'
       +'<div style="'+box+'"><div style="font-size:12.5px;color:var(--muted)">Resultado · vai sair com '+LOGO.lado+' px no lado maior</div><div style="border-radius:8px;display:flex;align-items:center;justify-content:center;min-height:220px;background:'+_logoHex(LOGO.pal[0])+'"><img src="'+LOGO.url+'" style="max-width:100%;max-height:340px"></div></div>'
       +'</div>';
-    h+='<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="ubtn" id="logoJpg" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600"'+(LOGO.busy?' disabled':'')+'>Baixar JPEG (alta resolução)</button><button class="ubtn" id="logoPdf"'+(LOGO.busy?' disabled':'')+'>Baixar PDF</button></div>';
+    h+='<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="ubtn btnOk" id="logoJpg"'+(LOGO.busy?' disabled':'')+'>Baixar JPEG (alta resolução)</button><button class="ubtn" id="logoPdf"'+(LOGO.busy?' disabled':'')+'>Baixar PDF</button></div>';
   }
   h+='</div>'; host.innerHTML=h;
   var fi=$('logoFile'); if(fi) fi.onchange=function(){ logoAbrir(fi.files&&fi.files[0]); };
@@ -5376,7 +5380,7 @@ function renderGestConc(){
   var nFila=todas.filter(function(o){ return fila.has(_gNum(o.num)); }).length, reps=todas.map(function(o){return o.repr||'(sem)';}).filter(function(v,i,a){return a.indexOf(v)===i;}).sort(function(a,c){return a.localeCompare(c,'pt');});
   var inp='background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 10px;font-size:14px', card='background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px';
   var th='text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);color:var(--muted);font-weight:600;font-size:12.5px;position:sticky;top:0;background:var(--surface2)', td='padding:7px 10px;border-bottom:1px solid var(--line);font-size:13.5px;color:var(--ink)';
-  host.innerHTML='<div style="max-width:1100px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Conciliação da Gestão</h2>'
+  host.innerHTML='<div style="max-width:1100px"><h2 class="pgTit">Conciliação da Gestão</h2>'
     +'<p style="color:var(--muted);font-size:13px;margin:0 0 16px">Pedidos <b>internos do Matriz</b> (sem Pedido Externo — não vieram da Shopify), <b>ainda não aprovados</b> e sem faturamento. Ficam sob gestão para aprovação/tratamento.</p>'
     +_concBanner('gest')
     +'<div style="'+card+'"><div style="font-weight:600;color:var(--ink);margin-bottom:6px">1. Arquivo do Matriz — pedidos NÃO aprovados</div>'
@@ -5403,7 +5407,7 @@ function renderGestConc(){
     +'<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">'
       +'<input id="gestQ" type="search" autocomplete="off" name="gq_'+Date.now()+'" placeholder="Buscar pedido, cliente, representante…" value="'+uEsc(GEST_UI.q)+'" style="'+inp+';flex:1;min-width:220px">'
       +'<label style="font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="gestOcultar"'+(GEST_UI.ocultar?' checked':'')+'> ocultar tratados</label>'
-      +'<button id="gestExp" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600"'+(todas.length?'':' disabled')+'>⬇ Exportar Excel</button></div>'
+      +'<button id="gestExp" class="ubtn btnOk"'+(todas.length?'':' disabled')+'>⬇ Exportar Excel</button></div>'
     +(function(){
       if(!rows.length) return '<div style="'+card+';color:var(--muted);text-align:center;padding:24px">'+(b||pubOk?'Nenhum pedido com esses filtros. Limpe os filtros para ver todos.':'Suba o arquivo do Matriz para ver os pedidos.')+'</div></div>';
       var gr={}; rows.forEach(function(o){ var k=_gestRepNome(o.repr); (gr[k]=gr[k]||[]).push(o); }); GEST_GR=gr;
@@ -5468,7 +5472,7 @@ function gestEmail(k){ var L=(GEST_GR[k]||[]).filter(function(o){ return !o.fila
     +'<div style="display:flex;gap:8px;margin-bottom:12px"><input id="gmAssunto" value="'+uEsc(assunto)+'" style="flex:1;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 10px;font-size:14px"><button class="ubtn" id="gmCopAss">Copiar assunto</button></div>'
     +'<div style="font-size:12.5px;color:var(--muted);margin-bottom:4px">Mensagem (dá para editar aqui antes de copiar)</div>'
     +'<div id="gmCorpo" contenteditable="true" style="background:#fff;border-radius:10px;padding:16px 18px;max-height:56vh;overflow:auto;outline:none">'+_gestEmailHtml(k,L)+'</div>'
-    +'<div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap"><button class="ubtn" id="gmCopiar" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">📋 Copiar e-mail</button><span id="gmSt" style="font-size:13px;color:var(--muted)">Depois, no Gmail: Escrever → cole o assunto e a mensagem (Ctrl+V).</span></div></div>';
+    +'<div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap"><button class="ubtn btnOk" id="gmCopiar">📋 Copiar e-mail</button><span id="gmSt" style="font-size:13px;color:var(--muted)">Depois, no Gmail: Escrever → cole o assunto e a mensagem (Ctrl+V).</span></div></div>';
   document.body.appendChild(ov);
   var fechar=function(){ ov.remove(); document.removeEventListener('keydown',esc); }, esc=function(ev){ if(ev.key==='Escape') fechar(); };
   document.addEventListener('keydown',esc); ov.onclick=function(ev){ if(ev.target===ov) fechar(); }; $('gmFechar').onclick=fechar;
@@ -7294,7 +7298,7 @@ function kbDifalEmail(iso){ var old=$('difMailBox'); if(old) old.remove(); if(_c
     +'<div style="font-size:12.5px;color:var(--muted);margin-bottom:4px">Mensagem (dá para editar aqui antes de copiar)</div>'
     +'<div id="dmCorpo" contenteditable="true" style="background:#fff;border-radius:10px;padding:16px 18px;max-height:56vh;overflow:auto;outline:none">'+_kbDifalHtml(L,iso)+'</div>'
     +(L.length?'<div style="font-size:12px;color:var(--muted);margin-top:6px">Pedidos: '+L.map(function(o){ return '#'+uEsc(o.n)+(o.cli?' '+uEsc(o.cli):''); }).join(' · ')+'</div>':'')
-    +'<div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap"><button class="ubtn" id="dmCopiar" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">📋 Copiar e-mail</button><span id="dmSt" style="font-size:13px;color:var(--muted)">Depois, no Gmail: Escrever → para a Ana do financeiro → cole o assunto e a mensagem (Ctrl+V).</span></div></div>';
+    +'<div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap"><button class="ubtn btnOk" id="dmCopiar">📋 Copiar e-mail</button><span id="dmSt" style="font-size:13px;color:var(--muted)">Depois, no Gmail: Escrever → para a Ana do financeiro → cole o assunto e a mensagem (Ctrl+V).</span></div></div>';
   document.body.appendChild(ov);
   var fechar=function(){ ov.remove(); document.removeEventListener('keydown',esc); }, esc=function(ev){ if(ev.key==='Escape') fechar(); };
   document.addEventListener('keydown',esc); ov.onclick=function(ev){ if(ev.target===ov) fechar(); }; $('dmFechar').onclick=fechar;
