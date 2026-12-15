@@ -4244,6 +4244,11 @@ function exportComprasXlsx(){
 }
 // Compras: OPs "comprado pronto" do PDF da última programação × estoque pronta entrega (18), por cor e tamanho.
 // O estoque é distribuído pelas OPs na ordem da entrega (a mais urgente pega primeiro), sem contar a mesma peça duas vezes.
+// Códigos diferentes do MESMO produto físico: na falta no estoque de um, usa o estoque dos outros (primeiro o próprio código).
+var REF_EQUIV=[
+  ['BLM0021','BLU0001','BLF1324','PEBLU0001'] // camiseta de algodão egípcio (masculina, unissex, feminina e pronta entrega)
+];
+function refEquiv(ref){ for(var i=0;i<REF_EQUIV.length;i++){ if(REF_EQUIV[i].indexOf(ref)>=0) return [ref].concat(REF_EQUIV[i].filter(function(r){ return r!==ref; })); } return [ref]; }
 function _cpDataK(d){ var m=/(\d{2})\/(\d{2})\/(\d{4})/.exec(d||''); return m?m[3]+m[2]+m[1]:'99999999'; }
 function computeComprasPdf(){
   var ops=(window.__PROG_OPS||[]).filter(isCPop), est=window.__PROG_ESTOQUE||{}, pool={};
@@ -4252,15 +4257,18 @@ function computeComprasPdf(){
   var T={nec:0,est:0,falta:0}, falta={}, semGrade=[];
   var out=ops.map(function(o){ var g=o.grade||[]; if(!g.length) semGrade.push(o.op); var on={nec:0,est:0,falta:0};
     var cores=g.map(function(c){ var tams=c.tams.filter(function(t){ return c.q[t]>0; }), lin={};
-      tams.forEach(function(t){ var k=o.ref+'|'+c.cor+'|'+t, nec=c.q[t], tem=pool[k]||0, st=Math.min(tem,nec); pool[k]=tem-st;
-        lin[t]={nec:nec,est:st,falta:nec-st}; on.nec+=nec; on.est+=st; on.falta+=nec-st; if(nec>st) falta[k]=(falta[k]||0)+nec-st; });
-      return {cor:c.cor,desc:c.desc,tams:tams,lin:lin,ok:c.ok,total:c.total}; });
+      var outras={};
+      tams.forEach(function(t){ var k=o.ref+'|'+c.cor+'|'+t, nec=c.q[t], st=0, de={};
+        refEquiv(o.ref).forEach(function(r){ if(st>=nec) return; var kk=r+'|'+c.cor+'|'+t, tem=pool[kk]||0, usa=Math.min(tem,nec-st); if(!usa) return; pool[kk]=tem-usa; st+=usa;
+          if(r!==o.ref){ (outras[r]=outras[r]||[]).push(t+' '+usa); de[r]=usa; } });
+        lin[t]={nec:nec,est:st,falta:nec-st,de:de}; on.nec+=nec; on.est+=st; on.falta+=nec-st; if(nec>st) falta[k]=(falta[k]||0)+nec-st; });
+      return {cor:c.cor,desc:c.desc,tams:tams,lin:lin,ok:c.ok,total:c.total,outras:outras}; });
     T.nec+=on.nec; T.est+=on.est; T.falta+=on.falta;
     return {op:o.op,ref:o.ref,desc:o.desc,pedidos:o.pedidos||[],prev:o.prev_entrega||'',cores:cores,tot:on,semGrade:!g.length}; });
   return {ops:out,tot:T,falta:falta,semGrade:semGrade}; }
 function exportComprasPdfXlsx(){ var R=computeComprasPdf(); ensureXLSX(function(){ var wb=XLSX.utils.book_new();
-    var s1=[['OP','Referência','Descrição','Pedido(s)','Entrega','Cor','Tamanho','Na OP','No estoque','Falta']];
-    R.ops.forEach(function(o){ o.cores.forEach(function(c){ c.tams.forEach(function(t){ var l=c.lin[t]; s1.push([o.op,o.ref,o.desc,o.pedidos.join(', '),o.prev,c.cor+(c.desc?' '+c.desc:''),t,l.nec,l.est,l.falta]); }); }); });
+    var s1=[['OP','Referência','Descrição','Pedido(s)','Entrega','Cor','Tamanho','Na OP','No estoque','Falta','Estoque de outro código (mesmo produto)']];
+    R.ops.forEach(function(o){ o.cores.forEach(function(c){ c.tams.forEach(function(t){ var l=c.lin[t]; s1.push([o.op,o.ref,o.desc,o.pedidos.join(', '),o.prev,c.cor+(c.desc?' '+c.desc:''),t,l.nec,l.est,l.falta,Object.keys(l.de||{}).map(function(r){ return r+': '+l.de[r]; }).join('; ')]); }); }); });
     var s2=[['Referência','Cor','Tamanho','Falta comprar']]; Object.keys(R.falta).sort().forEach(function(k){ var p=k.split('|'); s2.push([p[0],p[1],p[2],R.falta[k]]); });
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(s1),'OPs comprado pronto'); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(s2),'Falta comprar');
     XLSX.writeFile(wb,'Compras.xlsx'); }, function(){ alert('O leitor de Excel não carregou. Confira a internet e tente de novo.'); }); }
@@ -4310,7 +4318,8 @@ function renderCompras(){
           h+='<div style="overflow-x:auto;margin-top:6px"><div style="font-size:13px;color:var(--ink);margin-bottom:2px">'+uEsc(c.cor)+(c.desc?' · '+uEsc(c.desc):'')+(c.ok?'':' <span style="color:var(--f-amber);font-size:12px">(confira a grade no PDF: a soma não bateu com o total '+c.total+')</span>')+'</div>'
             +'<table style="border-collapse:collapse;font-size:13px;min-width:320px"><tr><th style="'+th+';text-align:left">Tamanho</th>'+cols.map(function(t){ return '<th style="'+th+'">'+uEsc(t)+'</th>'; }).join('')+'<th style="'+th+'">Total</th></tr>'
             +[['Na OP','nec','var(--ink)'],['No estoque','est','var(--f-green)'],['Falta','falta',VERM]].map(function(r){ var tot=0;
-              return '<tr><td style="'+td+';text-align:left;color:var(--muted)">'+r[0]+'</td>'+cols.map(function(t){ var v=c.lin[t][r[1]]; tot+=v; return '<td style="'+td+';color:'+(v?r[2]:'var(--muted)')+(r[1]==='falta'&&v?';font-weight:700':'')+'">'+(v||'—')+'</td>'; }).join('')+'<td style="'+td+';font-weight:600;color:'+(tot?r[2]:'var(--muted)')+'">'+(tot||'—')+'</td></tr>'; }).join('')+'</table></div>'; });
+              return '<tr><td style="'+td+';text-align:left;color:var(--muted)">'+r[0]+'</td>'+cols.map(function(t){ var v=c.lin[t][r[1]]; tot+=v; return '<td style="'+td+';color:'+(v?r[2]:'var(--muted)')+(r[1]==='falta'&&v?';font-weight:700':'')+'">'+(v||'—')+'</td>'; }).join('')+'<td style="'+td+';font-weight:600;color:'+(tot?r[2]:'var(--muted)')+'">'+(tot||'—')+'</td></tr>'; }).join('')+'</table>'
+            +Object.keys(c.outras||{}).map(function(r){ return '<div style="font-size:12px;color:var(--muted);margin-top:3px">↳ Do estoque de <b style="color:var(--ink)">'+uEsc(r)+'</b> (mesmo produto): '+uEsc(c.outras[r].join(', '))+'</div>'; }).join('')+'</div>'; });
         h+='</div>'; });
       var fk=Object.keys(R.falta).sort();
       if(fk.length) h+='<h3 style="color:var(--ink);font-weight:600;margin:18px 0 8px;font-size:15px">Resumo do que falta comprar</h3><div style="overflow-x:auto;border:1px solid var(--line);border-radius:10px"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="background:var(--surface2)"><th style="'+th+';text-align:left">Referência</th><th style="'+th+';text-align:left">Cor</th><th style="'+th+';text-align:left">Tamanho</th><th style="'+th+'">Falta</th></tr>'
