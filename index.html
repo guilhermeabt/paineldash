@@ -638,7 +638,7 @@ async function doExport(selPanels){
     var mb=(blob.size/1048576).toFixed(1);
     var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Painel_Operacional_preenchido_'+new Date().toISOString().slice(0,10)+'.html';document.body.appendChild(a);a.click();setTimeout(function(){try{URL.revokeObjectURL(a.href);}catch(e){}a.remove();},200);
     toast('Painel preenchido exportado ('+mb+' MB). É só enviar esse arquivo — quem abrir vê tudo preenchido, sem Excel nem pasta.');
-  }catch(e){toast('Erro ao exportar: '+(e&&e.message||e));}
+  }catch(e){toast('O painel não foi exportado. Tente de novo; se repetir, mande este detalhe ao administrador: '+(e&&e.message||e));}
 }
 function startSnapshot(){
   var user=USERS[SNAPSHOT.user]||USERS[Object.keys(USERS)[0]];
@@ -910,7 +910,7 @@ async function expandShopZips(list){
     try{ out.push(new File([await unzipFirstCsv(f)],z.name,{type:'text/csv',lastModified:f.lastModified})); }
     catch(e){ bad.push(f.name+' ('+(e&&e.message||e)+')'); }
   }
-  if(bad.length) toast('Não consegui abrir: '+bad.join(', '));
+  if(bad.length) toast('Estes arquivos não abriram: '+bad.join(', ')+'. Confira se estão baixados no computador e escolha a pasta de novo.');
   return out;
 }
 // Relatório do Matriz em .txt (separado por |): vira planilha no mesmo formato do .xls (1ª linha = data de geração,
@@ -934,7 +934,7 @@ async function txtsDoMatriz(files,forca){ var out=[]; for(var i=0;i<files.length
     var sk=forca&&forca!=='auto'?forca:matchSlot(f.name); if(!sk&&!forca) continue; if(forca==='auto') sk=''; // relatórios inteiros (01, 02, 03, 10, 18) e por período (05, 07, 09, 11, 12, 14, 16, 20, 21)
     try{ await new Promise(function(ok,ko){ ensureXLSX(ok,ko); }); var aoa=txtParaAoa(new TextDecoder('windows-1252').decode(await f.arrayBuffer()),f.lastModified,sk?TXT_TIPOS[sk]||{}:null);
       var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),'Planilha1');
-      var nf=new File([XLSX.write(wb,{type:'array',bookType:'xlsx'})],f.name.replace(/\.(txt|xls)$/i,sk&&CONS[sk]?' (txt).xlsx':'.xlsx'),{lastModified:f.lastModified}); try{ Object.defineProperty(nf,'__orig',{value:f.name}); }catch(e){} try{ if(f.__dir) Object.defineProperty(nf,'__dir',{value:f.__dir}); }catch(e){} out.push(nf); }catch(e){ toast('Não consegui ler '+f.name+': '+((e&&e.message)||e)); } }
+      var nf=new File([XLSX.write(wb,{type:'array',bookType:'xlsx'})],f.name.replace(/\.(txt|xls)$/i,sk&&CONS[sk]?' (txt).xlsx':'.xlsx'),{lastModified:f.lastModified}); try{ Object.defineProperty(nf,'__orig',{value:f.name}); }catch(e){} try{ if(f.__dir) Object.defineProperty(nf,'__dir',{value:f.__dir}); }catch(e){} out.push(nf); }catch(e){ toast('O arquivo '+f.name+' não abriu. Confira se ele está baixado no computador (não só no OneDrive) e se é o relatório certo. Detalhe: '+((e&&e.message)||e)); } }
   return out; }
 // Qualquer botão de subir arquivo (Base, painel de cada um, Produção, Gestão, Ponte, checklist): um .txt do Matriz é convertido antes de a tela ler.
 // Fica de fora: escolha de pasta (cada leitor converte), o .txt da instrução do estoque e o 22 (códigos de barras), que já leem .txt.
@@ -949,10 +949,10 @@ async function readDirHandle(h){
   toast('Lendo a pasta…');
   let files=[];
   try{ await collectFiles(h,files,0); }
-  catch(err){ toast('Não consegui ler a pasta: '+(err&&err.message||err)); return; }
+  catch(err){ toast('A pasta não abriu. Escolha a pasta de novo. Detalhe: '+(err&&err.message||err)); return; }
   files=await expandShopZips(files); files=await txtsDoMatriz(files);
   if(!files.length){ toast('Nenhum relatório (.txt ou .xlsx/.xls/.csv) encontrado na pasta.'); return; }
-  if(APPMODE==='base'){ try{ var cr=await consConsolidar(h,files); if(cr.feito){ files=[]; await collectFiles(h,files,0); files=await expandShopZips(files); files=await txtsDoMatriz(files); } }catch(e){ toast('Não consegui juntar os arquivos por ano: '+((e&&e.message)||e)); } }
+  if(APPMODE==='base'){ try{ var cr=await consConsolidar(h,files); if(cr.feito){ files=[]; await collectFiles(h,files,0); files=await expandShopZips(files); files=await txtsDoMatriz(files); } }catch(e){ toast('Os arquivos não foram juntados por ano. Clique em Atualizar de novo. Detalhe: '+((e&&e.message)||e)); } }
   scanFolder(files);
 }
 async function pickFolder(){
@@ -1614,7 +1614,7 @@ function openActivateForm(){
   $('actGo').onclick=async function(){ var p=$('actPass').value, pr=pwProblem(p); if(pr){ $('actErr').textContent=pr; return; }
     this.disabled=true; $('actErr').style.color='var(--muted)'; $('actErr').textContent='Gerando chaves…';
     try{ var code=await activateProtection(p); showRecoveryCode(code,p); renderUsers(); }
-    catch(e){ $('actErr').style.color='var(--danger)'; $('actErr').textContent='Erro: '+(e&&e.message||e); this.disabled=false; } };
+    catch(e){ $('actErr').style.color='var(--danger)'; $('actErr').textContent='A proteção não foi ativada. Detalhe: '+(e&&e.message||e); this.disabled=false; } };
 }
 function showRecoveryCode(code,myPass){
   var f=$('userForm');
@@ -2006,7 +2006,7 @@ function estMovTxt(x){ var s={entrada:'⬇ Entrada',saida:'⬆ Saída',desfazer:
   if(x.tipo==='instrucao') return s;
   return s+' '+(x.caixa||'')+': '+(x.ref||'')+' '+(x.cor||'')+(x.qtd?' ('+x.qtd+' pç)':'')+(x.tipo==='saida'?(x.esvaziou?' — caixa ficou sem':' — ainda tem na caixa'):''); }
 function estHistHtml(list,canUndo){
-  if(!list.length) return '<div style="color:var(--muted);font-size:13px">Nenhuma movimentação ainda.</div>';
+  if(!list.length) return '<div style="color:var(--muted);font-size:13px">Nenhuma movimentação ainda. As caixas movimentadas aparecem aqui.</div>';
   return list.map(function(x){ var off=!!x.desfeito;
     return '<div style="display:flex;gap:10px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line);flex-wrap:wrap;font-size:13.5px'+(off?';opacity:.5;text-decoration:line-through':'')+'"><span style="color:var(--muted);min-width:96px">'+fmtTs(x.ts)+'</span><span style="color:var(--muted);min-width:70px">'+uEsc(x.by||'')+'</span><span style="flex:1;color:var(--ink)">'+uEsc(estMovTxt(x))+'</span>'
       +((canUndo&&!off&&(x.tipo==='entrada'||x.tipo==='saida'))?'<button class="linkbtn estundo" data-id="'+uEsc(x.id)+'">desfazer</button>':'')+'</div>'; }).join(''); }
@@ -2033,7 +2033,7 @@ function estRenderMov(){
         +'<div style="font-size:12px;color:var(--muted);margin-top:4px">Marque só se não sobrou nenhuma peça dessa referência/cor na caixa — aí ela sai da base.</div>';
     }
     h+=((!ghToken()||EST_TOK_EDIT)
-      ?'<div style="font-size:12.5px;color:var(--f-amber);margin-top:14px">'+(ghToken()?'Cole o token novo do GitHub:':'Este aparelho ainda não tem o token do GitHub. Cole aqui uma vez:')+' <div style="display:flex;gap:8px;margin-top:6px"><input id="emTok" type="password" placeholder="github_pat_..." style="'+inp+';font-size:14px"><button class="ubtn" id="emTokSave">Salvar</button>'+(ghToken()?'<button class="ubtn" id="emTokCancel">Cancelar</button>':'')+'</div></div>'
+      ?'<div style="font-size:12.5px;color:var(--f-amber);margin-top:14px">'+(ghToken()?'Cole o token novo do GitHub:':'Este aparelho ainda não tem a chave de gravação (token do GitHub). Cole aqui uma vez:')+' <div style="display:flex;gap:8px;margin-top:6px"><input id="emTok" type="password" placeholder="github_pat_..." style="'+inp+';font-size:14px"><button class="ubtn" id="emTokSave">Salvar</button>'+(ghToken()?'<button class="ubtn" id="emTokCancel">Cancelar</button>':'')+'</div></div>'
       :'<div style="font-size:12px;color:var(--muted);margin-top:14px">'+(GH_PANEL_TOKEN&&!GH_TOK_BAD[GH_PANEL_TOKEN]?'Token do GitHub guardado no painel pelo administrador':'Token do GitHub configurado neste aparelho')+' · <button class="linkbtn" id="emTokChg">trocar token</button></div>')
       +'<button id="emGo" style="width:100%;margin-top:16px;background:var(--f-green);border:none;color:#0c241a;font-weight:700;padding:14px;border-radius:10px;cursor:pointer;font-size:16px">Lançar '+(EST_TAB==='entrada'?'entrada':'saída')+'</button>'
       +'<div id="emSt" style="font-size:14px;margin-top:10px;min-height:16px"></div></details>';
@@ -2070,7 +2070,7 @@ function estRefInfo(){
 }
 async function estLancar(){
   function S(t,c){ var st=$('emSt'); if(!st)return; st.style.color=c||'var(--muted)'; st.innerHTML=t; } // busca o campo de novo: o formulário é redesenhado depois de gravar
-  if(!ghToken()) return S('Cole o token do GitHub neste aparelho (acima) antes de lançar.','var(--f-amber)');
+  if(!ghToken()) return S('Cole a chave de gravação (token do GitHub) neste aparelho, acima, antes de lançar.','var(--f-amber)');
   var E=estIndex(), cx=estNormCaixa($('emCx').value);
   if(!cx) return S('Informe a caixa (ex.: B3).','var(--f-amber)'); if(!estCaixaOk(E,cx)) return S('A caixa '+uEsc(cx)+' não existe no estoque.','var(--danger)');
   var qtd=parseInt($('emQtd').value,10)||null, m={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),ts:Date.now(),by:estWho(),user:currentUserKey,tipo:EST_TAB,caixa:cx,qtd:qtd};
@@ -2404,7 +2404,7 @@ function estEditOpen(){
   EST_EDIT_BASE=estDoc();
   var ta='width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:10px;font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.45';
   var body='<h2 style="margin:0 0 4px;color:var(--ink)">Atualizar a instrução do estoque</h2>'
-    +'<div style="color:var(--muted);font-size:13px;margin-bottom:10px;line-height:1.5">O texto abaixo já inclui as movimentações lançadas. Edite ou carregue o arquivo .txt novo. Mantenha o formato da base: <code>REFERÊNCIA — descrição</code> e, embaixo, <code>Cor: caixa A7, caixa B3</code>. Clique em <b>Conferir</b> antes de publicar.</div>'
+    +'<div style="color:var(--muted);font-size:13px;margin-bottom:10px;line-height:1.5">O texto abaixo já inclui as movimentações lançadas. Edite ou suba o arquivo .txt novo. Mantenha o formato da base: <code>REFERÊNCIA — descrição</code> e, embaixo, <code>Cor: caixa A7, caixa B3</code>. Clique em <b>Conferir</b> antes de publicar.</div>'
     +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px"><label class="ubtn" style="cursor:pointer">Carregar arquivo .txt<input type="file" id="estFile" accept=".txt,text/plain" style="display:none"></label><button class="ubtn" id="estCheck">Conferir</button></div>'
     +'<textarea id="estDocTa" rows="18" style="'+ta+'">'+uEsc(EST_EDIT_BASE)+'</textarea>'
     +'<div id="estCheckRes" style="font-size:13px;margin-top:10px;min-height:16px"></div>'
@@ -2743,7 +2743,7 @@ async function relCompartilhar(ks){ ks=(ks||[]).filter(function(k){ return LOCAL
   var multi=ks.filter(function(k){ return isMulti(k)||isSoma(k); }); ks=ks.filter(function(k){ return multi.indexOf(k)<0; });
   if(multi.length) toast('ℹ '+nm(multi)+': vale só no seu painel — para todos, suba pela Base de Dados (ela junta por mês).');
   if(!ks.length) return;
-  if(!ghToken()||!cryptoOn()){ toast('⚠ '+nm(ks)+': vale só no seu painel — este computador não tem o token do GitHub para compartilhar. Fale com o administrador.'); return; }
+  if(!ghToken()||!cryptoOn()){ toast('⚠ '+nm(ks)+': vale só no seu painel — este computador ainda não tem a chave de gravação para compartilhar. Peça ao administrador para liberar.'); return; }
   var sem=ks.filter(function(k){ return !(SESSION.slots&&SESSION.slots[k]); }); ks=ks.filter(function(k){ return sem.indexOf(k)<0; });
   if(sem.length) toast('⚠ '+nm(sem)+': vale só no seu painel (sem chave para publicar).');
   if(!ks.length) return;
@@ -3002,7 +3002,7 @@ function downloadUsersFile(){
     setTimeout(function(){ try{URL.revokeObjectURL(a.href);}catch(e){} a.remove(); },200);
     USERS_DIRTY=false; var d=$('uDirty'); if(d)d.style.display='none';
     if(typeof toast==='function') toast('Arquivo gerado. Salve por cima do Painel_Operacional.html na pasta.');
-  }catch(e){ alert('Erro ao gerar o arquivo: '+(e&&e.message||e)); }
+  }catch(e){ alert('O arquivo do painel não foi gerado. Tente de novo. Detalhe: '+(e&&e.message||e)); }
 }
 var PRODSCREENS=[
  ['checklist','Checklist','&#9989;'],
@@ -3341,7 +3341,7 @@ function ensurePdfjs(cb){
     s.onerror=function(){ rej(new Error('cdn')); };
     document.head.appendChild(s);
   });
-  __pdfjsLoading.then(cb, function(){ var st=$('opsStat'); if(st)st.textContent='Falha ao carregar o leitor de PDF (sem internet?).'; });
+  __pdfjsLoading.then(cb, function(){ var st=$('opsStat'); if(st)st.textContent='O leitor de PDF não carregou. Confira a internet e tente de novo.'; });
 }
 function parseOpsPdf(file){
   var st=$('opsStat'); if(st)st.textContent='Lendo PDF\u2026 iniciando';
@@ -3375,7 +3375,7 @@ function parseOpsPdf(file){
           var _mem=kbOppDoPdf(ops); if(st)st.innerHTML='<b style="color:var(--f-green)">\u2713 concluído</b> — '+ops.length+' OPs (OP '+_mn+' a '+_mx+') · '+_pc.toLocaleString('pt-BR')+' peças'+(window.__PROG_OPS_DT?' · gerado '+window.__PROG_OPS_DT:'')+(_mem?'<br><span style="color:'+(_mem.todos?'var(--f-green)':'#f5a524')+'">🧠 '+uEsc(window.__KB_OPP_PDF)+'</span>':''); var _pwf=$('opsProg'); if(_pwf)setTimeout(function(){_pwf.style.display='none';},900); var _cbp=$('opsPdfClr'); if(_cbp)_cbp.style.display=''; renderOpsResult(); }
           else { if(st)st.innerHTML='<b style="color:var(--danger)">Li o PDF ('+N+' pág.), mas não reconheci nenhuma OP.</b>'; showOpsDebug(txt); }
         });
-      }).catch(function(err){ if(st)st.textContent='Erro ao ler PDF: '+(err&&err.message||err); });
+      }).catch(function(err){ if(st)st.textContent='O PDF não abriu. Confira se é o PDF das OPs certo e tente de novo. Detalhe: '+(err&&err.message||err); });
     };
     rd.readAsArrayBuffer(file);
   });
@@ -3410,7 +3410,7 @@ function ckParseOpsPdf(file,cb){
           else kbOppDoPdf(ops);
           cb&&cb();
         });
-      }).catch(function(err){ alert('Erro ao ler PDF: '+(err&&err.message||err)); cb&&cb(); });
+      }).catch(function(err){ alert('O PDF não abriu. Confira se é o PDF das OPs certo e tente de novo. Detalhe: '+(err&&err.message||err)); cb&&cb(); });
     };
     rd.readAsArrayBuffer(file);
   });
@@ -3519,9 +3519,9 @@ function _confInnerPrint(which){
   if(which==='verde'||which==='both') s+=_confSec('OK — 30 dias ou mais',C.verde,false,false);
   return h+s;
 }
-function printConfDatas(which){ if(!(window.__PROG_PEDSEL||[]).length){ alert('Carregue o arquivo Pedidos Selecionados Quarta (passo 1 da aba Quarta-feira).'); return; } _openPrint(_prDoc('Conferência de datas — Dash', _confInnerPrint(which), false)); }
+function printConfDatas(which){ if(!(window.__PROG_PEDSEL||[]).length){ alert('Suba o arquivo Pedidos Selecionados Quarta (passo 1 da aba Quarta-feira).'); return; } _openPrint(_prDoc('Conferência de datas — Dash', _confInnerPrint(which), false)); }
 function openConfDatasModal(){
-  if(!(window.__PROG_PEDSEL||[]).length){ openProgModal('<div style="padding:24px;color:var(--f-amber);max-width:480px">Carregue o arquivo <b>Pedidos Selecionados Quarta</b> (passo 1 da aba Quarta-feira) para conferir as datas.</div>', null); return; }
+  if(!(window.__PROG_PEDSEL||[]).length){ openProgModal('<div style="padding:24px;color:var(--f-amber);max-width:480px">Suba o arquivo <b>Pedidos Selecionados Quarta</b> (passo 1 da aba Quarta-feira) para conferir as datas.</div>', null); return; }
   var C=computeConfDatas();
   var body='<div style="max-width:760px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Conferência de datas</h2>'
     +'<p style="color:var(--muted);margin:0 0 12px;font-size:13px">Dias entre hoje e a previsão de entrega. Vermelho = menos de 30 dias (investigar).</p>'
@@ -3735,7 +3735,7 @@ function renderAuditoria(){
   loadProgOps(); try{ if(!window.__TEC_OFICIAL){var _tx=localStorage.getItem('prog_tec'); if(_tx)window.__TEC_OFICIAL=JSON.parse(_tx);} }catch(e){}
   var host=$('prodContent');
   var ops=window.__PROG_OPS||[];
-  if(!ops.length){ host.innerHTML='<div style="max-width:620px"><h2 style="margin:0 0 6px;color:var(--ink);font-weight:600">Auditoria das OPs</h2><div style="padding:40px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)">Suba o <b>PDF com todas as OPs</b> em <b>Input de arquivos</b> primeiro.</div></div>'; return; }
+  if(!ops.length){ host.innerHTML='<div style="max-width:620px"><h2 style="margin:0 0 6px;color:var(--ink);font-weight:600">Auditoria das OPs</h2><div style="padding:40px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)">Suba o <b>PDF com todas as OPs</b> no <b>Checklist</b> primeiro.</div></div>'; return; }
   var A=auditCompute();
   var tec=window.__TEC_OFICIAL||null;
   var teList=Object.keys(A.teMap).sort();
@@ -3761,7 +3761,7 @@ function renderAuditoria(){
   var html='<div style="max-width:860px">'
    +'<h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Auditoria das OPs</h2>'
    +'<p style="color:var(--muted);margin:0 0 16px">Base: '+ops.length+' OPs do PDF carregado'+(window.__PROG_OPS_DT?' · gerado '+window.__PROG_OPS_DT:'')+'.</p>'
-   +(tec?'':'<div style="border:1px solid var(--f-amber);border-radius:10px;padding:10px 14px;margin-bottom:16px;color:var(--f-amber);font-size:13px">Para validar o 9.2, carregue o <b>Cadastro Oficial de Tecidos</b> em Input de arquivos.</div>')
+   +(tec?'':'<div style="border:1px solid var(--f-amber);border-radius:10px;padding:10px 14px;margin-bottom:16px;color:var(--f-amber);font-size:13px">Para validar o 9.2, suba o <b>Cadastro Oficial de Tecidos</b> no Checklist.</div>')
    +audSec('9.1','OPs candidatas a sem consumo de tecido'+(tec?'':' (triagem preliminar)'), audList(A.r91)+(A.r91.length?'<div style="color:var(--muted);font-size:11.5px;margin-top:8px">Excluídas as compradas prontas e as refs SNM0001/SNF0001/CAF0001.</div>':''))
    +audSec('9.2','Códigos TE.* vs cadastro oficial', s92)
    +audSec('9.3','Referências iniciadas por PE', audList(A.r93))
@@ -3837,10 +3837,10 @@ function fichaInner(){
     +'<h2>Com ficha, mas não impressa ('+R.naoimp.length+')</h2>'+tb(R.naoimp);
 }
 function buildFichaReportHTML(){ return _prDoc('Ficha técnica — Dash', fichaInner(), false); }
-function printFicha(){ if(!Object.keys(window.__PROG_PECAS||{}).length){ alert('Carregue o 05 - Peças Produção em Input de arquivos.'); return; } _openPrint(buildFichaReportHTML()); }
+function printFicha(){ if(!Object.keys(window.__PROG_PECAS||{}).length){ alert('Suba o 05 - Peças Produção no Checklist.'); return; } _openPrint(buildFichaReportHTML()); }
 function buildAuditReportHTML(){ return _prDoc('Auditoria das OPs — Dash', auditInner(), false); }
 function openAuditModal(){
-  if(!(window.__PROG_OPS||[]).length){ openProgModal('<div style="padding:24px;color:var(--f-amber);max-width:480px">Carregue o <b>PDF com todas as OPs</b> (passo 3 da aba Quinta-feira) para rodar a auditoria.</div>', null); return; }
+  if(!(window.__PROG_OPS||[]).length){ openProgModal('<div style="padding:24px;color:var(--f-amber);max-width:480px">Suba o <b>PDF com todas as OPs</b> (passo 3 da aba Quinta-feira) para rodar a auditoria.</div>', null); return; }
   var body='<div style="max-width:960px;width:90vw"><div class="auModal" style="background:#fff;color:#111;border-radius:8px;padding:18px 22px">'
     +'<style>.auModal h1{font-size:20px;margin:0 0 2px;color:#111}.auModal h2{font-size:15px;margin:16px 0 6px;color:#111;border-bottom:1px solid #ddd;padding-bottom:3px}.auModal .sub{color:#666;margin:0 0 8px;font-size:13px}.auModal p{color:#222;font-size:13px;margin:6px 0}.auModal ul{margin:6px 0;padding-left:20px;color:#222;font-size:13px}.auModal li{margin:2px 0}.auModal table{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0}.auModal th,.auModal td{border:1px solid #ccc;padding:5px 8px;text-align:left;color:#111;vertical-align:top}.auModal .warn{color:#b06a12}.auModal .ok{color:#1b6e4b}.auModal .empty{color:#888}.auModal .kpis{display:flex;flex-wrap:wrap;gap:8px}.auModal .kpis span{background:#eee;border:1px solid #ddd;border-radius:6px;padding:4px 10px;font-size:12px;color:#222}</style>'
     +auditInner()+'</div></div>';
@@ -3848,7 +3848,7 @@ function openAuditModal(){
 }
 function buildCortarReportHTML(){ return _prDoc('Cortar junto — Dash', cortarInner(), true); }
 function openCortarModal(){
-  if(!(window.__PROG_OPSPED||[]).length||!(window.__PROG_OPSGER||[]).length){ openProgModal('<div style="padding:24px;color:var(--f-amber);max-width:480px">Carregue o Excel <b>OPs com pedidos (02)</b> e o <b>OPs geradas (03)</b> nos passos anteriores da aba Quinta-feira.</div>', null); return; }
+  if(!(window.__PROG_OPSPED||[]).length||!(window.__PROG_OPSGER||[]).length){ openProgModal('<div style="padding:24px;color:var(--f-amber);max-width:480px">Suba o Excel <b>OPs com pedidos (02)</b> e o <b>OPs geradas (03)</b> nos passos anteriores da aba Quinta-feira.</div>', null); return; }
   var body='<div style="max-width:960px;width:90vw"><div class="cjModal" style="background:#fff;color:#111;border-radius:8px;padding:18px 20px">'
     +'<style>.cjModal h1{font-size:20px;margin:0 0 2px;color:#111}.cjModal .sub{color:#666;margin:0 0 14px;font-size:13px}.cjModal table{width:100%;border-collapse:collapse;font-size:12.5px}.cjModal th,.cjModal td{border:1px solid #ccc;padding:5px 8px;text-align:left;color:#111;vertical-align:top}.cjModal thead th{background:#eee}</style>'
     +cortarInner()+'</div></div>';
@@ -3856,7 +3856,7 @@ function openCortarModal(){
 }
 function buildDatasReportHTML(){ return _prDoc('Data das OPs — Dash', datasInner(), false); }
 function openDatasModal(){
-  if(!(window.__PROG_OPS||[]).length){ openProgModal('<div style="padding:24px;color:var(--f-amber);max-width:500px">Para a análise de datas, carregue o <b>PDF das OPs</b> (passo 3 da Quinta).</div>', null); return; }
+  if(!(window.__PROG_OPS||[]).length){ openProgModal('<div style="padding:24px;color:var(--f-amber);max-width:500px">Para a análise de datas, suba o <b>PDF das OPs</b> (passo 3 da Quinta).</div>', null); return; }
   var body='<div style="max-width:900px;width:88vw"><div class="cjModal" style="background:#fff;color:#111;border-radius:8px;padding:18px 20px">'
     +'<style>.cjModal h1{font-size:20px;margin:0 0 2px;color:#111}.cjModal .sub{color:#666;margin:0 0 14px;font-size:13px}.cjModal table{width:100%;border-collapse:collapse;font-size:12.5px}.cjModal th,.cjModal td{border:1px solid #ccc;padding:5px 8px;text-align:left;color:#111;vertical-align:top}.cjModal thead th{background:#eee}</style>'
     +datasInner()+'</div></div>';
@@ -3962,9 +3962,9 @@ function openReprogModal(){
     +'<div style="margin-top:16px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;color:var(--ink);font-size:13px">Demais <b>'+R.okCount+'</b> pedido(s): todas as datas de encerramento das OPs estão <b>anteriores</b> à previsão de entrega do pedido.</div></div>';
   openProgModal(body, printReprog);
 }
-function printAuditoria(){ if(!(window.__PROG_OPS||[]).length){ alert('Suba o PDF das OPs em Input de arquivos.'); return; } _openPrint(buildAuditReportHTML()); }
-function printCortarJunto(){ if(!(window.__PROG_OPSPED||[]).length||!(window.__PROG_OPSGER||[]).length){ alert('Suba o 02 e o 03 em Input de arquivos.'); return; } _openPrint(buildCortarReportHTML()); }
-function printDatas(){ if(!(window.__PROG_OPSPED||[]).length){ alert('Suba o 02 em Input de arquivos.'); return; } _openPrint(buildDatasReportHTML()); }
+function printAuditoria(){ if(!(window.__PROG_OPS||[]).length){ alert('Suba o PDF das OPs no Checklist.'); return; } _openPrint(buildAuditReportHTML()); }
+function printCortarJunto(){ if(!(window.__PROG_OPSPED||[]).length||!(window.__PROG_OPSGER||[]).length){ alert('Suba o 02 e o 03 no Checklist.'); return; } _openPrint(buildCortarReportHTML()); }
+function printDatas(){ if(!(window.__PROG_OPSPED||[]).length){ alert('Suba o 02 no Checklist.'); return; } _openPrint(buildDatasReportHTML()); }
 function printCompras(){ var f=comprasFalta(); if(f){ alert('Para o controle de compras falta: '+f.replace(/<[^>]+>/g,'')+'.'); return; } _openPrint(buildComprasReportHTML()); }
 function printAll(){
   loadProgOps(); loadProgExtra();
@@ -3974,7 +3974,7 @@ function printAll(){
   if(ped.length&&ger.length) secs.push(cortarInner());
   if(ped.length) secs.push(datasInner());
   if(ops.length&&ped.length) secs.push(comprasInner());
-  if(!secs.length){ alert('Carregue os arquivos em Input de arquivos primeiro.'); return; }
+  if(!secs.length){ alert('Suba os arquivos no Checklist primeiro.'); return; }
   _openPrint(_prDoc('Relatórios de Produção — Dash', secs.join('<div style="height:16px"></div>'), true));
 }
 function renderImpressao(){
@@ -4074,21 +4074,21 @@ function computeCortar(){
   return {blocks:B,soz:soz.slice().sort(),lines:lines,opBlk:opBlk,allops:opsAll.slice().sort()};
 }
 function exportCortarXlsx(){
-  var R=computeCortar(); if(!R){ alert('Carregue o 02 (OPs com pedidos) e o 03 (OPs geradas) em Input de arquivos.'); return; }
+  var R=computeCortar(); if(!R){ alert('Suba o 02 (OPs com pedidos) e o 03 (OPs geradas) no Checklist.'); return; }
   ensureXLSX(function(){
     var wb=XLSX.utils.book_new();
     var s1=[['Bloco','Tecido(s)','Nº OPs','Cores','Pedidos que ligam','OPs']];
     R.blocks.forEach(function(b){ s1.push(['Bloco '+b.n, b.tecidos.map(teNm).join(', '), b.ops.length, b.cores.join(', '), b.pedLig.join(', '), b.ops.join(', ')]); });
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s1),'Cortar junto');
     XLSX.writeFile(wb,'Cortar_Junto.xlsx');
-  }, function(){ alert('Não consegui carregar a biblioteca de Excel (sem internet?).'); });
+  }, function(){ alert('O leitor de Excel não carregou. Confira a internet e tente de novo.'); });
 }
 function renderCortarJunto(){
   loadProgOps(); loadProgExtra();
   var host=$('prodContent');
   var ped=window.__PROG_OPSPED||[], ger=window.__PROG_OPSGER||[];
   var title='<div style="max-width:900px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Cortar junto</h2>';
-  if(!ped.length||!ger.length){ host.innerHTML=title+'<div style="padding:40px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)">Carregue o <b>02 - OPs com pedidos</b> e o <b>03 - OPs geradas</b> em Input de arquivos.</div></div>'; return; }
+  if(!ped.length||!ger.length){ host.innerHTML=title+'<div style="padding:40px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)">Suba o <b>02 - OPs com pedidos</b> e o <b>03 - OPs geradas</b> no Checklist.</div></div>'; return; }
   var R=computeCortar();
   var inBlk=R.blocks.reduce(function(a,b){return a+b.ops.length;},0);
   var rows=R.blocks.map(function(b){ return '<tr style="border-bottom:1px solid var(--line)"><td style="padding:5px 8px">Bloco '+b.n+'</td><td style="padding:5px 8px">'+b.tecidos.map(teNm).join(', ')+'</td><td style="padding:5px 8px;text-align:right">'+b.ops.length+'</td><td style="padding:5px 8px">'+b.cores.join(', ')+'</td><td style="padding:5px 8px">'+b.pedLig.join(', ')+'</td><td style="padding:5px 8px;color:var(--muted);font-size:11.5px">'+b.ops.join(', ')+'</td></tr>'; }).join('');
@@ -4115,21 +4115,21 @@ function computeDatas(pedArg){
   return out;
 }
 function exportDatasXlsx(){
-  if(!computeDatas()){ alert('Carregue o 02 (OPs com pedidos) em Input de arquivos.'); return; } var R=datasGeradas().R;
+  if(!computeDatas()){ alert('Suba o 02 (OPs com pedidos) no Checklist.'); return; } var R=datasGeradas().R;
   ensureXLSX(function(){
     var wb=XLSX.utils.book_new();
     var s=[['OP','Datas dos pedidos','Data final da OP']];
     R.forEach(function(o){ s.push([o.op, o.peds.map(function(x){return x.ped+': '+(x.dt||'—');}).join('  |  '), o.dataFinal||'—']); });
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s),'Datas');
     XLSX.writeFile(wb,'Datas_OPs.xlsx');
-  }, function(){ alert('Não consegui carregar a biblioteca de Excel (sem internet?).'); });
+  }, function(){ alert('O leitor de Excel não carregou. Confira a internet e tente de novo.'); });
 }
 function renderDatas(){
   loadProgOps(); loadProgExtra();
   var host=$('prodContent');
   var ped=window.__PROG_OPSPED||[];
   var title='<div style="max-width:900px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Datas</h2>';
-  if(!ped.length){ host.innerHTML=title+'<div style="padding:40px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)">Carregue o <b>02 - OPs com pedidos</b> em Input de arquivos.</div></div>'; return; }
+  if(!ped.length){ host.innerHTML=title+'<div style="padding:40px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)">Suba o <b>02 - OPs com pedidos</b> no Checklist.</div></div>'; return; }
   var R=computeDatas();
   var semData=R.filter(function(o){return o.minK==='99999999';}).length;
   var rows=R.map(function(o){
@@ -4165,7 +4165,7 @@ function computeCompras(){
   return {lines:lines,buy:buy,nops:Object.keys(ops).length};
 }
 function exportComprasXlsx(){
-  var R=computeCompras(); if(!R){ alert('Carregue o PDF das OPs e o 02 em Input de arquivos.'); return; }
+  var R=computeCompras(); if(!R){ alert('Suba o PDF das OPs e o 02 no Checklist.'); return; }
   ensureXLSX(function(){
     var wb=XLSX.utils.book_new();
     var s2=[['OP','Pedido','Referência','Cor','Tamanho','Qtde necessária','No estoque','A comprar']];
@@ -4173,14 +4173,14 @@ function exportComprasXlsx(){
     det.forEach(function(l){ s2.push([l.op,l.pedido,l.ref,l.cor,l.size,l.need,l.stock,l.buy]); });
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s2),'Compras');
     XLSX.writeFile(wb,'Compras.xlsx');
-  }, function(){ alert('Não consegui carregar a biblioteca de Excel.'); });
+  }, function(){ alert('O leitor de Excel não carregou. Confira a internet e tente de novo.'); });
 }
 function renderCompras(){
   loadProgOps(); loadProgExtra();
   var host=$('prodContent');
   var pdf=window.__PROG_OPS||[], ped=window.__PROG_OPSPED||[], est=window.__PROG_ESTOQUE||{};
   var title='<div style="max-width:1000px"><h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Compras</h2>';
-  if(!pdf.length||!ped.length){ host.innerHTML=title+'<div style="padding:40px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)">Carregue o <b>PDF das OPs</b> e o <b>02 - OPs com pedidos</b> em Input de arquivos.</div></div>'; return; }
+  if(!pdf.length||!ped.length){ host.innerHTML=title+'<div style="padding:40px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)">Suba o <b>PDF das OPs</b> e o <b>02 - OPs com pedidos</b> no Checklist.</div></div>'; return; }
   var semEst=!Object.keys(est).length;
   var R=computeCompras();
   var totBuy=Object.keys(R.buy).reduce(function(a,k){return a+R.buy[k];},0);
@@ -4189,7 +4189,7 @@ function renderCompras(){
   var detRows=det.map(function(l){ var c=l.buy>0?'var(--f-amber)':'var(--f-green)'; return '<tr style="border-bottom:1px solid var(--line)"><td style="padding:4px 8px;font-weight:600">'+l.op+'</td><td style="padding:4px 8px">'+l.pedido+'</td><td style="padding:4px 8px">'+l.ref+'</td><td style="padding:4px 8px">'+l.cor+'</td><td style="padding:4px 8px">'+l.size+'</td><td style="padding:4px 8px;text-align:right">'+l.need+'</td><td style="padding:4px 8px;text-align:right">'+l.stock+'</td><td style="padding:4px 8px;text-align:right;font-weight:600;color:'+c+'">'+l.buy+'</td></tr>'; }).join('');
   host.innerHTML=title
     +'<p style="color:var(--muted);margin:0 0 14px">Peças comprado pronto (pela auditoria) × estoque (18), por ref, cor e tamanho — com OP, pedido, necessário, estoque e a comprar.</p>'
-    +(semEst?'<div style="border:1px solid var(--f-amber);border-radius:10px;padding:10px 14px;margin-bottom:14px;color:var(--f-amber);font-size:13px">Sem o estoque carregado, tudo aparece como “comprar”. Carregue o 18_Estoque em Input de arquivos.</div>':'')
+    +(semEst?'<div style="border:1px solid var(--f-amber);border-radius:10px;padding:10px 14px;margin-bottom:14px;color:var(--f-amber);font-size:13px">Sem o estoque carregado, tudo aparece como “comprar”. Suba o 18_Estoque no Checklist.</div>':'')
     +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'+kpiBox('OPs comprado pronto',R.nops)+kpiBox('Peças a comprar',totBuy.toLocaleString('pt-BR'))+kpiBox('Itens na lista',Object.keys(R.buy).length)+'</div>'
     +'<button id="cpXlsx" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600;padding:9px 16px;margin-bottom:16px">⬇ Baixar Excel</button>'
     +'<h3 style="color:var(--ink);font-weight:600;margin:10px 0 6px;font-size:15px">Detalhado (por OP e pedido)</h3>'
@@ -4213,20 +4213,20 @@ function exportFichaXlsx(){
     R.prod.forEach(function(r){ var sit=R.falta.indexOf(r)>=0?'SEM FICHA TÉCNICA':R.semc.indexOf(r)>=0?'FICHA SEM CONSUMO (sem material principal)':(R.naoimp.indexOf(r)>=0?'Ficha não impressa':'OK'); s.push([r, R.pec[r].desc||'', R.pec[r].nec, R.pec[r].prd||0, sit]); });
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s),'Ficha técnica');
     XLSX.writeFile(wb,'Ficha_Tecnica.xlsx');
-  }, function(){ alert('Não consegui carregar a biblioteca de Excel.'); });
+  }, function(){ alert('O leitor de Excel não carregou. Confira a internet e tente de novo.'); });
 }
 function _wireCopy(root,btnId,preId,okId){ var b=root.querySelector('#'+btnId); if(!b)return; b.onclick=function(){ var pre=root.querySelector('#'+preId); var txt=pre?pre.textContent:''; function ok(){ var o=root.querySelector('#'+okId); if(o)o.style.display='inline'; } try{ if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(ok,function(){}); } else { var r=document.createRange(); r.selectNodeContents(pre); var s=window.getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('copy'); ok(); } }catch(e){} }; }
 function fichaBody(){
   var pec=window.__PROG_PECAS||{};
   var h='<h2 style="margin:0 0 4px;color:var(--ink);font-weight:600">Ficha técnica</h2>';
-  if(!Object.keys(pec).length) return h+'<div style="padding:40px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)">Carregue o <b>05 - Peças Produção</b> em Input de arquivos.</div>';
+  if(!Object.keys(pec).length) return h+'<div style="padding:40px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)">Suba o <b>05 - Peças Produção</b> no Checklist.</div>';
   var R=computeFicha();
   function tbl(list){ if(!list.length)return '<div style="color:var(--f-green);font-size:13px;padding:6px 0">Nenhuma.</div>'; return '<div style="overflow:auto;border:1px solid var(--line);border-radius:10px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="color:var(--muted);text-align:left;background:var(--surface2)"><th style="padding:7px 8px">Referência</th><th style="padding:7px 8px">Descrição</th><th style="padding:7px 8px;text-align:right">Necessidade</th><th style="padding:7px 8px;text-align:right">Produzindo</th></tr></thead><tbody>'+list.map(function(r){return '<tr style="border-bottom:1px solid var(--line)"><td style="padding:5px 8px;font-weight:600">'+r+'</td><td style="padding:5px 8px;color:var(--muted)">'+uEsc((R.pec[r].desc||'').slice(0,40))+'</td><td style="padding:5px 8px;text-align:right">'+R.pec[r].nec+'</td><td style="padding:5px 8px;text-align:right">'+(R.pec[r].prd||0)+'</td></tr>';}).join('')+'</tbody></table></div>'; }
   var _etxt='Luiza, bom dia\n\nGentileza providenciar ficha técnica das referências abaixo.\n'+(R.falta.length?R.falta.join('\n'):'(nenhuma referência sem ficha no momento)')+(R.semc.length?'\n\nE incluir o consumo (material principal) nas fichas destas referências:\n'+R.semc.join('\n'):'')+'\nDesde já agradeço\nBom dia. ótimo trabalho';
   var _email=('<h3 style="color:var(--ink);font-weight:600;margin:18px 0 6px;font-size:15px">E-mail para a Luiza (ficha técnica)</h3><pre id="fcEmailTxt" style="white-space:pre-wrap;background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:14px;color:var(--ink);font-family:inherit;font-size:14px;line-height:1.5;margin:0">'+uEsc(_etxt)+'</pre><div style="margin-top:10px"><button id="fcEmailCopy" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">Copiar</button> <span id="fcEmailOk" style="color:var(--f-green);font-size:13px;margin-left:8px;display:none">copiado!</span></div>');
   return h
     +'<p style="color:var(--muted);margin:0 0 14px">Refs com Necessidade &gt; 0 ou já produzindo (OP emitida) no 05 que não têm ficha técnica no 06, ou que têm ficha mas sem consumo (sem material principal no 06). O arquivo de ficha pode ser uma versão antiga.</p>'
-    +(R.hasFicha?'':'<div style="border:1px solid var(--f-amber);border-radius:10px;padding:10px 14px;margin-bottom:14px;color:var(--f-amber);font-size:13px">Nenhum arquivo de ficha técnica carregado — carregue o 06 em Input de arquivos (pode ser uma versão antiga).</div>')
+    +(R.hasFicha?'':'<div style="border:1px solid var(--f-amber);border-radius:10px;padding:10px 14px;margin-bottom:14px;color:var(--f-amber);font-size:13px">Nenhum arquivo de ficha técnica carregado — suba o 06 no Checklist (pode ser uma versão antiga).</div>')
     +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'+kpiBox('Refs a produzir',R.prod.length)+kpiBox('Sem ficha',R.falta.length,'')+kpiBox('Sem consumo',R.semc.length)+kpiBox('Ficha não impressa',R.naoimp.length)+'</div>'
     +'<button id="fcXlsx" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600;padding:9px 16px;margin-bottom:16px">⬇ Baixar Excel</button>'
     +'<h3 style="color:var(--ink);font-weight:600;margin:10px 0 6px;font-size:15px">Sem ficha técnica ('+R.falta.length+')</h3>'+tbl(R.falta)
@@ -4601,7 +4601,7 @@ function renderP2(){
     +'<div style="color:var(--muted);font-size:12.5px;margin-bottom:6px">'+rows.length+' pedido(s) na lista'+(rows.length!==base.length?' (de '+base.length+')':'')+'.</div>'
     +'<div style="overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:10px"><table style="width:100%;border-collapse:collapse"><thead><tr>'
       +cols.map(function(h){ return '<th style="'+th+'">'+h+'</th>'; }).join('')+'</tr></thead><tbody>'
-      +(rows.length?rows.map(linha).join(''):'<tr><td colspan="'+cols.length+'" style="'+td+';color:var(--muted);text-align:center;padding:24px">'+(B.matriz.length?'Nenhum pedido com esses filtros.':'Envie os arquivos do Matriz para ver as pontes.')+'</td></tr>')
+      +(rows.length?rows.map(linha).join(''):'<tr><td colspan="'+cols.length+'" style="'+td+';color:var(--muted);text-align:center;padding:24px">'+(B.matriz.length?'Nenhum pedido com esses filtros. Limpe os filtros para ver todos.':'Envie os arquivos do Matriz para ver as pontes.')+'</td></tr>')
     +'</tbody></table></div></div>';
   _p2ProgDraw();
   _concWire(host,renderP2); renderProdNav();
@@ -4767,7 +4767,7 @@ async function ckSyncRun(){ if(!CKS.on) return; if(CKS.busy){ CKS.again=true; re
       CKS.falhas=[];
       var sha=await _ckHead(), ix=await _ckIndex(sha)||{v:1,keys:{},ck:{}}, M=CKS.meta, novo=JSON.parse(JSON.stringify(ix)), tree=[], who=(current&&current.name)||CKS.user;
       if(!ix.keys) ix.keys={}; if(!ix.ck) ix.ck={}; if(!novo.keys) novo.keys={}; if(!novo.ck) novo.ck={};
-      if(!ghToken()){ await _ckApply(ix,sha); throw new Error('sem token do GitHub — peça ao administrador para guardar o token no painel.'); }
+      if(!ghToken()){ await _ckApply(ix,sha); throw new Error('falta a chave de gravação neste computador. Peça ao administrador para liberar.'); }
       for(var k of Object.keys(M.keys)){ if(k==='prog_checklist') continue; var l=M.keys[k], r=ix.keys[k]||{ts:0}; if(!(l.ts>r.ts)) continue;
         var v=null; try{ v=localStorage.getItem(k); }catch(e){}
         if(v==null){ novo.keys[k]={ts:l.ts,by:who,del:true}; continue; }
@@ -4786,7 +4786,7 @@ async function ckSyncRun(){ if(!CKS.on) return; if(CKS.busy){ CKS.again=true; re
       catch(e){ if(e.status===422) continue; throw e; }
       await _ckApply(novo,nc.sha); break; }
     CKS.quando=Date.now(); CKS.erro=''; CKS.parcial=CKS.falhas.slice(); ckSyncUI('');
-  }catch(e){ CKS.erro=(e&&e.status===401)?'token do GitHub vencido — peça ao administrador um novo':((e&&e.message)||String(e)); ckSyncUI(''); }
+  }catch(e){ CKS.erro=(e&&e.status===401)?'a chave de gravação venceu. Peça uma nova ao administrador.':((e&&e.message)||String(e)); ckSyncUI(''); }
   finally{ CKS.busy=false; ckSyncUI(''); if(CKS.again) setTimeout(ckSyncRun,300); else { concGlobalSync(); gestGlobalSync(); } } }
 function ckSyncUI(msg){ var el=$('ckSyncSt'); if(!el) return; if(!CKS.on){ el.innerHTML=''; return; }
   var erro=CKS.semEspaco?('este navegador ficou sem espaço e não guardou "'+CKS.semEspaco+'". Limpe o checklist ou apague arquivos antigos de outras abas.'+(CKS.erro?' Também: '+CKS.erro:'')):CKS.erro;
@@ -5233,7 +5233,7 @@ function renderGestLogos(){ var host=$('gestContent'); if(!host) return;
    Mesma regra da antiga aba "Gestão" da Conciliação (Relatórios). A pessoa sobe o relatório do Matriz aqui mesmo;
    fica salvo no login (gest_base / gest_fila / gest_done vão junto no compartilhamento entre computadores). */
 function _gjGet(k,def){ try{ var v=localStorage.getItem(k); return v==null?def:JSON.parse(v); }catch(e){ return def; } }
-function _gjSet(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){ alert('Não consegui salvar neste navegador (arquivo grande demais?).'); } }
+function _gjSet(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){ alert('Não ficou guardado neste navegador (pode ser grande demais). Vale enquanto a página estiver aberta; ao abrir de novo, suba outra vez.'); } }
 function _gNum(s){ return String(s==null?'':s).replace(/\D/g,'').replace(/^0+/,''); }
 function _gNums(t){ return String(t||'').split(/[^\d#]+/).map(_gNum).filter(Boolean); }
 var GEST_UI={q:'',repr:'',ocultar:false,aberto:{}};
@@ -5281,7 +5281,7 @@ async function gestGlobalSync(tent){ var key=_gestGKey(); if(!key) return; if(GE
       if(!g.ups.some(function(u){ return u.quando===L.quando; })){ g.ups.push({nome:L.nome||'',quando:L.quando,por:L.por||'',reg:L.reg||0,de:L.de||'',ate:L.ate||''}); mud=true; } }
     g.ups.sort(function(a,c){ return a.quando-c.quando; }); if(g.ups.length>40) g.ups=g.ups.slice(-40);
     GEST_G={rows:g.rows,ups:g.ups,fila:g.fila,estado:'ok',erro:''};
-    if(mud){ if(!ghToken()) throw new Error('sem token do GitHub neste computador');
+    if(mud){ if(!ghToken()) throw new Error('falta a chave de gravação neste computador');
       var bl=await gh('/git/blobs',{method:'POST',body:{content:JSON.stringify(await encJSON(key,{rows:g.rows,ups:g.ups,fila:g.fila})),encoding:'utf-8'}});
       var body={tree:[{path:GEST_G_PATH,mode:'100644',type:'blob',sha:bl.sha}]}; if(sha) body.base_tree=(await gh('/git/commits/'+sha)).tree.sha;
       var tr=await gh('/git/trees',{method:'POST',body:body});
@@ -5400,7 +5400,7 @@ function renderGestConc(){
       +'<label style="font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="gestOcultar"'+(GEST_UI.ocultar?' checked':'')+'> ocultar tratados</label>'
       +'<button id="gestExp" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600"'+(todas.length?'':' disabled')+'>⬇ Exportar Excel</button></div>'
     +(function(){
-      if(!rows.length) return '<div style="'+card+';color:var(--muted);text-align:center;padding:24px">'+(b||pubOk?'Nenhum pedido com esses filtros.':'Suba o arquivo do Matriz para ver os pedidos.')+'</div></div>';
+      if(!rows.length) return '<div style="'+card+';color:var(--muted);text-align:center;padding:24px">'+(b||pubOk?'Nenhum pedido com esses filtros. Limpe os filtros para ver todos.':'Suba o arquivo do Matriz para ver os pedidos.')+'</div></div>';
       var gr={}; rows.forEach(function(o){ var k=_gestRepNome(o.repr); (gr[k]=gr[k]||[]).push(o); }); GEST_GR=gr;
       var ks=Object.keys(gr).sort(function(a,c){ return gr[c].length-gr[a].length||a.localeCompare(c,'pt'); }), busca=!!(GEST_UI.q||'').trim();
       var aberto=function(k){ return busca||!!GEST_UI.aberto[k]; };
@@ -5603,7 +5603,7 @@ function _procPinta(el,n){ if(!el) return; el.style.opacity='.35'; PROC_SRC.img(
 // administrador: publica o Book (pasta com tree.json + s1.webp, s2.webp…) cifrado no ramo "processos"
 async function procPublicar(files){ var st=$('procPubSt'), msg=function(t,c){ if(st){ st.style.color=c||'var(--muted)'; st.innerHTML=t; } };
   try{ if(!SESSION.m) throw new Error('só o administrador pode publicar o Book.');
-    if(!SESSION.sk[PROC_KEY]) await adminMaintain(); var key=b64d(SESSION.sk[PROC_KEY]); if(!ghToken()) throw new Error('falta o token do GitHub neste computador.');
+    if(!SESSION.sk[PROC_KEY]) await adminMaintain(); var key=b64d(SESSION.sk[PROC_KEY]); if(!ghToken()) throw new Error('falta a chave de gravação neste computador.');
     var fs=[...files], tj=fs.find(function(f){ return f.name==='tree.json'; }); if(!tj) throw new Error('não achei o arquivo tree.json na pasta escolhida.');
     var tree=JSON.parse(await tj.text()), imgs={}, entries=[], fotos=fs.filter(function(f){ return /^(s\d+|f\d+_\d+)\.webp$/i.test(f.name); }), feito=0;
     if(!fotos.length) throw new Error('não achei as páginas (s1.webp, s2.webp…) na pasta.');
@@ -6102,7 +6102,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
     if(soN) return {urg:urg,n:Math.max(0,(chips.match(/<span/g)||[]).length-(bk.atraso?0:1))};
     if(!KB.avisosAbertos) return ''; // recolhido: só o botão 🔔 Avisos na barra
     var corpo=KB.avisosAbertos?'<div style="padding:10px 2px 0">'
-      +'<div style="font-size:12.5px;color:var(--muted);margin-bottom:10px">'+(pode?'Arraste os cartões entre as colunas. O movimento vale para todos até a planilha mudar a fase do pedido. "Em produção" e "Prontos" vêm só dos relatórios. Clique num cartão para ver as OPs, a embalagem e o faturamento.':'Para arrastar os cartões, este computador precisa do token do GitHub (fale com o administrador).')+'</div>'
+      +'<div style="font-size:12.5px;color:var(--muted);margin-bottom:10px">'+(pode?'Arraste os cartões entre as colunas. O movimento vale para todos até a planilha mudar a fase do pedido. "Em produção" e "Prontos" vêm só dos relatórios. Clique num cartão para ver as OPs, a embalagem e o faturamento.':'Este computador ainda não pode arrastar os cartões: falta a chave de gravação. Peça ao administrador para liberar.')+'</div>'
       +kbBkBanner()+kbSaldoBanner()+kbBolBanner()+kbConfBanner()
       +(false&&invL.length&&!F.inv?'<div style="border:1px solid rgba(245,165,36,.55);background:rgba(245,165,36,.10);border-radius:12px;padding:10px 14px;margin-bottom:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="font-size:20px;color:#f5a524">⚠</span>'
         +'<div style="flex:1;min-width:220px;font-size:13.5px;color:var(--ink)"><b style="color:#f5a524">'+invL.length+' pedido'+(invL.length===1?'':'s')+' para investigar</b> — '+invL.slice(0,8).map(function(x){ return '#'+uEsc(x.n); }).join(', ')+(invL.length>8?'…':'')+'. São pedidos de produção que não aparecem com OP em nenhum relatório (01, 03) nem no Controle de liberação.</div>'
@@ -6146,7 +6146,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
     var L=[].concat(A,P,E,V).sort(function(a,b){ return (a.data||new Date(8.64e15))-(b.data||new Date(8.64e15)); }), th='text-align:left;padding:8px 10px;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface2)', td='padding:8px 10px;border-bottom:1px solid var(--line);font-size:13px;color:var(--ink);vertical-align:top';
     return '<div style="background:var(--surface2);border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:calc(100vh - 250px)"><table style="width:100%;border-collapse:collapse"><thead><tr>'+['Entrega','Pedido','Cliente','Fase','Etiquetas','Valor','Transporte'].map(function(h){ return '<th style="'+th+'">'+h+'</th>'; }).join('')+'</tr></thead><tbody>'
       +(L.length?L.slice(0,800).map(function(x){ var c=x._mov?x._mov.para:x._o; return '<tr class="kbCard" data-n="'+uEsc(x.n)+'" style="cursor:pointer"><td style="'+td+';white-space:nowrap">'+dataLinha(x)+'</td><td style="'+td+';font-weight:700">#'+uEsc(x.n)+'</td><td style="'+td+'">'+uEsc(x.cli||'—')+'</td><td style="'+td+';white-space:nowrap"><span style="color:'+corC[c]+';font-weight:600">'+nome[c]+'</span>'+(x.inv?'<br><span style="color:#f5a524;font-size:12px">⚠ investigar</span>':'')+'</td><td style="'+td+'">'+tags(x)+'</td><td style="'+td+';text-align:right;white-space:nowrap">'+(x.valor?'R$ '+Math.round(x.valor).toLocaleString('pt-BR'):'')+'</td><td style="'+td+'">'+uEsc(x.transp||x.modo||'')+'</td></tr>'; }).join('')
-        :'<tr><td colspan="7" style="'+td+';color:var(--muted);text-align:center;padding:20px">Nenhum pedido com esses filtros.</td></tr>')+'</tbody></table></div>'; };
+        :'<tr><td colspan="7" style="'+td+';color:var(--muted);text-align:center;padding:20px">Nenhum pedido com esses filtros. Limpe os filtros para ver todos.</td></tr>')+'</tbody></table></div>'; };
   var kbListaHTML=function(col){ if(!col.L.length) return '<div style="color:var(--muted);font-size:13px;padding:14px;text-align:center">Nenhum pedido.</div>';
     if(col.k==='producao'){ var iv=col.L.filter(function(x){ return x.inv; }); col={k:col.k,L:col.L.filter(function(x){ return !x.inv; })}; var at=col.L.filter(function(x){ return x.prev&&x.prev<hoje; }), es=col.L.filter(function(x){ return x.prev&&x.prev>=hoje&&x.prev<=fimEsta; }), px=col.L.filter(function(x){ return x.prev&&x.prev>fimEsta; }), ou=col.L.filter(function(x){ return at.indexOf(x)<0&&es.indexOf(x)<0&&px.indexOf(x)<0; });
       return (iv.length?grupo('Para investigar',iv,'#f5a524','⚠')+'<div style="height:6px"></div>':'')+grupo('Atrasados',at,'#e5484d','🔴')+'<div style="height:6px"></div>'+grupo('Esta semana (até '+_kbDM(fimEsta)+')',es,'#a78bfa','📅')+'<div style="height:6px"></div>'+grupo('Próxima semana',px,'#8b8fd8','🗓')+(ou.length?'<div style="height:6px"></div>'+grupo('Movidos para cá',ou,'#a8a299','↔'):''); }
@@ -6276,7 +6276,7 @@ function kbBackup(){ var bts=[].slice.call(document.querySelectorAll('#kbBackup,
   ensureXLSX(function(){ try{ var r=kbBackupWB(), d=new Date(), nm='Backup_Kanban_Expedicao_'+_calISO(d)+'_'+('0'+d.getHours()).slice(-2)+'h'+('0'+d.getMinutes()).slice(-2)+'.xlsx';
       var buf=XLSX.write(r.wb,{type:'array',bookType:'xlsx',cellDates:true}), blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
       _kbBkBaixar(blob,nm); kbBkRegistrar(0); volta(); kbRender(); kbBkEmail({nome:nm,blob:blob,quando:d,r:r}); }
-    catch(e){ volta(); alert('Não consegui gerar o backup: '+((e&&e.message)||e)); } }, function(){ volta(); alert('Não consegui carregar o gerador de Excel. Confira a internet.'); }); }
+    catch(e){ volta(); alert('O backup não foi gerado. Tente de novo. Detalhe: '+((e&&e.message)||e)); } }, function(){ volta(); alert('O leitor de Excel não carregou. Confira a internet e tente de novo.'); }); }
 function _kbBkBaixar(blob,nm){ var u=URL.createObjectURL(blob), a=document.createElement('a'); a.href=u; a.download=nm; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); },60000); }
 /* e-mail do backup: abre pronto (Gmail ou app de e-mail). O navegador não consegue anexar sozinho no Gmail —
    o arquivo já foi baixado; quem envia arrasta ele para a mensagem. No Windows/celular, "Compartilhar" anexa direto. */
@@ -6350,7 +6350,7 @@ function kbJustOpcoes(){ var L=KB_JUST_PADRAO.slice(); (KB.justOpc||[]).forEach(
 function kbJustCard(x,atr){ if(!atr) return ''; var j=(KB.just||{})[x.n], pode=kbPodeMover();
   if(j&&j.m) return '<div class="kbJuBtn" data-n="'+uEsc(x.n)+'" title="Justificativa do atraso'+(pode?' — clique para trocar':'')+'" style="'+(pode?'cursor:pointer;':'')+'font-size:12px;font-weight:600;line-height:1.3;color:var(--ink);background:rgba(229,72,77,.10);border:1px solid rgba(229,72,77,.45);border-radius:8px;padding:4px 8px">💬 '+uEsc(j.m)+(j.quem?' <span style="font-weight:400;color:var(--muted)">· '+uEsc(String(j.quem).split(' ')[0])+'</span>':'')+'</div>';
   return pode?'<div class="kbJuBtn" data-n="'+uEsc(x.n)+'" style="cursor:pointer;font-size:11.5px;color:#e5484d;border:1px dashed rgba(229,72,77,.55);border-radius:8px;padding:3px 8px;align-self:flex-start">+ Justificar atraso</div>':''; }
-function kbJustEditar(n){ var x=KB._todos&&KB._todos[n]; if(!x) return; if(!kbPodeMover()){ alert('Para justificar o atraso, este computador precisa do token do GitHub. Fale com o administrador.'); return; }
+function kbJustEditar(n){ var x=KB._todos&&KB._todos[n]; if(!x) return; if(!kbPodeMover()){ alert('Este computador ainda não pode justificar o atraso: falta a chave de gravação. Peça ao administrador para liberar.'); return; }
   var j=(KB.just||{})[n]||{}, z=$('kbJustM'); if(z) z.remove(); z=document.createElement('div'); z.id='kbJustM'; z.style.cssText='position:fixed;inset:0;z-index:97;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:80px 12px;overflow:auto'; document.body.appendChild(z);
   var op=kbJustOpcoes();
   z.innerHTML='<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;max-width:460px;width:100%;padding:18px 20px">'
@@ -6398,7 +6398,7 @@ function kbNotaDetalhe(x){ var o=(KB.nota||{})[x.n], col=x._auto||(x._mov?x._mov
     +'<div style="display:flex;align-items:center;gap:8px"><b style="flex:1;color:#f5a524;font-size:13px">📝 Observação para o faturamento e a embalagem</b><button class="ubtn" id="kbNotaEd" style="padding:5px 10px;font-size:12.5px">'+(o&&o.txt?'Editar':'Escrever')+'</button></div>'
     +(o&&o.txt?'<div style="font-size:13px;color:var(--ink);white-space:pre-wrap;margin-top:5px">'+uEsc(o.txt)+'</div><div style="font-size:11.5px;color:var(--muted);margin-top:4px">'+uEsc(o.quem?o.quem+' (login '+(o.por||'')+')':(o.por||''))+(o.ts?' · '+_kbQuandoTxt(o.ts):'')+'</div>'
       :'<div style="font-size:12.5px;color:var(--muted);margin-top:4px">Ex.: "enviar parcial: só os blazers agora, calças depois — combinado com o consultor por e-mail em 01/12".</div>')+'</div>'; }
-function kbNotaEditar(n){ var x=KB._todos&&KB._todos[n]; if(!x) return; if(!kbPodeMover()){ alert('Para escrever a observação, este computador precisa do token do GitHub. Fale com o administrador.'); return; }
+function kbNotaEditar(n){ var x=KB._todos&&KB._todos[n]; if(!x) return; if(!kbPodeMover()){ alert('Este computador ainda não pode escrever a observação: falta a chave de gravação. Peça ao administrador para liberar.'); return; }
   var o=(KB.nota||{})[n]||{}, z=$('kbNotaM'); if(z) z.remove(); z=document.createElement('div'); z.id='kbNotaM'; z.style.cssText='position:fixed;inset:0;z-index:97;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:60px 12px;overflow:auto'; document.body.appendChild(z);
   z.innerHTML='<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;max-width:560px;width:100%;padding:18px 20px">'
     +'<div style="font-size:12px;color:var(--muted)">Observação do pedido · por <b style="color:var(--ink)">'+uEsc(kbQuemDe('nota',n)||((current&&current.name)||''))+'</b></div><div style="font-size:19px;font-weight:650;color:var(--ink)">📝 Pedido #'+uEsc(n)+'</div><div style="font-size:13.5px;color:var(--ink)">'+uEsc(x.cli||'')+'</div>'
@@ -6430,7 +6430,7 @@ async function kbNotaSalvar(n,val,tent){ var key=_kbKey(); if(!key||!ghToken()) 
   finally{ KB_SYNC=false; }
   if(outra) return kbNotaSalvar(n,val,tent+1);
   kbRender(); setTimeout(function(){ if(KB.salvo&&KB.salvo.ok){ KB.salvo=null; kbRender(); } },4000); }
-function kbDespEditar(n){ var x=KB._todos&&KB._todos[n]; if(!x) return; if(!kbPodeMover()){ alert('Para registrar o despacho, este computador precisa do token do GitHub. Fale com o administrador.'); return; }
+function kbDespEditar(n){ var x=KB._todos&&KB._todos[n]; if(!x) return; if(!kbPodeMover()){ alert('Este computador ainda não pode registrar o despacho: falta a chave de gravação. Peça ao administrador para liberar.'); return; }
   var d0=(KB.desp||{})[n]||{}, foto=null, z=$('kbDespM'); if(z) z.remove(); z=document.createElement('div'); z.id='kbDespM'; z.style.cssText='position:fixed;inset:0;z-index:97;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:40px 12px;overflow:auto'; document.body.appendChild(z);
   var inp='width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:10px 12px;font-family:inherit;font-size:14px';
   var tit=function(t){ return '<div style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:14px 0 6px">'+t+'</div>'; };
@@ -6492,7 +6492,7 @@ async function kbDespSalvar(n,val,foto,tent){ var key=_kbKey(); if(!key||!ghToke
 async function kbDespFoto(n){ var d=(KB.desp||{})[n], key=_kbKey(); if(!d||!d.foto||!key) return;
   var w=window.open('','_blank'); try{ var sha=await _ckHead(), b=await _ckRead(d.foto.p,sha); if(!b) throw new Error('foto não encontrada');
     var im=await decBytes(key,d.foto.iv,b), u=URL.createObjectURL(new Blob([im],{type:'image/jpeg'})); if(w) w.location=u; else window.open(u,'_blank'); }
-  catch(e){ if(w) w.close(); alert('Não consegui abrir a foto da etiqueta: '+((e&&e.message)||e)); } }
+  catch(e){ if(w) w.close(); alert('A foto da etiqueta não abriu. Tente de novo. Detalhe: '+((e&&e.message)||e)); } }
 function kbDespDetalhe(x){ var d=(KB.desp||{})[x.n], e=kbEtapas(x); if(!d&&!(e.nf&&e.emb)) return '';
   var l=function(r,v){ return v?'<div style="display:flex;gap:10px;padding:4px 0;font-size:13px"><span style="color:var(--muted);min-width:100px">'+r+'</span><span style="color:var(--ink)">'+uEsc(v)+'</span></div>':''; };
   return '<div style="margin-top:12px;padding:10px 12px;border:1px solid rgba(224,184,79,.45);background:rgba(224,184,79,.07);border-radius:10px">'
@@ -6614,7 +6614,7 @@ function kbObsItensHTML_old(n,x,conf){ var nk=String(n).replace(/\D/g,''), V=(KB
       +'<div style="font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+uEsc(a.desc||'')+'</div>'
       +(gr.length?'<div>'+gr.join('')+'</div>':'')+(opTxt?'<div style="font-size:11.5px;color:'+(op.every(function(o){ return o.ok; })?'#4ecb8f':'#d99a52')+';margin-top:3px">'+opTxt+'</div>':'')+'</div></label>'; }).join('');
   return '<div style="font-size:12px;color:var(--muted);margin-bottom:6px">'+L.length+' ite'+(L.length===1?'m':'ns')+' · '+tq+' peças — marque cada item conferido com as OPs/tags na mão.</div>'+linhas; }
-function kbObsEditar(n,doArrasto){ var x=KB._todos&&KB._todos[n]; if(!x) return; if(!kbPodeMover()){ alert('Para preencher a embalagem, este computador precisa do token do GitHub. Fale com o administrador.'); return; }
+function kbObsEditar(n,doArrasto){ var x=KB._todos&&KB._todos[n]; if(!x) return; if(!kbPodeMover()){ alert('Este computador ainda não pode preencher a embalagem: falta a chave de gravação. Peça ao administrador para liberar.'); return; }
   var o=(KB.obs||{})[n]||{q:1,t:'CX',parc:false,fat:'tudo'}, z=$('kbObsM');
   var BK='kb_bip_'+n, B=null; try{ B=JSON.parse(localStorage.getItem(BK)||'null'); }catch(e){} if(!B) B={c:Object.assign({},o.bip||{}),novos:{}}; B.c=B.c||{}; B.novos=B.novos||{};
   var tTempo=setInterval(function(){ var e=$('obTempo'); if(!e||!document.body.contains(e)){ clearInterval(tTempo); return; } e.textContent='⏱ embalando há '+_kbDur(Date.now()-B.ini); },20000);
@@ -6972,7 +6972,7 @@ function kbFatSaldoHTML(n,x){ var nk=String(n).replace(/\D/g,''), qv=(KB.pedQV||
 function kbDifalUF(uf){ uf=String(uf||'').trim().toUpperCase(); return uf==='MG'?'nao':uf?(KB_DIFAL_MENSAL.indexOf(uf)>=0?'mensal':'diario'):''; } // MG (mesmo estado da Dash) não tem DIFAL
 function kbFatEditar(n,pre){ var x=KB._todos&&KB._todos[n]; if(!x) return; pre=pre||{};
   var _pend=[]; if(_cliSig()&&CLI.sig!==_cliSig()) _pend.push(cliLer()); if(!KB.itensLido) _pend.push(kbItensLer());
-  if(_pend.length) Promise.all(_pend).then(function(){ kbFatCliPreenche(n); },function(){ kbFatCliPreenche(n); }); if(!kbPodeMover()){ alert('Para preencher o faturamento, este computador precisa do token do GitHub. Fale com o administrador.'); return; }
+  if(_pend.length) Promise.all(_pend).then(function(){ kbFatCliPreenche(n); },function(){ kbFatCliPreenche(n); }); if(!kbPodeMover()){ alert('Este computador ainda não pode preencher o faturamento: falta a chave de gravação. Peça ao administrador para liberar.'); return; }
   var I=x.I||{}, f0=(KB.fat||{})[n], ob=(KB.obs||{})[n]||{};
   var envSug=String(x.modo||x.transp||I.transp||'').trim().toUpperCase(); envSug=/RETIRADA|MOTORISTA|MODAMONT|MOD AMONT/.test(envSug)?'RETIRADA':(_kbEnvioCat(envSug)||''); if(envSug==='CORREIOS'&&!x.modo) envSug='';
   var codSug=(KB.codCli||{})[n]||'', cadCli=CLI.st==='ok'?CLI.map[String((f0&&f0.cod)||codSug).replace(/\D/g,'').replace(/^0+/,'')]:null;
@@ -7693,7 +7693,7 @@ function kbOppDoPdf(ops){ try{ var novo={}, hoje=_kbDia(), k=0, nops=0;
     if(!k){ window.__KB_OPP_PDF=''; return null; }
     kbOppMerge(kbOpp(),novo); kbOppGuardarLocal(); kbOppEnviar(novo);
     var r={ops:nops,peds:Object.keys(novo).length,todos:kbPodeMover()};
-    window.__KB_OPP_PDF=r.ops+' OPs ('+r.peds+' pedidos) '+(r.todos?'enviadas para a memória da Expedição':'guardadas só neste computador — falta acesso à Expedição ou o token do GitHub para valer no Kanban de todos');
+    window.__KB_OPP_PDF=r.ops+' OPs ('+r.peds+' pedidos) '+(r.todos?'enviadas para a memória da Expedição':'guardadas só neste computador — falta acesso à Expedição ou a chave de gravação para valer no Kanban de todos');
     return r; }catch(e){ return null; } }
 // aprende com a lista atual (pedidos do 02 com as OPs que estão no 01)
 function kbOppAprender(all){ if(!all||(_kbKey()&&!KB.bkLido)) return; var M=kbOpp(), hoje=_kbDia(), novo={};
@@ -7710,7 +7710,7 @@ function kbOppEnsinar(){ var inp=document.createElement('input'); inp.type='file
         var q=r[iq]; q=typeof q==='number'?q:+String(q==null?'':q).replace(/\./g,'').replace(',','.')||0;
         var y=novo[n]=novo[n]||{o:{},v:hoje}; if(!(op in y.o)){ y.o[op]=[ir>=0?String(r[ir]||'').trim():'',ic>=0?String(r[ic]||'').trim():'',q].join('|'); k++; } }); return k; };
     var fim=function(){ var M=kbOpp(), antes=JSON.stringify(M), np=Object.keys(novo).length; kbOppMerge(M,novo); kbOppGuardarLocal(); kbOppEnviar(novo);
-      KB.salvo={ok:!!np,t:np?'✓ Memória de OPs: '+tot+' OPs de '+np+' pedidos lidas'+(JSON.stringify(M)===antes?' (já estavam guardadas)':'')+(kbPodeMover()?' — gravando para todos…':' — só neste computador (sem token do GitHub)'):'Não achei as colunas OP e Pedido nesse arquivo (precisa ser o 01 – Ops com pedidos).'}; kbRender(); };
+      KB.salvo={ok:!!np,t:np?'✓ Memória de OPs: '+tot+' OPs de '+np+' pedidos lidas'+(JSON.stringify(M)===antes?' (já estavam guardadas)':'')+(kbPodeMover()?' — gravando para todos…':' — só neste computador (sem a chave de gravação)'):'Não achei as colunas OP e Pedido nesse arquivo (precisa ser o 01 – Ops com pedidos).'}; kbRender(); };
     var i=0, prox=function(){ if(i>=fs.length){ fim(); return; } var f=fs[i++];
       if(/\.(txt|csv)$/i.test(f.name)) f.arrayBuffer().then(function(b){ var t; try{ t=new TextDecoder('utf-8',{fatal:true}).decode(b); }catch(e){ t=new TextDecoder('windows-1252').decode(b); }
           var sep=t.indexOf('|')>=0?'|':(t.indexOf(';')>=0?';':'\t'); tot+=linhas(t.split(/\r?\n/).map(function(l){ return l.split(sep); })); prox(); },prox);
@@ -7822,7 +7822,7 @@ async function kbAudCalc(n,nf){ var f=(KB.fat||{})[n]||{}, x=(KB._todos||{})[n]|
     if(nPreco) add('preco',null,nPreco+' item'+(nPreco===1?'':'s')+' com preço unitário diferente do "Preço 1" do pedido (pode ser tabela/desconto — confira)'); }
   else add('itens',null,KB_V16.st==='sem'?'Itens não conferidos: este login não tem acesso ao relatório 16 (o administrador precisa publicar os usuários de novo).':'Itens não conferidos: o pedido não está no relatório 16 (Vendas por ref). Suba o 16 do mês na Base.');
   return {checks:R,linhas:linhas}; }
-async function _kbGravar(mut,msg,tent){ var key=_kbKey(); if(!key||!ghToken()) throw new Error('este computador não tem o token do GitHub'); tent=tent||0;
+async function _kbGravar(mut,msg,tent){ var key=_kbKey(); if(!key||!ghToken()) throw new Error('este computador ainda não tem a chave de gravação'); tent=tent||0;
   while(KB_SYNC) await new Promise(function(r){ setTimeout(r,400); });
   KB_SYNC=true; var outra=false;
   try{ var r=await _kbLerRemoto(), g=r.g; mut(g); var _hf=_kbHistFlush(g);
@@ -7911,7 +7911,7 @@ function kbDetBotoes(x){ var n=x.n, f=(KB.fat||{})[n], o=(KB.obs||{})[n], nfs=kb
   return '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:4px">'
     +bt('kbBigFat',fOk,'🧾','Fazer faturamento','Faturado',fSub,'#5aa0d0')
     +bt('kbBigEmb',eOk,'📦','Fazer embalagem','Embalagem fechada',eSub,'#d99a52')+'</div>'
-    +(pode?'':'<div style="font-size:12px;color:var(--muted);margin-top:6px">Para faturar ou embalar, este computador precisa do token do GitHub.</div>'); }
+    +(pode?'':'<div style="font-size:12px;color:var(--muted);margin-top:6px">Este computador ainda não pode faturar nem embalar: falta a chave de gravação. Peça ao administrador para liberar.</div>'); }
 function kbNotaCompacta(x){ var o=(KB.nota||{})[x.n], col=x._auto||(x._mov?x._mov.para:x._o), edita=(col==='producao'||col==='pronto')&&kbPodeMover();
   if(o&&o.txt) return '<div style="margin-top:12px;padding:10px 12px;border-radius:10px;border:1px solid rgba(245,165,36,.55);background:rgba(245,165,36,.10)"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1;color:#f5a524;font-size:13px">📝 Observações do pedido</b>'+(edita?'<button class="ubtn" id="kbNotaEd" style="padding:4px 10px;font-size:12px">Editar</button>':'')+'</div>'
     +'<div style="font-size:13.5px;color:var(--ink);white-space:pre-wrap;margin-top:4px">'+uEsc(o.txt)+'</div><div style="font-size:11.5px;color:var(--muted);margin-top:3px">'+uEsc(o.quem||o.por||'')+(o.ts?' · '+_kbQuandoTxt(o.ts):'')+'</div></div>';
@@ -8083,12 +8083,12 @@ function kbSnapGuardar(o){ try{ var lim=Date.now()-120*864e5; Object.keys(o).for
 function kbMover(n,para){ var x=KB._todos&&KB._todos[n]; if(!x) return; var atual=x._auto||(x._mov?x._mov.para:x._o); if(atual===para) return;
   if(para==='etq'||para==='ret'){ KB.salvo={ok:false,t:para==='ret'?'"Prontos para retirada" vem sozinho: quando o faturamento marca RETIRADA e a NF foi lançada.':'"Aguardando etiqueta / coleta" vem sozinho: quando o pedido tem NF e a embalagem foi fechada.'}; kbRender(); return; }
   if(para==='env'&&(x._auto==='etq'||x._auto==='ret')){ kbQuem('desp',n,function(){ kbDespEditar(n); },true); return; }
-  if(x._auto==='etq'&&para==='emb'){ if(!kbPodeMover()){ alert('Para mover os cartões, este computador precisa do token do GitHub. Fale com o administrador.'); return; }
+  if(x._auto==='etq'&&para==='emb'){ if(!kbPodeMover()){ alert('Este computador ainda não pode mover os cartões: falta a chave de gravação. Peça ao administrador para liberar.'); return; }
     if(!(KB.obs||{})[n]){ KB.salvo={ok:false,t:'O pedido #'+n+' não tem embalagem fechada para reabrir.'}; kbRender(); return; }
     if(!confirm('Voltar o pedido #'+n+' para "Em processo de embalagem"?\n\nA embalagem fechada é reaberta (o registro antigo fica guardado no histórico). A nota fiscal e o faturamento não mudam.')) return;
     kbEmbReabrir([n],'voltou para Em embalagem (arrastado de Aguardando etiqueta)'); return; }
   if(!kbPodeSoltar(n,para)){ KB.salvo={ok:false,t:(para==='producao'?'"A sair: em produção"':'"Prontos para envio"')+' vem só dos relatórios.'}; kbRender(); return; }
-  if(!kbPodeMover()){ alert('Para mover os cartões, este computador precisa do token do GitHub. Fale com o administrador.'); return; }
+  if(!kbPodeMover()){ alert('Este computador ainda não pode mover os cartões: falta a chave de gravação. Peça ao administrador para liberar.'); return; }
   if(x._o==='producao'&&(para==='emb'||para==='env')&&!kbMover._ok){ // confere OPs e NF antes de mover
     var esp=function(p,ms){ return Promise.race([p,new Promise(function(r){ setTimeout(function(){ r(null); },ms); })]); };
     KB.salvo={ok:true,t:'Conferindo as OPs e o faturamento do pedido #'+n+'…'}; kbRender();
@@ -8530,7 +8530,7 @@ async function autoKanban(){
   if(!AUTO_DIR){ try{ AUTO_DIR=await idbGet('dirRobo:'+currentUserKey); }catch(e){} }
   if(!AUTO_DIR){ var dr=null; try{ dr=REL_DIR||await idbGet('dirRel:'+currentUserKey); }catch(e){} if(dr&&dr.name===PASTA_NOVOS) AUTO_DIR=dr; }
   var pm=''; try{ if(AUTO_DIR&&AUTO_DIR.queryPermission) pm=await AUTO_DIR.queryPermission({mode:'read'}); }catch(e){}
-  if(!ghToken()||!cryptoOn()){ autoKbBarra('<b>Este computador não pode publicar</b> (falta o token do GitHub). Fale com o administrador.','var(--danger)'); return; }
+  if(!ghToken()||!cryptoOn()){ autoKbBarra('<b>Este computador ainda não pode publicar</b>: falta a chave de gravação. Peça ao administrador para liberar.','var(--danger)'); return; }
   var semCh=['ops','sistema'].filter(function(k){ return !(SESSION.slots&&SESSION.slots[k]); }); if(semCh.length){ autoKbBarra('<b>Este login não tem chave para publicar</b> '+escapeHtml(semCh.map(slotLabel).join(' e '))+'. Fale com o administrador.','var(--danger)'); return; }
   if(pm==='granted') return autoKbLer();
   if(!window.showDirectoryPicker){ autoKbBarra('Este navegador não lê pastas. Use o Chrome ou o Edge.','var(--danger)'); return; }
@@ -8565,7 +8565,7 @@ async function kbRbIniciar(){
   if(KB_RB.rodando){ toast('O robô já está rodando.'); return; }
   if(!/Windows/i.test(navigator.userAgent)){ kbRbCaixa('O robô só roda em computador com Windows e o Matriz instalado.','var(--danger)',[{t:'Fechar'}]); return; }
   if(!window.showDirectoryPicker){ kbRbCaixa('Este navegador não lê pastas. Use o <b>Chrome</b> ou o Edge.','var(--danger)',[{t:'Fechar'}]); return; }
-  if(!ghToken()||!cryptoOn()){ kbRbCaixa('<b>Este computador não pode publicar</b> (falta o token do GitHub). Fale com o administrador.','var(--danger)',[{t:'Fechar'}]); return; }
+  if(!ghToken()||!cryptoOn()){ kbRbCaixa('<b>Este computador ainda não pode publicar</b>: falta a chave de gravação. Peça ao administrador para liberar.','var(--danger)',[{t:'Fechar'}]); return; }
   var semCh=['ops','sistema'].filter(function(k){ return !(SESSION.slots&&SESSION.slots[k]); }); if(semCh.length){ kbRbCaixa('<b>Este login não tem chave para publicar</b> '+escapeHtml(semCh.map(slotLabel).join(', '))+'. Fale com o administrador.','var(--danger)',[{t:'Fechar'}]); return; }
   if(!AUTO_DIR){ try{ AUTO_DIR=await idbGet('dirRobo:'+currentUserKey); }catch(e){} }
   if(!AUTO_DIR){ var dr=null; try{ dr=REL_DIR||await idbGet('dirRel:'+currentUserKey); }catch(e){} if(dr&&dr.name===PASTA_NOVOS) AUTO_DIR=dr; }
