@@ -2641,6 +2641,8 @@ function _userSlotList(u){
   // Kanban da Expedição: confere as NFs do faturamento com o relatório 09
   if(m.indexOf('relatorios')>=0&&(u.panels==='*'||(u.panels||[]).indexOf('expedicao')>=0)&&l.indexOf('faturamento_mes')<0) l.push('faturamento_mes');
   if(m.indexOf('relatorios')>=0&&(u.panels==='*'||(u.panels||[]).indexOf('expedicao')>=0)&&l.indexOf('vendas')<0) l.push('vendas');
+  // Programação (Compras e Faltando tecido): as listas compartilhadas usam a chave do Kanban (controle) — quem tem Programação precisa dela (Micheli, 15/12/2026)
+  if(m.indexOf('producao')>=0&&l.indexOf('controle')<0) l.push('controle');
   return l;
 }
 async function loadPanelToken(){ GH_PANEL_TOKEN=''; GH_PANEL_INFO=null;
