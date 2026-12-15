@@ -40,6 +40,19 @@ public class RK {
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   public delegate bool EnumProc(IntPtr h, IntPtr p);
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr p);
+  // controles de dentro de uma janela (a janela de filtro do Matriz tem listas e botões "de verdade", achados pelo nome)
+  [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr p, EnumProc f, IntPtr l);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, StringBuilder l);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, string l);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+  public static List<IntPtr> Filhos(IntPtr p) { var L = new List<IntPtr>(); EnumChildWindows(p, delegate(IntPtr h, IntPtr x) { L.Add(h); return true; }, IntPtr.Zero); return L; }
+  public static string Classe(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
+  public static string Texto(IntPtr h) { var s = new StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
+  public static int Num(IntPtr h, int m, int w) { return (int)(long)SendMessage(h, m, (IntPtr)w, IntPtr.Zero); }
+  public static int Achar(IntPtr h, string t) { return (int)(long)SendMessage(h, 0x0158, (IntPtr)(-1), t); }   // CB_FINDSTRINGEXACT
+  public static string ItemLista(IntPtr h, int i) { int n = Num(h, 0x018A, i); if (n < 0) return ""; var s = new StringBuilder(n + 2); SendMessage(h, 0x0189, (IntPtr)i, s); return s.ToString(); }
+  public static void ClicarNo(IntPtr h) { RECT q; GetWindowRect(h, out q); SetCursorPos((q.L + q.R) / 2, (q.T + q.B) / 2); System.Threading.Thread.Sleep(150); mouse_event(2,0,0,0,0); mouse_event(4,0,0,0,0); }
   public static List<KeyValuePair<IntPtr,string>> Janelas(uint pid) {
     var L = new List<KeyValuePair<IntPtr,string>>();
     EnumWindows(delegate(IntPtr h, IntPtr p) {
@@ -115,16 +128,13 @@ $PT = @{
   grade          = P 500 300   # um ponto dentro da grade de resultado
   aprovacao      = P 678 367   # lista 'Aprovação do Pedido' (aba Filtros da 05002) — abre em 'Todos'
   opcoesAux      = P 1259 38   # setinha "Opções Auxiliares da Tela" (ao lado do ícone de lista) — menu com "Pesquisa Personalizada"
-  filtroTexto    = P 330 330   # caixa grande "Filtro a Executar" (janela Filtro Personalizado de Pesquisa)
-  filtroLimpar   = P 470 268   # botão "Limpar Tudo" dessa janela
-  filtroOk       = P 410 393   # botão "Ok" dessa janela
 }
 # posições mapeadas neste computador (-Mapear) valem mais que as do computador do Guilherme
 if (Test-Path $PONTOS) { $pj = Get-Content $PONTOS -Raw -Encoding UTF8 | ConvertFrom-Json
-  if (-not $Mapear -and (-not $pj.menuModulos -or -not $pj.filtroOk)) { Falha 'O mapeamento deste computador é antigo (agora o robô também baixa o 03 – Pronta entrega). Clique no atalho "Robô Kanban - mapear" e faça os 13 pontos de novo.' }
+  if (-not $Mapear -and (-not $pj.menuModulos -or -not $pj.opcoesAux)) { Falha 'O mapeamento deste computador é antigo (agora o robô também baixa o 03 – Pronta entrega). Clique no atalho "Robô Kanban - mapear" e faça os 10 pontos de novo.' }
   foreach ($k in @($PT.Keys)) { if ($pj.$k) { $PT[$k] = @([int]($TELA.X + $pj.$k[0] * $TELA.Width), [int]($TELA.Y + $pj.$k[1] * $TELA.Height)) } } }
 # sem mapeamento neste computador: os pontos da janela de filtro (pronta entrega) não têm como ser adivinhados
-if (-not $Mapear -and -not (Test-Path $PONTOS)) { Falha 'Este computador ainda não foi mapeado. Clique no atalho "Robô Kanban - mapear" (13 pontos) e depois rode de novo.' }
+if (-not $Mapear -and -not (Test-Path $PONTOS)) { Falha 'Este computador ainda não foi mapeado. Clique no atalho "Robô Kanban - mapear" (10 pontos) e depois rode de novo.' }
 
 if ($Mapear) {
   $passos = @(
@@ -137,10 +147,7 @@ if ($Mapear) {
     @('vendas',         'Clique nesse ícone. Aponte o módulo VENDAS.'),
     @('pedDigitados',   'Clique em Vendas. Aponte "Consulta de Pedidos Digitados".'),
     @('aprovacao',      'Abra a Consulta de Pedidos Digitados. Aponte a lista "Aprovação do Pedido" (a caixinha).'),
-    @('opcoesAux',      'Aponte a SETINHA ao lado do ícone de lista, no alto à direita ("Opções Auxiliares da Tela").'),
-    @('filtroTexto',    'Clique nessa setinha e em "Pesquisa Personalizada". Na janela que abre, aponte o MEIO da caixa grande "Filtro a Executar".'),
-    @('filtroLimpar',   'Aponte o botão "Limpar Tudo".'),
-    @('filtroOk',       'Aponte o botão "Ok". Depois clique em Cancelar nessa janela e feche a tela de pedidos.')
+    @('opcoesAux',      'Aponte a SETINHA ao lado do ícone de lista, no alto à direita ("Opções Auxiliares da Tela"). Depois feche a tela de pedidos.')
   )
   # a janela preta do PowerShell sai da frente (cobria o Matriz)
   try { Add-Type -Name CW -Namespace RKc -MemberDefinition '[DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();'; [void][RK]::ShowWindow([RKc.CW]::GetConsoleWindow(), 6) } catch {}
@@ -256,9 +263,15 @@ Frente $j; Clique $PT.sair; Start-Sleep -Seconds 2
 for ($n = 0; $n -lt 20 -and -not ($x = AcharInicio); $n++) { Start-Sleep -Milliseconds 500 }; if ($x) { $inicio = $x }
 Frente $inicio
 # o 1º clique às vezes só ativa a janela do Matriz (aí o seguinte cairia em outro botão da tela inicial, como o assistente): clica em Vendas 2 vezes
-Clique $PT.menuModulos; Start-Sleep -Milliseconds 1500   # 3º ícone: mostra os módulos
-Clique $PT.vendas; Start-Sleep -Seconds 1; Frente $inicio; Clique $PT.vendas; Start-Sleep -Seconds 2
-Clique $PT.pedDigitados
+# o 3º ícone liga/desliga a lista de módulos: se ela já estava aberta, o 1º clique fecha. Então, se a 05002 não abrir, tenta de novo.
+for ($tent = 1; $tent -le 2; $tent++) {
+  Frente $inicio
+  Clique $PT.menuModulos; Start-Sleep -Milliseconds 1500   # 3º ícone: mostra os módulos
+  Clique $PT.vendas; Start-Sleep -Seconds 1; Frente $inicio; Clique $PT.vendas; Start-Sleep -Seconds 2
+  Clique $PT.pedDigitados
+  for ($k = 0; $k -lt 25 -and -not (Janela '^05002 - '); $k++) { Start-Sleep -Milliseconds 400 }
+  if (Janela '^05002 - ') { break }
+  Log "a 05002 não abriu na tentativa $tent" }
 $j = Esperar '^05002 - ' 20 'a tela 05002 – Consulta de Pedidos Digitados'
 Frente $j; Start-Sleep -Seconds 1
 Clique $PT.aprovacao; Start-Sleep -Milliseconds 500; Teclas '{HOME}'; Teclas '{DOWN}'; Teclas '{ENTER}'   # Todos -> Somente Aprovados
@@ -266,23 +279,44 @@ Clique $PT.lupa; Start-Sleep -Seconds 10
 Exportar '02_Pedidos em aberto.txt'
 
 # 03 — mesma tela, só os de pronta entrega: Opções Auxiliares › Pesquisa Personalizada › filtro "v.Pronta_Entrega = 1"
-function FiltroPersonalizado($texto) {
+function Controle($pai, $classe, $texto) { [RK]::Filhos($pai) | Where-Object { [RK]::IsWindowVisible($_) -and [RK]::Classe($_) -eq $classe -and ($null -eq $texto -or [RK]::Texto($_) -eq $texto) } }
+function Apertar($pai, $classe, $texto) { $b = Controle $pai $classe $texto | Select-Object -First 1
+  if (-not $b) { Falha "não achei o botão '$texto' na janela de filtro." }; [void][RK]::PostMessage($b, 0x00F5, 0, 0); Start-Sleep -Milliseconds 700 }   # BM_CLICK
+# escolhe um item de uma lista do Matriz com o teclado de verdade (só assim o Matriz percebe a troca): deixa o anterior marcado, abre, desce 1 e Enter
+function EscolherNaLista($cb, $item) { $i = [RK]::Achar($cb, $item)
+  [void][RK]::SendMessage($cb, 0x014E, [IntPtr]($i - 1), [IntPtr]::Zero)   # CB_SETCURSEL
+  [RK]::ClicarNo($cb); Start-Sleep -Milliseconds 500; Teclas '{DOWN}'; Teclas '{ENTER}'; Start-Sleep -Milliseconds 500
+  if ([RK]::Num($cb, 0x0147, 0) -ne $i) { Falha "não consegui escolher '$item' na janela de filtro." } }
+# Opções Auxiliares › Pesquisa Personalizada; com $pe: Campos = Pronta_Entrega, Cláusula '=', Valor Sim, Adicionar; sem: só limpa. Depois Ok.
+function FiltroPersonalizado([switch]$pe) {
   Frente $j; Clique $PT.opcoesAux; Start-Sleep -Milliseconds 700; Teclas '{DOWN}'; Teclas '{ENTER}'   # 1º item do menu: Pesquisa Personalizada
   $fp = Esperar '^Filtro Personalizado' 10 'a janela "Filtro Personalizado de Pesquisa"'
-  Frente $fp -SemMax; Clique $PT.filtroLimpar; Start-Sleep -Milliseconds 600
-  $cf = Janela '^(Confirma|Aten)'; if ($cf) { Frente $cf -SemMax; Teclas '{ENTER}'; Start-Sleep -Milliseconds 500 }
-  if ($texto) { Frente $fp -SemMax; Clique $PT.filtroTexto; Set-Clipboard -Value $texto; Teclas '^a'; Teclas '^v' }
-  Clique $PT.filtroOk
-  for ($k = 0; $k -lt 20 -and (Janela '^Filtro Personalizado'); $k++) { Start-Sleep -Milliseconds 400 }
-  if (Janela '^Filtro Personalizado') { Falha 'a janela "Filtro Personalizado de Pesquisa" não fechou (o clique no Ok não pegou).' } }
-FiltroPersonalizado "and`r`nv.Pronta_Entrega = 1"
+  Frente $fp -SemMax; $w = $fp.Key
+  Apertar $w 'TBitBtn' 'Limpar Tudo'
+  $cf = Janela '^(Confirma|Aten)'; if ($cf) { Frente $cf -SemMax; Teclas '{ENTER}'; Start-Sleep -Milliseconds 500; Frente $fp -SemMax }
+  if ($pe) {
+    $campos = Controle $w 'TComboBox' $null | Where-Object { [RK]::Achar($_, 'Pronta_Entrega') -ge 0 } | Select-Object -First 1
+    if (-not $campos) { Falha 'não achei "Pronta_Entrega" na lista de campos da janela de filtro.' }
+    EscolherNaLista $campos 'Pronta_Entrega'
+    $cl = Controle $w 'TComboBox' $null | Where-Object { $_ -ne $campos -and [RK]::Achar($_, '=') -ge 0 } | Select-Object -First 1
+    if (-not $cl) { Falha 'não achei a lista "Cláusula" na janela de filtro.' }
+    [void][RK]::SendMessage($cl, 0x014E, [IntPtr](-1), [IntPtr]::Zero); [RK]::ClicarNo($cl); Start-Sleep -Milliseconds 500; Teclas '{DOWN}'; Teclas '{ENTER}'; Start-Sleep -Milliseconds 400
+    Apertar $w 'TBitBtn' '&Adicionar'
+    $lb = Controle $w 'TListBox' $null | Select-Object -First 1; $txt = ''
+    if ($lb) { $n = [RK]::Num($lb, 0x018B, 0); $txt = (0..([Math]::Max($n, 1) - 1) | ForEach-Object { [RK]::ItemLista($lb, $_) }) -join ' ' }
+    if ($txt -notmatch 'Pronta_Entrega\s*=\s*1') { Falha "o filtro de pronta entrega não entrou (ficou: '$txt')." }
+    Log "filtro: $txt" }
+  Apertar $w 'TButton' '&Ok'
+  for ($k = 0; $k -lt 50 -and (Janela '^Filtro Personalizado'); $k++) { Start-Sleep -Milliseconds 500 }   # sem filtro o Matriz recarrega tudo: pode levar uns 15 s
+  if (Janela '^Filtro Personalizado') { Falha 'a janela "Filtro Personalizado de Pesquisa" não fechou depois do Ok.' } }
+FiltroPersonalizado -pe
 Clique $PT.lupa; Start-Sleep -Seconds 10
 Exportar '03_Pedido pronta entrega.txt'
 # confere: o 03 tem que ser bem menor que o 02 (senão o filtro de pronta entrega não pegou)
 $n2 = @(Get-Content (Join-Path $PASTA '02_Pedidos em aberto.txt')).Count; $n3 = @(Get-Content (Join-Path $PASTA '03_Pedido pronta entrega.txt')).Count
 Log "linhas: 02 = $n2, 03 = $n3"
-FiltroPersonalizado ''   # tira o filtro, para a tela voltar ao normal na próxima vez
-if ($n3 -ge $n2) { Falha "o 03 saiu igual ao 02 ($n3 linhas): o filtro de pronta entrega não pegou. Faça o mapeamento de novo e confira os pontos da janela Filtro Personalizado." }
+# (não precisa tirar o filtro: ao fechar a tela 05002 o Matriz já esquece)
+if ($n3 -ge $n2) { Falha "o 03 saiu igual ao 02 ($n3 linhas): o filtro de pronta entrega não pegou. Confira se o campo Pronta_Entrega ainda existe na Pesquisa Personalizada da 05002." }
 Frente $j; Clique $PT.sair; Start-Sleep -Seconds 1
 
 Log '--- arquivos baixados; abrindo o painel para publicar'
