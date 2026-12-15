@@ -371,8 +371,9 @@ Log '--- arquivos baixados; abrindo o painel para publicar'
 # o painel (com ?auto=kanban) abre o Kanban, lê a pasta e publica o 01, o 02 e o 03 para todos; o resultado aparece numa faixa no alto da tela
 $URL_AUTO = 'https://painel.dashuniformes.com.br/?auto=kanban'
 # navegador: se houver "navegador.txt" na pasta do robô com o nome da pasta de um perfil do Chrome (ex.: Profile 4), abre no Chrome nesse perfil;
-# sem o arquivo, abre no navegador padrão do Windows
+# sem o arquivo, abre no Chrome (último perfil usado) se ele estiver instalado; só sem Chrome usa o navegador padrão do Windows
 $NAV = Join-Path $PSScriptRoot 'navegador.txt'; $chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 $perfil = if (Test-Path $NAV) { (Get-Content $NAV -Encoding UTF8 | Where-Object { $_.Trim() -and $_ -notmatch '^\s*#' } | Select-Object -First 1) } else { $null }
 if ($perfil -and $chrome) { Log "abrindo o painel no Chrome, perfil '$($perfil.Trim())'"; Start-Process $chrome -ArgumentList "--profile-directory=`"$($perfil.Trim())`"", $URL_AUTO }
+elseif ($chrome) { Log 'abrindo o painel no Chrome'; Start-Process $chrome -ArgumentList $URL_AUTO }
 else { Start-Process $URL_AUTO }
