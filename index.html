@@ -3034,12 +3034,16 @@ async function orcEnter(){ ORC.erro=''; ORC.dados=null;
 async function orcGuardar(txt){ var d;
   try{ var limpo=String(txt||'').replace(/\s+/g,''); d=JSON.parse(limpo.charAt(0)==='{'?limpo:new TextDecoder().decode(Uint8Array.from(atob(limpo),function(c){return c.charCodeAt(0);}))); }
   catch(e){ ORC.erro='o código não é válido — copie de novo o código inteiro.'; orcRender(); return; }
+  var A=ORC.dados||ORC.ant; // código parcial (sem a base): só troca as partes que vieram, mantendo o resto
+  if(d&&!d.base&&A&&A.base){ var R=Object.assign({},A.realista,d.realista||{}); d=Object.assign({},A,d); d.realista=R; }
   if(!d||!d.base||!d.realista){ ORC.erro='o código não tem a base do orçamento.'; orcRender(); return; }
   if(!SESSION.m){ ORC.erro='só o administrador consegue guardar (entre de novo com o seu login).'; orcRender(); return; }
-  KEYS.orc=await encJSON(SESSION.m,d); USERS_DIRTY=true; ORC.dados=d; ORC.g=orcNorm(d.realista); ORC.erro='';
+  KEYS.orc=await encJSON(SESSION.m,d); USERS_DIRTY=true; ORC.dados=d; ORC.ant=null; ORC.g=orcNorm(d.realista); ORC.erro='';
   ORC.msg='Números guardados cifrados. Para valer em qualquer computador, publique em Controle de Usuários.'; orcRender(); }
+// cortes nomeados detalhados (D.cortes = [[nome, motivo, R$ mil]]); g.co = índices ligados (sem g.co: todos)
+function orcCortes(g){ var C=(ORC.dados&&ORC.dados.cortes)||[]; return C.reduce(function(a,c,i){ return a+((!g||g.co==null||g.co.indexOf(i)>=0)?(+c[2]||0):0); },0); }
 function orcCalc(o){ var B=ORC.dados.base, R1=B.R0*(1+o.v/100), R2=R1*(1+o.inP/100)*(1+o.p/100);
-  var F=B.F0*(1+o.f/100)-o.md/1000+B.FOL*o.ds/100+(o.as||0)/1000+B.DEM*o.inF/100+o.nc/1000+o.rs/1000+(o.iv||0)/1000;
+  var F=B.F0*(1+o.f/100)-o.md/1000-(o.ct||0)/1000+B.FOL*o.ds/100+(o.as||0)/1000+B.DEM*o.inF/100+o.nc/1000+o.rs/1000+(o.iv||0)/1000;
   return {R:R2,F:F,L:R2-(B.TX+o.t/100)*R2-B.MP*R1*(1-o.mp/100)-B.FC*R1*(1-o.fc/100)-B.OUT*R1-F-B.OT}; }
 function orcRender(){ var host=$('orcContent'); if(!host) return; var D=ORC.dados;
   var inp='background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 10px;font-size:14px', card='background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px';
@@ -3060,8 +3064,8 @@ function orcRender(){ var host=$('orcContent'); if(!host) return; var D=ORC.dado
     +(min<0&&max>0?'<div style="position:absolute;top:2px;height:16px;width:2px;margin-left:-1px;background:var(--muted);opacity:.7;pointer-events:none;left:calc(8px + (100% - 16px)*'+((0-min)/(max-min)).toFixed(4)+')"></div><span style="position:absolute;bottom:0;font-size:10.5px;color:var(--muted);transform:translateX(-50%);pointer-events:none;left:calc(8px + (100% - 16px)*'+((0-min)/(max-min)).toFixed(4)+')">0</span>':'')
     +'<input type="range" id="orc_'+id+'" data-k="'+id+'" class="orcR" min="'+min+'" max="'+max+'" step="'+step+'" value="'+g[id]+'" style="position:relative;width:100%;margin:0;accent-color:var(--f-green)"></div>'
     +'<button type="button" class="orcB" data-k="'+id+'" data-d="1" title="Aumentar" style="'+bt+'">+</button></div>'+(dica?'<small style="grid-column:1/-1;font-size:11.5px;color:var(--muted)">'+dica+'</small>':'')+'</div>'; };
-  var z={v:0,inP:0,p:0,mp:0,fc:0,f:0,md:0,ds:0,as:0,inF:0,nc:0,rs:0,iv:0,t:0};
-  var steps=[['Volume',{v:g.v}],['Preço: inflação',{inP:g.in}],['Preço: ganho real',{p:g.p}],['Matéria-prima',{mp:g.mp}],['Facção e terceiros',{fc:g.fc}],['Cortes nomeados',{f:g.f}],['Modelagem',{md:g.md}],['Dissídio na folha',{ds:g.ds}],['Aumentos de salário',{as:g.as}],['Inflação nos demais fixos',{inF:g.in}],['Novas contratações',{nc:g.nc}],['Rescisões',{rs:g.rs}],['Investimentos',{iv:g.iv}],['Imposto',{t:g.t}]];
+  var z={v:0,inP:0,p:0,mp:0,fc:0,f:0,ct:0,md:0,ds:0,as:0,inF:0,nc:0,rs:0,iv:0,t:0};
+  var steps=[['Volume',{v:g.v}],['Preço: inflação',{inP:g.in}],['Preço: ganho real',{p:g.p}],['Matéria-prima',{mp:g.mp}],['Facção e terceiros',{fc:g.fc}],['Cortes nomeados',{f:g.f,ct:orcCortes(g)}],['Modelagem',{md:g.md}],['Dissídio na folha',{ds:g.ds}],['Aumentos de salário',{as:g.as}],['Inflação nos demais fixos',{inF:g.in}],['Novas contratações',{nc:g.nc}],['Rescisões',{rs:g.rs}],['Investimentos',{iv:g.iv}],['Imposto',{t:g.t}]];
   var cur=Object.assign({},z), prev=orcCalc(cur).L, ponte=[['Lucro base 2026',prev,1]];
   steps.forEach(function(s){ Object.assign(cur,s[1]); var x=orcCalc(cur).L; ponte.push([s[0],x-prev,0]); prev=x; });
   var r=orcCalc(cur), r0=orcCalc(z), meta=D.meta||2; ponte.push(['Lucro 2027',r.L,1]); ponte.push(['Variação 2027 × 2026',r.L-r0.L,2]);
@@ -3081,7 +3085,9 @@ function orcRender(){ var host=$('orcContent'); if(!host) return; var D=ORC.dado
       +ctl('mp','Economia em matéria-prima',0,20,1,'−'+g.mp+'%',nf(B.MP*100,1)+'% do faturamento.')+ctl('fc','Economia em facção e terceiros',0,20,1,'−'+g.fc+'%',nf(B.FC*100,1)+'% do faturamento.')
       +ctl('t','Variação do imposto (p.p.)',-4,8,0.5,(g.t>0?'+':'')+nf(g.t,1).replace(/,0$/,'')+' p.p.')+'</div>'
     +'<div style="'+card+'"><div style="font-size:12px;color:var(--muted);margin-bottom:10px">Custo fixo (base '+mi(B.F0)+')</div>'
-      +ctl('f','Cortes nomeados',-20,10,0.5,sg(g.f))+ctl('md','Modelagem (modelista → freelancers)',0,250,5,'−R$ '+g.md+' mil')
+      +(D.cortes&&D.cortes.length?'<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;font-size:13px;color:var(--ink);margin-bottom:4px"><span>Cortes nomeados</span><span style="font-weight:600">−R$ '+nf(orcCortes(g),0)+' mil</span></div>'
+        +D.cortes.map(function(c,i){ var on=g.co==null||g.co.indexOf(i)>=0; return '<label style="display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:2px 8px;align-items:start;padding:5px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px'+(on?'':';opacity:.5')+'"><input type="checkbox" class="orcC" data-i="'+i+'"'+(on?' checked':'')+' style="margin:2px 0 0;accent-color:var(--f-green)"><span style="color:var(--ink)">'+uEsc(c[0])+(c[1]?'<small style="display:block;font-size:11.5px;color:var(--muted)">'+uEsc(c[1])+'</small>':'')+'</span><span style="color:var(--ink);white-space:nowrap">−R$ '+nf(+c[2]||0,0)+' mil</span></label>'; }).join('')
+        +'<small style="display:block;font-size:11.5px;color:var(--muted);margin-top:4px">Desmarque para simular sem o corte. Valores no ano, com encargos e dissídio.</small></div>'+ctl('f','Outros cortes (% do fixo)',-20,10,0.5,sg(g.f)):ctl('f','Cortes nomeados',-20,10,0.5,sg(g.f)))+ctl('md','Modelagem (modelista → freelancers)',0,250,5,'−R$ '+g.md+' mil')
       +ctl('ds','Dissídio na folha ('+mi(B.FOL)+')',0,12,0.5,sg(g.ds))+ctl('as','Aumentos de salário (algumas pessoas)',0,300,5,'+R$ '+g.as+' mil','Soma no ano, com encargos, dos aumentos individuais além do dissídio. Ex.: R$ 2 mil/mês a mais para um CLT ≈ R$ 45 mil no ano.')+ctl('nc','Novas contratações',0,500,1,'R$ '+g.nc+' mil')+ctl('rs','Rescisões',0,400,10,'R$ '+g.rs+' mil')+ctl('iv','Investimentos',0,300,10,'R$ '+g.iv+' mil')+'</div></div>'
     +'<div style="'+card+'"><div style="font-weight:600;color:var(--ink);margin-bottom:8px">Ponte do lucro: 2026 → 2027</div>'
       +ponte.map(function(x){ var c=x[2]?'#4aa3df':(x[1]>=0?'var(--f-green)':'#e5484d'), z0=Math.abs(x[1])<0.0005;
@@ -3099,8 +3105,10 @@ function orcRender(){ var host=$('orcContent'); if(!host) return; var D=ORC.dado
   host.querySelectorAll('.orcB').forEach(function(b){ b.onclick=function(){ var k=b.getAttribute('data-k'), s=$('orc_'+k); if(!s) return;
     var passo=/^(md|nc|rs|iv)$/.test(k)?10:k==='as'?5:1, v=Math.round((+s.value+(+b.getAttribute('data-d'))*passo)*100)/100;
     v=Math.max(+s.min,Math.min(+s.max,v)); ORC.g[k]=v; var y=window.scrollY; orcRender(); window.scrollTo(0,y); }; });
+  host.querySelectorAll('.orcC').forEach(function(c){ c.onchange=function(){ var n=(D.cortes||[]).length, co=ORC.g.co==null?Array.from({length:n},function(_,i){return i;}):ORC.g.co.slice(), i=+c.getAttribute('data-i');
+    co=c.checked?(co.indexOf(i)<0?co.concat([i]).sort(function(a,b){return a-b;}):co):co.filter(function(x){return x!==i;}); ORC.g.co=co; var y=window.scrollY; orcRender(); window.scrollTo(0,y); }; });
   host.querySelectorAll('.orcP').forEach(function(b){ b.onclick=function(){ var p=b.getAttribute('data-p'), R=D.realista;
-    ORC.g=p==='base'?ORC_IDS.reduce(function(a,k){ a[k]=0; return a; },{}):Object.assign(orcNorm(R),p==='vm'?{v:0}:{}); orcRender(); }; });
+    ORC.g=p==='base'?ORC_IDS.reduce(function(a,k){ a[k]=0; return a; },{co:[]}):Object.assign(orcNorm(R),p==='vm'?{v:0}:{}); orcRender(); }; });
   // salva E publica de uma vez (antes só guardava na página aberta e o ajuste se perdia ao recarregar sem publicar)
   $('orcSalvar').onclick=async function(){ var bt=$('orcSalvar'); if(bt){ bt.disabled=true; bt.textContent='Salvando e publicando…'; }
     D.realista=Object.assign({},ORC.g); KEYS.orc=await encJSON(SESSION.m,D); USERS_DIRTY=true; ORC.erro='';
@@ -3109,7 +3117,7 @@ function orcRender(){ var host=$('orcContent'); if(!host) return; var D=ORC.dado
     if(!USERS_DIRTY) ORC.msg='✓ Cenário realista salvo e publicado. Vale para todos os computadores (se outro já estiver com o painel aberto, é só recarregar).';
     else { ORC.msg=''; ORC.erro='o cenário ficou só nesta página: não consegui publicar'+(ps&&ps.textContent?' ('+ps.textContent.replace(/^Não consegui publicar:\s*/,'')+')':'')+'. Não feche o painel: confira o token do GitHub em Controle de Usuários e clique em Salvar de novo.'; }
     orcRender(); };
-  $('orcTrocar').onclick=function(e){ e.preventDefault(); ORC.dados=null; ORC.g=null; ORC.msg=''; orcRender(); };
+  $('orcTrocar').onclick=function(e){ e.preventDefault(); ORC.ant=ORC.dados; ORC.dados=null; ORC.g=null; ORC.msg=''; orcRender(); };
 }
 
 /* ===== Conciliação semanal: as duas conciliações (Programação e Gestão) precisam rodar pelo menos 1 vez a cada 7 dias.
