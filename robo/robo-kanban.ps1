@@ -96,7 +96,7 @@ trap { $m = "$_"; Log "ERRO: $m"; Status 0 "deu erro: $m" -Erro; [System.Windows
 
 # ---- modo vigia ----
 if ($Vigia) {
-  $mx = New-Object Threading.Mutex($false, 'Local\RoboKanbanVigia'); if (-not $mx.WaitOne(0)) { exit 0 }   # já tem um vigia ligado
+  $mx = New-Object Threading.Mutex($false, 'Local\RoboKanbanVigia'); $livre = try { $mx.WaitOne(0) } catch [Threading.AbandonedMutexException] { $true }; if (-not $livre) { exit 0 }   # já tem um vigia ligado
   $ped = Join-Path $PASTA 'robo-pedido.json'; $hb = Join-Path $PASTA 'robo-vigia.json'; $ver = (Get-Item $PSCommandPath).LastWriteTime
   $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"; $proc = $null; $ultHb = [datetime]::MinValue; Log 'vigia ligado'
   while ($true) {
@@ -154,6 +154,7 @@ function Falha($t) {
 
 # tela inteira (pixels de verdade); posições mapeadas numa referência de 1389 x 868
 RegistrarLink $PSCommandPath; LigarVigia $PSCommandPath
+if (-not $Mapear) { $RMX = New-Object Threading.Mutex($false, 'Local\RoboKanbanRobo'); $livre = try { $RMX.WaitOne(0) } catch [Threading.AbandonedMutexException] { $true }; if (-not $livre) { Log 'já tem um robô rodando; esta chamada foi ignorada'; exit 0 } }   # nunca dois robôs ao mesmo tempo (vigia + link)
 $TELA = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 function P($x, $y) { @([int]($TELA.X + $x / 1389 * $TELA.Width), [int]($TELA.Y + $y / 868 * $TELA.Height)) }
 $PT = @{
