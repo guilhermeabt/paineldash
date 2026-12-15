@@ -103,8 +103,9 @@ if ($Instalar) {
     $l.TargetPath = $ps; $l.Arguments = "-NoProfile -ExecutionPolicy Bypass " + $a[1] + "-File `"$alvo`"" + $a[2]
     $l.WorkingDirectory = $dest; $l.IconLocation = $ico; $l.Save() }
   RegistrarLink $alvo
+  try { [IO.File]::WriteAllText((Join-Path $dest 'Arquivos atualizados até hoje\robo-status.json'), '{"passo":0,"texto":"instalado","fim":false,"erro":false,"painel":false,"at":0}', (New-Object Text.UTF8Encoding $false)) } catch {}   # o botão do painel reconhece que está instalado
   $jaMap = Test-Path (Join-Path $dest 'pontos.json')
-  $r = [System.Windows.Forms.MessageBox]::Show("Robô instalado em $dest`n`nNa área de trabalho: 'Atualizar Kanban' e 'Robô Kanban - mapear'." + $(if ($jaMap) { "`n`nEste computador já foi mapeado antes. Quer mapear de novo?" } else { "`n`nAgora falta MAPEAR uma vez: abra o Matriz MAXIMIZADO, na tela inicial, e clique em OK." }), 'Robô Kanban', 'OKCancel', 'Information')
+  $r = [System.Windows.Forms.MessageBox]::Show("Robô instalado em $dest`n`nNa área de trabalho: 'Atualizar Kanban' e 'Robô Kanban - mapear'. No painel, use o botão 'Atualizar Kanban' do Kanban." + $(if ($jaMap) { "`n`nEste computador já foi mapeado antes. Quer mapear de novo?" } else { "`n`nAgora falta MAPEAR uma vez: abra o Matriz MAXIMIZADO, na tela inicial, e clique em OK." }), 'Robô Kanban', 'OKCancel', 'Information')
   if ($r -eq 'OK') { & $ps -NoProfile -ExecutionPolicy Bypass -File $alvo -Mapear }
   exit 0 }
 
