@@ -3016,7 +3016,8 @@ function downloadUsersFile(){
 var PRODSCREENS=[
  ['checklist','Checklist','&#9989;'],
  ['previsao','Previsão de entrega','&#128197;'],
- ['parados','Conciliação','&#129534;']
+ ['parados','Conciliação','&#129534;'],
+ ['compras','Compras','&#128722;']
 ];
 var prodActive=null;
 /* ===== MÓDULO ORÇAMENTO 2027 (só administrador) =====
@@ -3399,7 +3400,7 @@ function parseOpsPdf(file){
     var rd=new FileReader();
     rd.onload=function(e){
       window.pdfjsLib.getDocument({data:new Uint8Array(e.target.result)}).promise.then(function(pdf){
-        var N=pdf.numPages, pages=new Array(N), done=0, snMap={};
+        var N=pdf.numPages, pages=new Array(N), done=0, snMap={}, grMap={};
         function getPage(i){ return pdf.getPage(i).then(function(pg){ return pg.getTextContent().then(function(tc){
           var its=tc.items.map(function(it){return {x:it.transform[4],y:it.transform[5],s:(it.str||'')};});
           its.sort(function(a,b){return b.y-a.y;});
@@ -3408,6 +3409,7 @@ function parseOpsPdf(file){
           ls.forEach(function(a){ a.sort(function(p,q){return p.x-q.x;}); });
           pages[i-1]=ls.map(function(a){ return a.map(function(z){return z.s;}).join(' ').replace(/\s+/g,' ').trim(); }).join('\n');
           var hm=/(\d{4,6})\s+[A-Z]{2,6}\d{2,5}\s*-/.exec(pages[i-1]); var pOp=hm?hm[1]:null;
+          if(pOp&&!grMap[pOp]){ try{ var gg=opGradePdf(tc.items); if(gg.length) grMap[pOp]=gg; }catch(e){} }
           if(pOp){ for(var li=0;li<ls.length-1;li++){ var tk=ls[li].map(function(z){return z.s;}); if(tk.indexOf('SN')>=0&&tk.indexOf('Total')<0&&/\b(U|PP|P|M|G|GG|EG|EGG|EXGG)\b/.test(tk.join(' '))){ var sx=null; for(var k=ls[li].length-1;k>=0;k--){ if(ls[li][k].s==='SN'){sx=ls[li][k].x;break;} } if(sx==null)continue; ls[li+1].forEach(function(z){ if(/^\d+$/.test(z.s)&&z.s!=='0'&&Math.abs(z.x-sx)<14){ (snMap[pOp]=snMap[pOp]||[]).push(z.s); } }); } } }
           done++; if(st)st.textContent='Lendo PDF\u2026 '+done+'/'+N; var _pb=$('opsProgBar'); if(_pb)_pb.style.width=Math.round(done/N*100)+'%';
         }); }); }
@@ -3416,7 +3418,7 @@ function parseOpsPdf(file){
         return chain.then(function(){
           var txt=pages.join('\n'); var ops=parseOPs(txt);
           var dm=/Ordem de Produ[çc][ãa]o\s+(\d{2}\/\d{2}\/\d{4})/.exec(txt);
-          ops.forEach(function(o){ o.snHits=snMap[o.op]||[]; });
+          ops.forEach(function(o){ o.snHits=snMap[o.op]||[]; o.grade=grMap[o.op]||[]; });
           window.__PROG_OPS=ops; window.__PROG_OPS_DT=dm?dm[1]:'';
           try{ localStorage.setItem('prog_ops', JSON.stringify({v:2,dt:window.__PROG_OPS_DT,ops:ops})); }catch(e){}
           var _pbf=$('opsProgBar'); if(_pbf)_pbf.style.width='100%';
@@ -3436,7 +3438,7 @@ function ckParseOpsPdf(file,cb){
     var rd=new FileReader();
     rd.onload=function(e){
       window.pdfjsLib.getDocument({data:new Uint8Array(e.target.result)}).promise.then(function(pdf){
-        var N=pdf.numPages, pages=new Array(N), snMap={};
+        var N=pdf.numPages, pages=new Array(N), snMap={}, grMap={};
         function getPage(i){ return pdf.getPage(i).then(function(pg){ return pg.getTextContent().then(function(tc){
           var its=tc.items.map(function(it){return {x:it.transform[4],y:it.transform[5],s:(it.str||'')};});
           its.sort(function(a,b){return b.y-a.y;});
@@ -3445,6 +3447,7 @@ function ckParseOpsPdf(file,cb){
           ls.forEach(function(a){ a.sort(function(p,q){return p.x-q.x;}); });
           pages[i-1]=ls.map(function(a){ return a.map(function(z){return z.s;}).join(' ').replace(/\s+/g,' ').trim(); }).join('\n');
           var hm=/(\d{4,6})\s+[A-Z]{2,6}\d{2,5}\s*-/.exec(pages[i-1]); var pOp=hm?hm[1]:null;
+          if(pOp&&!grMap[pOp]){ try{ var gg=opGradePdf(tc.items); if(gg.length) grMap[pOp]=gg; }catch(e){} }
           if(pOp){ for(var li=0;li<ls.length-1;li++){ var tk=ls[li].map(function(z){return z.s;}); if(tk.indexOf('SN')>=0&&tk.indexOf('Total')<0&&/\b(U|PP|P|M|G|GG|EG|EGG|EXGG)\b/.test(tk.join(' '))){ var sx=null; for(var k=ls[li].length-1;k>=0;k--){ if(ls[li][k].s==='SN'){sx=ls[li][k].x;break;} } if(sx==null)continue; ls[li+1].forEach(function(z){ if(/^\d+$/.test(z.s)&&z.s!=='0'&&Math.abs(z.x-sx)<14){ (snMap[pOp]=snMap[pOp]||[]).push(z.s); } }); } } }
         }); }); }
         var chain=Promise.resolve();
@@ -3452,7 +3455,7 @@ function ckParseOpsPdf(file,cb){
         return chain.then(function(){
           var txt=pages.join('\n'); var ops=parseOPs(txt);
           var dm=/Ordem de Produ[çc][ãa]o\s+(\d{2}\/\d{2}\/\d{4})/.exec(txt);
-          ops.forEach(function(o){ o.snHits=snMap[o.op]||[]; });
+          ops.forEach(function(o){ o.snHits=snMap[o.op]||[]; o.grade=grMap[o.op]||[]; });
           window.__PROG_OPS=ops; window.__PROG_OPS_DT=dm?dm[1]:'';
           try{ localStorage.setItem('prog_ops', JSON.stringify({v:2,dt:window.__PROG_OPS_DT,ops:ops})); }catch(e){}
           if(!ops.length) alert('Li o PDF ('+N+' páginas), mas não reconheci nenhuma OP. Confira se é o PDF certo.');
@@ -3464,6 +3467,21 @@ function ckParseOpsPdf(file,cb){
     rd.readAsArrayBuffer(file);
   });
 }
+// grade da OP no PDF: em cada cor, a linha dos tamanhos e, logo abaixo, as quantidades — cada número vai para o tamanho mais próximo (pela posição na página)
+function opGradePdf(items){
+  var it=items.map(function(z){ return {x:z.transform[4]+(z.width||0)/2,y:z.transform[5],s:String(z.str||'').trim()}; }).filter(function(z){ return z.s; });
+  var hC=null,hT=null,hF=null; it.forEach(function(z){ if(z.s==='Cor'&&!hC)hC=z; if(z.s==='Total'&&!hT)hT=z; if(/Fases da Ordem/.test(z.s)&&!hF)hF=z; });
+  if(!hC||!hT||!hF) return [];
+  var cores=it.filter(function(z){ return /^[A-Z]{2}\d{3}$/.test(z.s)&&z.y<hC.y&&z.y>hF.y&&z.x<hT.x-40; }).sort(function(a,b){ return b.y-a.y; });
+  return cores.map(function(c,ci){ var prox=ci+1<cores.length?cores[ci+1].y:hF.y;
+    var tams=it.filter(function(z){ return Math.abs(z.y-c.y)<=2.5&&z.x>hT.x+15; }).sort(function(a,b){ return a.x-b.x; });
+    var desc=it.filter(function(z){ return Math.abs(z.y-c.y)<=2.5&&z!==c&&z.x>c.x&&z.x<hT.x-10; }).map(function(z){ return z.s; }).join(' ');
+    var q={}, tot=0;
+    it.forEach(function(z){ if(!/^\d+$/.test(z.s)||z.y>=c.y-3||z.y<=prox) return; var n=+z.s;
+      if(Math.abs(z.x-hT.x)<15){ tot=n; return; }
+      var best=null,bd=99; tams.forEach(function(t){ var d=Math.abs(t.x-z.x); if(d<bd){ bd=d; best=t; } }); if(best&&bd<16) q[best.s]=(q[best.s]||0)+n; });
+    var soma=Object.keys(q).reduce(function(a,k){ return a+q[k]; },0);
+    return {cor:c.s,desc:desc,tams:tams.map(function(t){ return t.s; }),q:q,total:tot,ok:soma===tot}; }); }
 function ckOpsInfo(){ var o=window.__PROG_OPS||[]; if(!o.length)return 'não carregado'; var nn=o.map(function(x){return parseInt(x.op,10);}).filter(function(x){return !isNaN(x);}); var mn=nn.length?Math.min.apply(null,nn):0,mx=nn.length?Math.max.apply(null,nn):0; var pc=o.reduce(function(a,x){return a+(x.pecas||0);},0); return o.length+' OPs (OP '+mn+' a '+mx+') · '+pc.toLocaleString('pt-BR')+' peças'+(window.__KB_OPP_PDF?' · 🧠 '+window.__KB_OPP_PDF:''); }
 function openSemOrdemModal(){ _pedSelListModal('Pedidos sem ordem'); }
 function openPedSelQuartaModal(){ _pedSelListModal('Pedidos selecionados na quarta'); }
@@ -4082,7 +4100,7 @@ function printPE(){ if(!(window.__PROG_OPS||[]).length){ alert('Suba o PDF das O
 function openPEModal(){
   if(!(window.__PROG_OPS||[]).length){ openProgModal('<div style="padding:24px;color:var(--f-amber);max-width:480px">Suba o <b>PDF com todas as OPs</b> (passo 3 da Quinta) para a análise.</div>', null); return; }
   var A=computePEAnalise();
-  var warn=_kc(window.__PROG_ESTOQUE)>0?'':'<p style="color:var(--f-amber);font-size:12px;margin:0 0 10px">Estoque não carregado — sem ele, tudo que não tem conjunto cai em "mandar para produção".</p>';
+  var warn=_kc(window.__PROG_ESTOQUE)>0?'':'<p style="color:var(--f-amber);font-size:12px;margin:0 0 10px">Estoque não carregado (suba na aba Compras) — sem ele, tudo que não tem conjunto cai em "mandar para produção".</p>';
   var body='<div style="max-width:780px"><h2 class="pgTit">Referências pronta entrega</h2>'
     +'<p style="color:var(--muted);margin:0 0 10px;font-size:13px">Refs PE (código começa com PE) analisadas por pedido.</p>'+warn
     +_peSec('Ajustar no Matriz e mandar para produção (tem conjunto)',A.ajustar,'laranja',true,true)
@@ -4224,27 +4242,87 @@ function exportComprasXlsx(){
     XLSX.writeFile(wb,'Compras.xlsx');
   }, function(){ alert('O leitor de Excel não carregou. Confira a internet e tente de novo.'); });
 }
+// Compras: OPs "comprado pronto" do PDF da última programação × estoque pronta entrega (18), por cor e tamanho.
+// O estoque é distribuído pelas OPs na ordem da entrega (a mais urgente pega primeiro), sem contar a mesma peça duas vezes.
+function _cpDataK(d){ var m=/(\d{2})\/(\d{2})\/(\d{4})/.exec(d||''); return m?m[3]+m[2]+m[1]:'99999999'; }
+function computeComprasPdf(){
+  var ops=(window.__PROG_OPS||[]).filter(isCPop), est=window.__PROG_ESTOQUE||{}, pool={};
+  Object.keys(est).forEach(function(k){ Object.keys(est[k]).forEach(function(sz){ pool[k+'|'+sz]=(pool[k+'|'+sz]||0)+est[k][sz]; }); });
+  ops=ops.slice().sort(function(a,b){ var ka=_cpDataK(a.prev_entrega), kb=_cpDataK(b.prev_entrega); return ka!==kb?(ka<kb?-1:1):(a.op<b.op?-1:1); });
+  var T={nec:0,est:0,falta:0}, falta={}, semGrade=[];
+  var out=ops.map(function(o){ var g=o.grade||[]; if(!g.length) semGrade.push(o.op); var on={nec:0,est:0,falta:0};
+    var cores=g.map(function(c){ var tams=c.tams.filter(function(t){ return c.q[t]>0; }), lin={};
+      tams.forEach(function(t){ var k=o.ref+'|'+c.cor+'|'+t, nec=c.q[t], tem=pool[k]||0, st=Math.min(tem,nec); pool[k]=tem-st;
+        lin[t]={nec:nec,est:st,falta:nec-st}; on.nec+=nec; on.est+=st; on.falta+=nec-st; if(nec>st) falta[k]=(falta[k]||0)+nec-st; });
+      return {cor:c.cor,desc:c.desc,tams:tams,lin:lin,ok:c.ok,total:c.total}; });
+    T.nec+=on.nec; T.est+=on.est; T.falta+=on.falta;
+    return {op:o.op,ref:o.ref,desc:o.desc,pedidos:o.pedidos||[],prev:o.prev_entrega||'',cores:cores,tot:on,semGrade:!g.length}; });
+  return {ops:out,tot:T,falta:falta,semGrade:semGrade}; }
+function exportComprasPdfXlsx(){ var R=computeComprasPdf(); ensureXLSX(function(){ var wb=XLSX.utils.book_new();
+    var s1=[['OP','Referência','Descrição','Pedido(s)','Entrega','Cor','Tamanho','Na OP','No estoque','Falta']];
+    R.ops.forEach(function(o){ o.cores.forEach(function(c){ c.tams.forEach(function(t){ var l=c.lin[t]; s1.push([o.op,o.ref,o.desc,o.pedidos.join(', '),o.prev,c.cor+(c.desc?' '+c.desc:''),t,l.nec,l.est,l.falta]); }); }); });
+    var s2=[['Referência','Cor','Tamanho','Falta comprar']]; Object.keys(R.falta).sort().forEach(function(k){ var p=k.split('|'); s2.push([p[0],p[1],p[2],R.falta[k]]); });
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(s1),'OPs comprado pronto'); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(s2),'Falta comprar');
+    XLSX.writeFile(wb,'Compras.xlsx'); }, function(){ alert('O leitor de Excel não carregou. Confira a internet e tente de novo.'); }); }
 function renderCompras(){
   loadProgOps(); loadProgExtra();
-  var host=$('prodContent');
-  var pdf=window.__PROG_OPS||[], ped=window.__PROG_OPSPED||[], est=window.__PROG_ESTOQUE||{};
-  var title='<div style="max-width:1000px"><h2 class="pgTit">Compras</h2>';
-  if(!pdf.length||!ped.length){ host.innerHTML=title+'<div style="padding:40px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted)">Suba o <b>PDF das OPs</b> e o <b>02 - OPs com pedidos</b> no Checklist.</div></div>'; return; }
-  var semEst=!Object.keys(est).length;
-  var R=computeCompras();
-  var totBuy=Object.keys(R.buy).reduce(function(a,k){return a+R.buy[k];},0);
-  var buyRows=Object.keys(R.buy).sort().map(function(k){ var p=k.split('|'); return '<tr style="border-bottom:1px solid var(--line)"><td style="padding:5px 8px">'+p[0]+'</td><td style="padding:5px 8px">'+p[1]+'</td><td style="padding:5px 8px">'+p[2]+'</td><td style="padding:5px 8px;text-align:right;font-weight:600;color:var(--f-amber)">'+R.buy[k]+'</td></tr>'; }).join('');
-  var det=R.lines.slice().sort(function(a,b){ var ka=a.ref+a.cor+a.size,kb=b.ref+b.cor+b.size; return ka<kb?-1:(ka>kb?1:(a.op<b.op?-1:1)); });
-  var detRows=det.map(function(l){ var c=l.buy>0?'var(--f-amber)':'var(--f-green)'; return '<tr style="border-bottom:1px solid var(--line)"><td style="padding:4px 8px;font-weight:600">'+l.op+'</td><td style="padding:4px 8px">'+l.pedido+'</td><td style="padding:4px 8px">'+l.ref+'</td><td style="padding:4px 8px">'+l.cor+'</td><td style="padding:4px 8px">'+l.size+'</td><td style="padding:4px 8px;text-align:right">'+l.need+'</td><td style="padding:4px 8px;text-align:right">'+l.stock+'</td><td style="padding:4px 8px;text-align:right;font-weight:600;color:'+c+'">'+l.buy+'</td></tr>'; }).join('');
-  host.innerHTML=title
-    +'<p style="color:var(--muted);margin:0 0 14px">Peças comprado pronto (pela auditoria) × estoque (18), por ref, cor e tamanho — com OP, pedido, necessário, estoque e a comprar.</p>'
-    +(semEst?'<div style="border:1px solid var(--f-amber);border-radius:10px;padding:10px 14px;margin-bottom:14px;color:var(--f-amber);font-size:13px">Sem o estoque carregado, tudo aparece como “comprar”. Suba o 18_Estoque no Checklist.</div>':'')
-    +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'+kpiBox('OPs comprado pronto',R.nops)+kpiBox('Peças a comprar',totBuy.toLocaleString('pt-BR'))+kpiBox('Itens na lista',Object.keys(R.buy).length)+'</div>'
-    +'<button id="cpXlsx" class="ubtn" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600;padding:9px 16px;margin-bottom:16px">⬇ Baixar Excel</button>'
-    +'<h3 style="color:var(--ink);font-weight:600;margin:10px 0 6px;font-size:15px">Detalhado (por OP e pedido)</h3>'
-    +'<div style="overflow:auto;border:1px solid var(--line);border-radius:10px;max-height:500px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="color:var(--muted);text-align:left;position:sticky;top:0;background:var(--elev)"><th style="padding:6px 8px">OP</th><th style="padding:6px 8px">Pedido</th><th style="padding:6px 8px">Ref</th><th style="padding:6px 8px">Cor</th><th style="padding:6px 8px">Tam</th><th style="padding:6px 8px;text-align:right">Necessário</th><th style="padding:6px 8px;text-align:right">Estoque</th><th style="padding:6px 8px;text-align:right">Comprar</th></tr></thead><tbody>'+(detRows||'<tr><td colspan="8" style="padding:10px;color:var(--muted)">Nenhuma peça comprado pronto.</td></tr>')+'</tbody></table></div>'
-    +'</div>';
-  var b=$('cpXlsx'); if(b)b.onclick=exportComprasXlsx;
+  var host=$('prodContent'); if(!host) return;
+  var ops=window.__PROG_OPS||[], est=window.__PROG_ESTOQUE||{}, temEst=Object.keys(est).length>0, dtE=+(localStorage.getItem('prog_estoque_dt')||0);
+  var nf=function(n){ return (n||0).toLocaleString('pt-BR'); }, VERM='#e5484d';
+  var dd=function(t){ var d=new Date(t); return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+' às '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); };
+  var passo=function(n,ok,tit,txt,extra){ return '<div style="display:flex;gap:12px;align-items:flex-start;background:var(--surface2);border:1px solid '+(ok?'var(--line)':'rgba(224,150,45,.55)')+';border-radius:12px;padding:12px 14px;margin-bottom:10px">'
+    +'<div style="flex:none;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;background:'+(ok?'var(--f-green)':'var(--f-amber)')+';color:#0c241a">'+(ok?'✓':n)+'</div>'
+    +'<div style="flex:1;min-width:0"><div style="font-weight:600;color:var(--ink)">'+tit+'</div><div style="font-size:13px;color:'+(ok?'var(--muted)':'var(--f-amber)')+';margin-top:2px;line-height:1.45">'+txt+'</div></div>'+(extra||'')+'</div>'; };
+  // passo 1: PDF da última programação (sobe no Checklist, passo 3 da Quinta)
+  var cps=ops.filter(isCPop), semGr=cps.filter(function(o){ return !o.grade; }).length;
+  var p1ok=ops.length>0&&!semGr;
+  var p1=ops.length?(semGr?'Este PDF foi lido antes da aba Compras existir. Suba o PDF das OPs de novo no Checklist (passo 3 da Quinta) para eu ler a grade de cada OP.'
+      :'Já tenho o PDF da última programação: '+ckOpsInfo().split(' · 🧠')[0]+(window.__PROG_OPS_DT?' · emitido em '+window.__PROG_OPS_DT:'')+'.')
+    :'Suba o PDF das OPs no Checklist (passo 3 da Quinta).';
+  // passo 2: estoque atualizado (sobe aqui)
+  var pdfK=_cpDataK(window.__PROG_OPS_DT), estK=dtE?_cpDataK(dd(dtE).slice(0,5)+'/'+new Date(dtE).getFullYear()):'';
+  var velho=temEst&&dtE&&window.__PROG_OPS_DT&&estK<pdfK;
+  var p2ok=temEst&&!velho;
+  var p2=!temEst?'Suba aqui o 18 — Estoque Pronta Entrega atualizado.'
+    :velho?'O estoque é de '+dd(dtE).slice(0,5)+', antes da programação ('+window.__PROG_OPS_DT.slice(0,5)+'). Suba o estoque atualizado.'
+    :'Estoque carregado: '+nf(Object.keys(est).length)+' referências e cores'+(dtE?' · subido em '+dd(dtE):'')+'.';
+  var btn='<label class="ubtn" style="flex:none;cursor:pointer;white-space:nowrap">⬆ '+(temEst?'Trocar o estoque':'Subir o estoque')+'<input type="file" id="cpEst" accept=".txt,.xls,.xlsx" style="display:none"></label>';
+  var h='<div style="max-width:1000px"><h2 class="pgTit">Compras</h2><p style="color:var(--muted);margin:0 0 14px;font-size:13px">Peças <b>comprado pronto</b> das OPs da última programação × estoque pronta entrega: o que já tem e o que falta comprar.</p>'
+    +passo(1,p1ok,'PDF da última programação',p1)+passo(2,p2ok,'Estoque atualizado',p2+'<span id="cpEstSt"></span>',btn);
+  if(ops.length&&!semGr){
+    var R=computeComprasPdf(), T=R.tot;
+    h+='<h3 style="color:var(--ink);font-weight:600;margin:18px 0 8px;font-size:16px">Resultado</h3>';
+    if(!R.ops.length) h+='<div style="padding:18px;border:1px dashed var(--line);border-radius:12px;color:var(--muted)">Nenhuma OP comprado pronto nesta programação.</div>';
+    else{
+      if(!temEst) h+='<div style="border:1px solid var(--f-amber);border-radius:10px;padding:8px 12px;margin-bottom:10px;color:var(--f-amber);font-size:13px">Sem o estoque, tudo aparece como faltando.</div>';
+      h+='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'+kpiBox('OPs comprado pronto',R.ops.length)+kpiBox('Peças nas OPs',nf(T.nec))
+        +'<div style="background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:92px"><div style="font-size:11px;color:var(--muted)">Tem no estoque</div><div style="font-size:20px;font-weight:700;color:var(--f-green)">'+nf(T.est)+'</div></div>'
+        +'<div style="background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:92px"><div style="font-size:11px;color:var(--muted)">Falta comprar</div><div style="font-size:20px;font-weight:700;color:'+(T.falta?VERM:'var(--f-green)')+'">'+nf(T.falta)+'</div></div>'
+        +'<button id="cpXlsx" class="ubtn" style="align-self:center;margin-left:auto">⬇ Baixar Excel</button></div>';
+      var th='padding:5px 8px;text-align:right;font-weight:600;color:var(--muted);border-bottom:1px solid var(--line)', td='padding:5px 8px;text-align:right;border-bottom:1px solid var(--line)';
+      R.ops.forEach(function(o){ var ok=!o.tot.falta;
+        h+='<div style="background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px">'
+          +'<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px"><b style="color:var(--ink);font-size:15px">OP '+uEsc(o.op)+'</b><span style="color:var(--ink)">'+uEsc(o.ref)+' · '+uEsc(o.desc)+'</span>'
+          +'<span style="color:var(--muted);font-size:12.5px">Pedido '+uEsc(o.pedidos.join(', ')||'—')+(o.prev?' · entrega '+uEsc(o.prev.slice(0,5)):'')+'</span>'
+          +'<span style="margin-left:auto;font-size:12.5px;font-weight:600;padding:2px 10px;border-radius:20px;'+(ok?'color:var(--f-green);background:rgba(61,190,120,.12)':'color:'+VERM+';background:rgba(229,72,77,.12)')+'">'+(o.semGrade?'Sem grade':ok?'Tudo no estoque':(o.tot.falta===1?'Falta 1 peça':'Faltam '+nf(o.tot.falta)+' peças'))+'</span></div>';
+        if(o.semGrade) h+='<div style="font-size:13px;color:var(--f-amber)">Não consegui ler a grade desta OP no PDF. Confira a OP no papel.</div>';
+        o.cores.forEach(function(c){ var cols=c.tams;
+          h+='<div style="overflow-x:auto;margin-top:6px"><div style="font-size:13px;color:var(--ink);margin-bottom:2px">'+uEsc(c.cor)+(c.desc?' · '+uEsc(c.desc):'')+(c.ok?'':' <span style="color:var(--f-amber);font-size:12px">(confira a grade no PDF: a soma não bateu com o total '+c.total+')</span>')+'</div>'
+            +'<table style="border-collapse:collapse;font-size:13px;min-width:320px"><tr><th style="'+th+';text-align:left">Tamanho</th>'+cols.map(function(t){ return '<th style="'+th+'">'+uEsc(t)+'</th>'; }).join('')+'<th style="'+th+'">Total</th></tr>'
+            +[['Na OP','nec','var(--ink)'],['No estoque','est','var(--f-green)'],['Falta','falta',VERM]].map(function(r){ var tot=0;
+              return '<tr><td style="'+td+';text-align:left;color:var(--muted)">'+r[0]+'</td>'+cols.map(function(t){ var v=c.lin[t][r[1]]; tot+=v; return '<td style="'+td+';color:'+(v?r[2]:'var(--muted)')+(r[1]==='falta'&&v?';font-weight:700':'')+'">'+(v||'—')+'</td>'; }).join('')+'<td style="'+td+';font-weight:600;color:'+(tot?r[2]:'var(--muted)')+'">'+(tot||'—')+'</td></tr>'; }).join('')+'</table></div>'; });
+        h+='</div>'; });
+      var fk=Object.keys(R.falta).sort();
+      if(fk.length) h+='<h3 style="color:var(--ink);font-weight:600;margin:18px 0 8px;font-size:15px">Resumo do que falta comprar</h3><div style="overflow-x:auto;border:1px solid var(--line);border-radius:10px"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="background:var(--surface2)"><th style="'+th+';text-align:left">Referência</th><th style="'+th+';text-align:left">Cor</th><th style="'+th+';text-align:left">Tamanho</th><th style="'+th+'">Falta</th></tr>'
+        +fk.map(function(k){ var p=k.split('|'); return '<tr><td style="'+td+';text-align:left">'+uEsc(p[0])+'</td><td style="'+td+';text-align:left">'+uEsc(p[1])+'</td><td style="'+td+';text-align:left">'+uEsc(p[2])+'</td><td style="'+td+';font-weight:700;color:'+VERM+'">'+R.falta[k]+'</td></tr>'; }).join('')+'</table></div>';
+    }
+  }
+  host.innerHTML=h+'</div>';
+  var b=$('cpXlsx'); if(b) b.onclick=exportComprasPdfXlsx;
+  var fi=$('cpEst'); if(fi) fi.onchange=function(e){ var f=e.target.files&&e.target.files[0]; if(!f) return; var st=$('cpEstSt'); if(st) st.textContent=' Lendo…';
+    readXlsx(f,function(aoa){ var r=parseEstoque(aoa); if(!Object.keys(r).length){ if(st) st.textContent=' Não reconheci o estoque neste arquivo. Confira se é o 18 — Estoque Pronta Entrega.'; return; }
+      window.__PROG_ESTOQUE=r; try{ localStorage.setItem('prog_estoque',JSON.stringify(r)); localStorage.setItem('prog_estoque_dt',String(Date.now())); }catch(x){} renderCompras(); },
+      function(){ if(st) st.textContent=' Não consegui ler o arquivo.'; }); };
 }
 function computeFicha(){
   var pec=window.__PROG_PECAS||{}, fic=window.__PROG_FICHA||{};
@@ -4742,7 +4820,7 @@ function ckSave(o){ try{ localStorage.setItem('prog_checklist', JSON.stringify(o
    Fica no ramo "checklists" do GitHub, em ck/<id do login>/, criptografado com a chave do login (só quem entra com ele lê).
    index.json: { keys:{arquivo:{ts,by,del}}, ck:{campo:{ts,v,del}} } — os arquivos (PDF das OPs, Excels) vão em <chave>.bin;
    as marcações/datas/números do checklist vão campo a campo, então duas pessoas mexendo ao mesmo tempo não se apagam. */
-var CK_SYNC_KEYS=['p2_alerta','gest_alerta','p2_base','p2_fila','p2_bordado','p2_done','gest_base','gest_done','prog_prev','prog_checklist','prog_pedsel','prog_pecas','prog_ficha','prog_benef','prog_ops','prog_opsger','prog_opsped','prog_estoque','prog_tec','prog_tecnome','prog_reprog','prog_holidays'];
+var CK_SYNC_KEYS=['p2_alerta','gest_alerta','p2_base','p2_fila','p2_bordado','p2_done','gest_base','gest_done','prog_prev','prog_checklist','prog_pedsel','prog_pecas','prog_ficha','prog_benef','prog_ops','prog_opsger','prog_opsped','prog_estoque','prog_estoque_dt','prog_tec','prog_tecnome','prog_reprog','prog_holidays'];
 var CK_BRANCH='checklists', CKS={on:false,uid:'',user:'',meta:null,timer:null,loop:null,busy:false,again:false,applying:false,status:'',quando:0,erro:'',falhas:[],parcial:[],semEspaco:false};
 var CK_GLOBAL={prog_pedsel:'__PROG_PEDSEL',prog_pecas:'__PROG_PECAS',prog_ficha:'__PROG_FICHA',prog_benef:'__PROG_BENEF',prog_ops:'__PROG_OPS',prog_opsger:'__PROG_OPSGER',prog_opsped:'__PROG_OPSPED',prog_estoque:'__PROG_ESTOQUE',prog_tec:'__TEC_OFICIAL',prog_tecnome:'__TEC_NOME',prog_reprog:'__PROG_REPROG'};
 (function(){ var S=Storage.prototype, si=S.setItem, ri=S.removeItem;
@@ -4755,7 +4833,7 @@ var CK_GLOBAL={prog_pedsel:'__PROG_PEDSEL',prog_pecas:'__PROG_PECAS',prog_ficha:
   S.removeItem=function(k){ ri.apply(this,arguments); try{ if(CKS.on&&!CKS.applying&&this===window.localStorage&&CK_SYNC_KEYS.indexOf(k)>=0) ckSyncMark(k); }catch(e){} };
 }());
 function _ckLsSet(k,v){ var ok=true; CKS.applying=true; try{ if(v==null) localStorage.removeItem(k); else localStorage.setItem(k,v); }catch(e){ ok=false; } CKS.applying=false; return ok; }
-var CK_NOMES={p2_base:'Conciliação (base)',p2_fila:'Conciliação (fila)',p2_bordado:'Conciliação (bordado)',p2_done:'Conciliação (feitos)',gest_base:'Gestão (base)',gest_fila:'Gestão (fila)',gest_done:'Gestão (feitos)',prog_prev:'Previsão de entrega',prog_checklist:'marcações do checklist',prog_pedsel:'Pedidos Selecionados',prog_pecas:'Peças de Produção',prog_ficha:'Fichas Técnicas',prog_benef:'Acompanhamento de Beneficiador',prog_ops:'PDF das OPs',prog_opsger:'OPs geradas',prog_opsped:'OPs com pedidos',prog_estoque:'Estoque',prog_tec:'Tecidos',prog_tecnome:'Nomes de tecidos',prog_reprog:'Reprogramação',prog_holidays:'Dias não úteis'};
+var CK_NOMES={p2_base:'Conciliação (base)',p2_fila:'Conciliação (fila)',p2_bordado:'Conciliação (bordado)',p2_done:'Conciliação (feitos)',gest_base:'Gestão (base)',gest_fila:'Gestão (fila)',gest_done:'Gestão (feitos)',prog_prev:'Previsão de entrega',prog_checklist:'marcações do checklist',prog_pedsel:'Pedidos Selecionados',prog_pecas:'Peças de Produção',prog_ficha:'Fichas Técnicas',prog_benef:'Acompanhamento de Beneficiador',prog_ops:'PDF das OPs',prog_opsger:'OPs geradas',prog_opsped:'OPs com pedidos',prog_estoque:'Estoque',prog_estoque_dt:'Data do estoque',prog_tec:'Tecidos',prog_tecnome:'Nomes de tecidos',prog_reprog:'Reprogramação',prog_holidays:'Dias não úteis'};
 function _ckNome(k){ return CK_NOMES[k]||k; }
 var CK_MAX=30*1024*1024; // arquivo cifrado acima disso não vai para o GitHub (ficaria lento ou seria recusado)
 // campos do checklist que valem para todos (a aba aberta é de cada um)
@@ -4900,9 +4978,6 @@ var CKL_STEPS=[
     loaded:function(){return _kc(window.__TEC_OFICIAL)>0;}, info:function(){return _kc(window.__TEC_OFICIAL)+' tecidos';},
     load:function(f,cb){ readXlsx(f,function(aoa){ var r=parseTecidos(aoa); window.__TEC_OFICIAL=r.set; window.__TEC_NOME=r.nome||{}; try{localStorage.setItem('prog_tec',JSON.stringify(r.set));localStorage.setItem('prog_tecnome',JSON.stringify(window.__TEC_NOME));}catch(e){} cb(); },cb); }},
   {day:'qui',id:'qui_auditoria',type:'report',label:'Fazer a auditoria das OPs',btn:'Ver auditoria',action:function(){ openAuditModal(); }},
-  {day:'qui',id:'in_estoque',type:'input',label:'Fazer o input do Excel Estoque Pronta Entrega (18)',accept:'.txt,.xls,.xlsx',
-    loaded:function(){return _kc(window.__PROG_ESTOQUE)>0;}, info:function(){return _kc(window.__PROG_ESTOQUE)+' ref+cor';},
-    load:function(f,cb){ readXlsx(f,function(aoa){ var r=parseEstoque(aoa); window.__PROG_ESTOQUE=r; try{localStorage.setItem('prog_estoque',JSON.stringify(r));}catch(e){} cb(); },cb); }},
   {day:'qui',id:'qui_pe',type:'report',label:'Análise das referências pronta entrega',btn:'Ver análise',action:function(){ openPEModal(); }},
   {day:'qui',id:'qui_sem_ordem',type:'report',label:'Verificar se existem pedidos sem ordem',btn:'Ver relatório',action:function(){ openSemOrdemModal(); }},
   {day:'qui',id:'in_opsger',type:'input',label:'Fazer o input do Excel OPs geradas (03)',accept:'.txt,.xls,.xlsx',
@@ -5006,7 +5081,7 @@ function renderChecklist(){
   host.querySelectorAll('.cktbl').forEach(function(inp){ inp.onchange=function(){ var s=ckLoad(); if(!s.table)s.table={}; var id=inp.getAttribute('data-id'), ri=inp.getAttribute('data-row'), ck=inp.getAttribute('data-col'); s.table[id]=s.table[id]||{}; s.table[id][ri]=s.table[id][ri]||{}; s.table[id][ri][ck]=inp.value; ckSave(s); }; });
   host.querySelectorAll('.cknum').forEach(function(inp){ inp.onchange=function(){ var s=ckLoad(); if(!s.nums)s.nums={}; s.nums[inp.getAttribute('data-id')]=inp.value; ckSave(s); renderChecklist(); }; });
   var rf=$('ckRefresh'); if(rf)rf.onclick=function(){ var s=ckLoad(); ckApplyAutos(s); ckSave(s); renderChecklist(); };
-  var cl=$('ckClear'); if(cl)cl.onclick=function(){ if(confirm('Limpar o checklist? Isso apaga a data, as marcações e os arquivos carregados no checklist'+(CKS.on?' — para todos que usam este login, em qualquer computador.':'.'))){ ['prog_checklist','prog_pedsel','prog_pecas','prog_ficha','prog_benef','prog_ops','prog_opsger','prog_opsped','prog_estoque','prog_tec','prog_tecnome','prog_reprog'].forEach(function(k){ try{localStorage.removeItem(k);}catch(e){} }); window.__PROG_PEDSEL=null; window.__PROG_PECAS=null; window.__PROG_FICHA=null; window.__PROG_BENEF=null; window.__PROG_OPS=null; window.__PROG_OPS_DT=''; window.__PROG_OPSGER=null; window.__PROG_OPSPED=null; window.__PROG_ESTOQUE=null; window.__TEC_OFICIAL=null; window.__TEC_NOME=null; window.__PROG_REPROG=null; renderChecklist(); } };
+  var cl=$('ckClear'); if(cl)cl.onclick=function(){ if(confirm('Limpar o checklist? Isso apaga a data, as marcações e os arquivos carregados no checklist'+(CKS.on?' — para todos que usam este login, em qualquer computador.':'.'))){ ['prog_checklist','prog_pedsel','prog_pecas','prog_ficha','prog_benef','prog_ops','prog_opsger','prog_opsped','prog_tec','prog_tecnome','prog_reprog'].forEach(function(k){ try{localStorage.removeItem(k);}catch(e){} }); window.__PROG_PEDSEL=null; window.__PROG_PECAS=null; window.__PROG_FICHA=null; window.__PROG_BENEF=null; window.__PROG_OPS=null; window.__PROG_OPS_DT=''; window.__PROG_OPSGER=null; window.__PROG_OPSPED=null; window.__TEC_OFICIAL=null; window.__TEC_NOME=null; window.__PROG_REPROG=null; renderChecklist(); } };
 }
 function enterProd(){ if(!prodActive)prodActive=PRODSCREENS[0][0]; renderProdNav(); openProd(prodActive); }
 
