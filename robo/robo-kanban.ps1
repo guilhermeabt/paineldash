@@ -73,7 +73,7 @@ if ($Instalar) {
   $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
   $ico = if (Test-Path 'C:\Sisfab_SQL\SisFab.exe') { 'C:\Sisfab_SQL\SisFab.exe,0' } else { "$ps,0" }
   $desk = [Environment]::GetFolderPath('Desktop'); $ws = New-Object -ComObject WScript.Shell
-  foreach ($a in @(@('Atualizar Kanban', '-WindowStyle Minimized ', ''), @('Robô Kanban - mapear', '', ' -Mapear'))) {
+  foreach ($a in @(@('Atualizar Kanban', '-WindowStyle Minimized ', ''), @('Robô Kanban - mapear', '-WindowStyle Minimized ', ' -Mapear'))) {
     $l = $ws.CreateShortcut((Join-Path $desk ($a[0] + '.lnk')))
     $l.TargetPath = $ps; $l.Arguments = "-NoProfile -ExecutionPolicy Bypass " + $a[1] + "-File `"$alvo`"" + $a[2]
     $l.WorkingDirectory = $dest; $l.IconLocation = $ico; $l.Save() }
@@ -142,9 +142,14 @@ if ($Mapear) {
     @('filtroLimpar',   'Aponte o botão "Limpar Tudo".'),
     @('filtroOk',       'Aponte o botão "Ok". Depois clique em Cancelar nessa janela e feche a tela de pedidos.')
   )
-  $f = New-Object System.Windows.Forms.Form; $f.Text = 'Robô Kanban — mapear'; $f.TopMost = $true; $f.Width = 560; $f.Height = 190
-  $f.StartPosition = 'Manual'; $f.Left = $TELA.Right - 600; $f.Top = $TELA.Bottom - 280; $f.FormBorderStyle = 'FixedToolWindow'
-  $lb = New-Object System.Windows.Forms.Label; $lb.Dock = 'Fill'; $lb.Font = New-Object System.Drawing.Font('Segoe UI', 12); $lb.Padding = 10; $f.Controls.Add($lb)
+  # a janela preta do PowerShell sai da frente (cobria o Matriz)
+  try { Add-Type -Name CW -Namespace RKc -MemberDefinition '[DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();'; [void][RK]::ShowWindow([RKc.CW]::GetConsoleWindow(), 6) } catch {}
+  # tamanho proporcional à escala da tela (em telas de alta resolução a caixinha ficava minúscula e cortava o texto)
+  $esc = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero).DpiX / 96
+  $f = New-Object System.Windows.Forms.Form; $f.Text = 'Robô Kanban — mapear (pode arrastar e aumentar)'; $f.TopMost = $true
+  $f.Width = [int](640 * $esc); $f.Height = [int](260 * $esc); $f.FormBorderStyle = 'SizableToolWindow'
+  $f.StartPosition = 'Manual'; $f.Left = $TELA.Right - $f.Width - [int](20 * $esc); $f.Top = $TELA.Bottom - $f.Height - [int](70 * $esc)
+  $lb = New-Object System.Windows.Forms.Label; $lb.Dock = 'Fill'; $lb.Font = New-Object System.Drawing.Font('Segoe UI', 13); $lb.Padding = [int](10 * $esc); $lb.BackColor = 'LightYellow'; $f.Controls.Add($lb)
   $f.Show(); $f.WindowState = 'Normal'; $f.Activate(); $f.BringToFront(); $res = @{}
   for ($i = 0; $i -lt $passos.Count; $i++) {
     $lb.Text = "Passo $($i+1) de $($passos.Count):`n" + $passos[$i][1] + "`n`nCom o mouse parado em cima, aperte F8.   (Esc cancela)"
