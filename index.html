@@ -3017,7 +3017,8 @@ var PRODSCREENS=[
  ['checklist','Checklist','&#9989;'],
  ['previsao','Previsão de entrega','&#128197;'],
  ['parados','Conciliação','&#129534;'],
- ['compras','Compras','&#128722;']
+ ['compras','Compras','&#128722;'],
+ ['tecido','Faltando tecido','&#129525;']
 ];
 var prodActive=null;
 /* ===== MÓDULO ORÇAMENTO 2027 (só administrador) =====
@@ -3225,6 +3226,7 @@ function openProd(key){
   if(key==='cortar_junto'){ renderCortarJunto(); return; }
   if(key==='datas'){ renderDatas(); return; }
   if(key==='compras'){ renderCompras(); return; }
+  if(key==='tecido'){ renderTecido(); return; }
   if(key==='ficha'){ renderFicha(); return; }
   var s=null; for(var i=0;i<PRODSCREENS.length;i++){ if(PRODSCREENS[i][0]===key){s=PRODSCREENS[i];break;} }
   if(!s)s=PRODSCREENS[0];
@@ -4251,7 +4253,7 @@ var REF_EQUIV=[
 function refEquiv(ref){ for(var i=0;i<REF_EQUIV.length;i++){ if(REF_EQUIV[i].indexOf(ref)>=0) return [ref].concat(REF_EQUIV[i].filter(function(r){ return r!==ref; })); } return [ref]; }
 function _cpDataK(d){ var m=/(\d{2})\/(\d{2})\/(\d{4})/.exec(d||''); return m?m[3]+m[2]+m[1]:'99999999'; }
 // nome do cliente lido do PDF vem grudado com o cabeçalho da grade (PP P M G…): limpa o fim e descarta linhas de personalização
-function _cpCli(c){ c=String(c||'').trim(); if(!c||/^PERSONALIZA|SKU:/i.test(c)) return ''; c=c.replace(/PP(LTDA|ME|EIRELI|S\/A|SA)\b/g,' $1').replace(/(\s+(XPP|PP|P|M|G|GG|EG|EGG|EXGG|EXGGG|SN|\d{1,2}))+\s*$/,''); return c.replace(/\s{2,}/g,' ').trim(); }
+function _cpCli(c){ c=String(c||'').trim(); if(!c||/^PERSONALIZA|SKU:/i.test(c)) return ''; c=c.replace(/PP(LTDA|ME|EIRELI|S\/A|SA)\b/g,' $1').replace(/(\s+(XPP|PP|P|M|G|GG|EG|EGG|EXGG|EXGGG|SN|U|\d{1,2}))+\s*$/,''); return c.replace(/\s{2,}/g,' ').trim(); }
 function computeComprasPdf(){
   var ops=(window.__PROG_OPS||[]).filter(isCPop), est=window.__PROG_ESTOQUE||{}, pool={};
   Object.keys(est).forEach(function(k){ Object.keys(est[k]).forEach(function(sz){ pool[k+'|'+sz]=(pool[k+'|'+sz]||0)+est[k][sz]; }); });
@@ -4345,9 +4347,9 @@ function renderCompras(){
       function(){ if(st) st.textContent=' Não consegui ler o arquivo.'; }); };
 }
 // Lista de compras (15/12/2026): substitui a planilha CONTROLE DE COMPRAS (aba Aguardando compras).
-// Regras do Guilherme: o painel NÃO mexe na lista. As faltas da análise (aba Inputs) viram PROPOSTAS que a Alane edita e aprova (ou recusa);
+// Regras do Guilherme: o painel NÃO mexe na lista. As faltas da análise (aba Inputs) viram PROPOSTAS que a Lane edita e aprova (ou recusa);
 // só a aprovada vira linha nova (falta de outra programação = outra linha, nunca soma). Resolver é decisão humana: o painel só AVISA quando o
-// estoque passa a atender uma linha. Linha sem retorno da Michelle fica vermelha e entra na cobrança por e-mail (modelo pedido pela Michelle).
+// estoque passa a atender uma linha. Linha sem retorno da Micheli fica vermelha e entra na cobrança por e-mail (modelo pedido pela Micheli).
 // Fica cifrada no ramo do checklist (mesma chave e chave de gravação do Kanban) e vale para todos os logins.
 var LC_PATH='compras/lista.json', LC_ALERTA_DIAS=3, LC={g:null,lido:false,t:0,carregando:false,sync:false,seenAnt:null,erro:''};
 var LC_COLS=[['dt','Data'],['sem','Sem resposta há'],['orig','Origem'],['setor','Setor'],['pedido','Pedido'],['op','OP'],['cliente','Cliente'],['tipo','Tipo'],['ref','Referência'],['cor','Cor'],['qtd','Quantidades e tamanhos'],
@@ -4393,7 +4395,7 @@ function _lcVistoK(){ return 'lc_visto:'+(currentUserKey||lcQuem()); }
 function lcNovidades(desde){ var g=LC.g; if(!g) return []; var me=lcQuem(), vis=desde!=null?desde:+(localStorage.getItem(_lcVistoK())||0), out=[];
   if(!vis) return []; g.rows.forEach(function(r){ (r.hist||[]).forEach(function(h){ if(h.t>vis&&h.quem!==me) out.push({r:r,h:h}); }); }); return out; }
 
-// ---------- aba Inputs: propostas de linhas (a Alane aprova, edita ou recusa) ----------
+// ---------- aba Inputs: propostas de linhas (a Lane aprova, edita ou recusa) ----------
 function lcPropostas(R){ var dtp=String(window.__PROG_OPS_DT||lcHoje()), orig='Programação '+dtp.slice(0,5), L=[];
   R.ops.forEach(function(o){ o.cores.forEach(function(c){ var f={}, n=0; c.tams.forEach(function(t){ var v=c.lin[t].falta; if(v>0){ f[t]=v; n+=v; } }); if(!n) return;
     L.push({k:dtp+'|'+o.op+'|'+o.ref+'|'+c.cor,op:o.op,ref:o.ref,tipo:o.desc,cor:c.cor+(c.desc?' '+c.desc:''),pedido:o.pedidos.join(', '),cliente:(o.cli||[]).join(' / '),dtPed:o.prev||'',orig:orig,
@@ -4457,7 +4459,7 @@ function lcAtendeHTML(R){ if(!LC.g) return ''; var pool={}; Object.keys(R.pool||
   var th='padding:6px 8px;text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);border-bottom:1px solid var(--line);background:var(--surface2);white-space:nowrap';
   var td='padding:6px 8px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--ink)';
   return '<h3 style="color:var(--ink);font-weight:600;margin:22px 0 4px;font-size:15px">O estoque agora atende linhas da Lista de compras</h3>'
-    +'<p style="color:var(--muted);margin:0 0 10px;font-size:13px">Só um aviso: eu não mudo a lista. Quem decide se essas peças vão para esse pedido são a Alane e a Michelle. Conto o estoque que sobra depois das OPs desta programação.</p>'
+    +'<p style="color:var(--muted);margin:0 0 10px;font-size:13px">Só um aviso: eu não mudo a lista. Quem decide se essas peças vão para esse pedido são a Lane e a Micheli. Conto o estoque que sobra depois das OPs desta programação.</p>'
     +'<div style="overflow-x:auto;border:1px solid var(--line);border-radius:10px"><table style="border-collapse:collapse;min-width:100%"><tr><th style="'+th+'">Data</th><th style="'+th+'">OP</th><th style="'+th+'">Pedido</th><th style="'+th+'">Cliente</th><th style="'+th+'">Referência</th><th style="'+th+'">Cor</th><th style="'+th+'">Na lista</th><th style="'+th+'">O estoque tem</th><th style="'+th+'"></th></tr>'
     +L.map(function(x){ var r=x.r, tudo=x.tot>=x.nec; return '<tr><td style="'+td+'">'+uEsc(r.dt)+'</td><td style="'+td+'">'+uEsc(r.op)+'</td><td style="'+td+'">'+uEsc(r.pedido)+'</td><td style="'+td+'">'+uEsc(r.cliente)+'</td><td style="'+td+'">'+uEsc(r.ref)+'</td><td style="'+td+'">'+uEsc(r.cor)+'</td><td style="'+td+'">'+uEsc(r.qtd)+'</td>'
       +'<td style="'+td+';color:var(--f-green)">'+Object.keys(x.tem).map(function(t){ return x.tem[t]+' TAM '+t; }).join(' - ')+'</td><td style="'+td+';font-weight:600;color:'+(tudo?'var(--f-green)':'var(--f-amber)')+'">'+(tudo?'Atende tudo':'Atende parte')+'</td></tr>'; }).join('')+'</table></div>'; }
@@ -4532,7 +4534,7 @@ function lcEmail(o){ var inp='width:100%;box-sizing:border-box;background:var(--
   $('lcGmail').onclick=function(){ var r=ler(); if(!r) return; var num=/^\d+$/.test(r.fr);
     window.open('https://mail.google.com/mail/'+(num?'u/'+r.fr+'/':'')+'?'+(r.fr&&!num?'authuser='+e(r.fr)+'&':'')+'view=cm&fs=1&to='+e(r.to.join(','))+(r.cc.length?'&cc='+e(r.cc.join(',')):'')+'&su='+e($('lcSubj').value)+'&body='+e($('lcBody').value),'_blank'); };
   $('lcMailto').onclick=function(){ var r=ler(); if(!r) return; location.href='mailto:'+r.to.map(e).join(',')+'?'+(r.cc.length?'cc='+r.cc.map(e).join(',')+'&':'')+'subject='+e($('lcSubj').value)+'&body='+e($('lcBody').value); }; }
-// modelo pedido pela Michelle: título "Necessidade compra produto acabado", Marcela em cópia, um bloco por linha (Ref., Cor., Ops, Pedido)
+// modelo pedido pela Micheli: título "Necessidade compra produto acabado", Marcela em cópia, um bloco por linha (Ref., Cor., Ops, Pedido)
 function lcBloco(r,extra){ return 'Ref. '+(r.ref||'')+(r.tipo?' — '+r.tipo:'')+'\nCor. '+(r.cor||'')+'\nQtd.: '+(r.qtd||'')+'\nOps: '+(r.op||'—')+'\nPedido: '+(r.pedido||'—')+(r.cliente?' ('+r.cliente+')':'')+(extra?'\n'+extra:''); }
 function lcMarcar(ids,acao,campo){ var me=lcQuem(); if(!kbPodeMover()) return;
   _lcGravar(function(g){ var t=Date.now(); g.rows.forEach(function(x){ if(ids.indexOf(x.id)<0) return; if(campo) x[campo]=t; (x.hist=x.hist||[]).push({t:t,quem:me,acao:acao}); }); },'Compras: '+acao+' ('+me+')').then(function(){ lcRedesenha(); },function(){}); }
@@ -4540,16 +4542,16 @@ function lcSalvarMail(to,cc){ if(!kbPodeMover()) return; var g=LC.g||{}, m=g.mai
   _lcGravar(function(gg){ gg.mail=gg.mail||{}; gg.mail.compras=to; gg.mail.cc=cc; },'Compras: e-mails de compras ('+lcQuem()+')').catch(function(){}); }
 function lcPedirCompra(){ var g=LC.g; if(!g) return; var L=g.rows.filter(function(r){ return !lcResolvido(r)&&!r.sol; }), me=lcQuem();
   if(!L.length){ alert('Não há linha nova para pedir: todas as linhas abertas já foram pedidas por e-mail.'); return; }
-  lcEmail({tit:'✉ Pedir compra à Michelle',sub:L.length+' linha'+(L.length>1?'s':'')+' ainda não pedida'+(L.length>1?'s':'')+' por e-mail. No modelo que a Michelle pediu, com a Marcela em cópia.',
-    para:(g.mail||{}).compras||'',paraDica:'Michelle — fica salvo para todos',comCc:true,cc:(g.mail||{}).cc||'',ccDica:'Marcela — fica salvo para todos',
-    assunto:'Necessidade compra produto acabado',corpo:'Olá, Michelle!\n\n'+L.map(function(r){ return lcBloco(r); }).join('\n\n')+'\n\nObrigada!\n'+me,
+  lcEmail({tit:'✉ Pedir compra à Micheli',sub:L.length+' linha'+(L.length>1?'s':'')+' ainda não pedida'+(L.length>1?'s':'')+' por e-mail. No modelo que a Micheli pediu, com a Marcela em cópia.',
+    para:(g.mail||{}).compras||'',paraDica:'Micheli — fica salvo para todos',comCc:true,cc:(g.mail||{}).cc||'',ccDica:'Marcela — fica salvo para todos',
+    assunto:'Necessidade compra produto acabado',corpo:'Olá, Micheli!\n\n'+L.map(function(r){ return lcBloco(r); }).join('\n\n')+'\n\nObrigada!\n'+me,
     aoAbrir:function(r){ lcSalvarMail(r.to.join(', '),r.cc.join(', ')); lcMarcar(L.map(function(x){ return x.id; }),'Compra pedida por e-mail para '+r.to.join(', '),'sol'); }}); }
 function lcCobrar(){ var g=LC.g; if(!g) return; var L=g.rows.filter(function(r){ return lcSemResp(r)&&lcIdade(r)!==0; }).sort(function(a,b){ return (lcIdade(b)||0)-(lcIdade(a)||0); }), me=lcQuem();
   if(!L.length){ alert('Nenhuma linha para cobrar: as sem resposta são de hoje ou não há nenhuma.'); return; }
-  lcEmail({tit:'⏰ Cobrar a Michelle',sub:L.length+' linha'+(L.length>1?'s':'')+' sem nenhum retorno (pedido feito, faturado ou prazo).',
-    para:(g.mail||{}).compras||'',paraDica:'Michelle — fica salvo para todos',comCc:true,cc:(g.mail||{}).cc||'',ccDica:'Marcela — fica salvo para todos',
+  lcEmail({tit:'⏰ Cobrar a Micheli',sub:L.length+' linha'+(L.length>1?'s':'')+' sem nenhum retorno (pedido feito, faturado ou prazo).',
+    para:(g.mail||{}).compras||'',paraDica:'Micheli — fica salvo para todos',comCc:true,cc:(g.mail||{}).cc||'',ccDica:'Marcela — fica salvo para todos',
     assunto:'Necessidade compra produto acabado — sem retorno',
-    corpo:'Olá, Michelle!\n\nEstas linhas da Lista de compras estão sem retorno:\n\n'+L.map(function(r){ var n=lcIdade(r); return lcBloco(r,'Sem retorno há '+lcDiasTxt(n)+' (desde '+String(r.dt).slice(0,5)+')'); }).join('\n\n')
+    corpo:'Olá, Micheli!\n\nEstas linhas da Lista de compras estão sem retorno:\n\n'+L.map(function(r){ var n=lcIdade(r); return lcBloco(r,'Sem retorno há '+lcDiasTxt(n)+' (desde '+String(r.dt).slice(0,5)+')'); }).join('\n\n')
       +'\n\nPode atualizar no painel (Programação › Compras › Lista de compras)?\nhttps://painel.dashuniformes.com.br\n\nObrigada!\n'+me,
     aoAbrir:function(r){ lcSalvarMail(r.to.join(', '),r.cc.join(', ')); lcMarcar(L.map(function(x){ return x.id; }),'Cobrança enviada por e-mail para '+r.to.join(', '),'cob'); }}); }
 function lcAvisar(){ var g=LC.g||{rows:[],avisos:[]}, me=lcQuem(), ult=0; (g.avisos||[]).forEach(function(a){ if(a.quem===me&&a.t>ult) ult=a.t; });
@@ -4579,7 +4581,7 @@ function renderListaCompras(host){
     +(vermelhas?'<div style="margin-top:6px;font-size:13px;font-weight:600;color:#ff8a8d">⚠ '+vermelhas+' linha'+(vermelhas>1?'s':'')+' sem resposta há '+LC_ALERTA_DIAS+' dias ou mais</div>':'')+'</div>'
     +(g&&!temAntiga&&pode?'<label class="ubtn" style="flex:none;cursor:pointer;white-space:nowrap" title="Só uma vez: traz o histórico da planilha CONTROLE DE COMPRAS (aba Aguardando compras)">⬆ Trazer a planilha antiga<input type="file" id="lcFile" accept=".xlsx,.xls,.xlsm" style="display:none"></label>':'')
     +(g?'<button class="ubtn" id="lcPedir" style="flex:none;padding:7px 12px">✉ Pedir compra'+(aPedir?' ('+aPedir+')':'')+'</button>'
-      +'<button class="ubtn" id="lcCobrar" style="flex:none;padding:7px 12px;'+(vermelhas?'background:#e5484d;color:#fff;border:none;font-weight:600':'')+'">⏰ Cobrar a Michelle'+(sem.length?' ('+sem.length+')':'')+'</button>'
+      +'<button class="ubtn" id="lcCobrar" style="flex:none;padding:7px 12px;'+(vermelhas?'background:#e5484d;color:#fff;border:none;font-weight:600':'')+'">⏰ Cobrar a Micheli'+(sem.length?' ('+sem.length+')':'')+'</button>'
       +'<button class="ubtn" id="lcAvisar" style="flex:none;padding:7px 12px">✉ Avisar por e-mail</button>':'')+'</div>';
   if(g){
     var rows=g.rows, nAb=rows.filter(function(r){ return !lcResolvido(r); }).length, nRe=rows.length-nAb, q=f.q.trim().toLowerCase(), nNov=Object.keys(novos).length;
@@ -4607,6 +4609,244 @@ function renderListaCompras(host){
   var fi=$('lcFile'); if(fi) fi.onchange=function(e){ var fl=e.target.files&&e.target.files[0]; if(fl) lcImportar(fl); };
   var av=$('lcAvisar'); if(av) av.onclick=lcAvisar; var pc=$('lcPedir'); if(pc) pc.onclick=lcPedirCompra; var cb=$('lcCobrar'); if(cb) cb.onclick=lcCobrar;
 }
+// ===== Faltando tecido (15/12/2026): substitui a aba "Aguardando tecido" da planilha CONTROLE DE COMPRAS =====
+// A Micheli responde o e-mail da necessidade dizendo o que fica de fora por falta de tecido; a Lane emite as OPs que ficam de fora e sobe o PDF delas
+// na aba Inputs. O painel sugere uma linha por OP e a Lane aprova, edita ou recusa. Mesmos alertas, edição e e-mails da Lista de compras.
+// Fica cifrada no ramo do checklist (mesma chave e chave de gravação do Kanban) e vale para todos os logins.
+var TC_PATH='compras/tecido.json', TC={g:null,lido:false,t:0,carregando:false,sync:false,seenAnt:null,erro:'',lendo:''};
+var TC_COLS=[['dt','Data'],['sem','Sem resposta há'],['orig','Origem'],['setor','Setor'],['pedido','Pedido'],['op','OP'],['cliente','Cliente'],['qtd','Qtde de peças'],['tecido','Tecido'],['cor','Cor'],
+  ['ret','Retorno Micheli'],['pc','Pedido de compras'],['obs','Observação'],['dtEnt','Data entrega do pedido'],['dias','Faltam quantos dias para o prazo?'],['voltou','OP voltou da fábrica?'],['res','Caso resolvido?']];
+var TC_EDIT=['ret','pc','obs','voltou','res'], TC_VIRT=['sem','dias'];
+function tcNome(k){ for(var i=0;i<TC_COLS.length;i++) if(TC_COLS[i][0]===k) return TC_COLS[i][1]; return k; }
+function tcSemResp(r){ return !lcResolvido(r)&&!String(r.ret||'').trim()&&!String(r.pc||'').trim(); }
+async function _tcLer(){ var key=_kbKey(); if(!key) return {sha:null,g:null}; var sha=await _ckHead(), g=null;
+  if(sha){ var b=await _ckRead(TC_PATH,sha); if(b){ g=await decJSON(key,JSON.parse(new TextDecoder().decode(b))); } }
+  g=g||{}; g.rows=g.rows||[]; g.pend=g.pend||[]; g.dec=g.dec||{}; g.mail=g.mail||{}; g.avisos=g.avisos||[]; return {sha:sha,g:g}; }
+async function _tcGravar(mut,msg,tent){ var key=_kbKey(); if(!key||!ghToken()) throw new Error('este computador ainda não tem a chave de gravação'); tent=tent||0;
+  while(TC.sync) await new Promise(function(r){ setTimeout(r,400); });
+  TC.sync=true; var outra=false, nada=false;
+  try{ var r=await _tcLer(), g=r.g; if(mut(g)===false){ nada=true; TC.g=g; TC.lido=true; TC.t=Date.now(); }
+    else{
+      var bl=await gh('/git/blobs',{method:'POST',body:{content:JSON.stringify(await encJSON(key,g)),encoding:'utf-8'}});
+      var body={tree:[{path:TC_PATH,mode:'100644',type:'blob',sha:bl.sha}]}; if(r.sha) body.base_tree=(await gh('/git/commits/'+r.sha)).tree.sha;
+      var tr=await gh('/git/trees',{method:'POST',body:body});
+      var nc=await gh('/git/commits',{method:'POST',body:{message:msg,tree:tr.sha,parents:r.sha?[r.sha]:[]}});
+      try{ if(r.sha) await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+CK_BRANCH,sha:nc.sha}}); }
+      catch(e){ if(e.status===422&&tent<3) outra=true; else throw e; }
+      if(!outra){ TC.g=g; TC.lido=true; TC.t=Date.now(); } } }
+  finally{ TC.sync=false; }
+  if(outra) return _tcGravar(mut,msg,tent+1); return !nada; }
+function tcRedesenha(){ if(!document.querySelector('.tcAba')) return; var ae=document.activeElement;
+  if(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)&&$('prodContent')&&$('prodContent').contains(ae)&&ae.id!=='tcQ') return; try{ renderTecido(); }catch(e){} }
+function tcCarregar(forca){ if(TC.carregando||TC.sync) return; if(!forca&&TC.lido&&Date.now()-TC.t<30000) return; if(!_kbKey()){ TC.lido=true; return; }
+  TC.carregando=true; _tcLer().then(function(r){ var antes=JSON.stringify(TC.g); TC.g=r.g; TC.lido=true; TC.t=Date.now(); TC.erro=''; if(JSON.stringify(TC.g)!==antes) tcRedesenha(); },
+    function(e){ TC.lido=true; TC.t=Date.now(); TC.erro=(e&&e.message)||String(e); tcRedesenha(); }).then(function(){ TC.carregando=false; }); }
+function _tcVistoK(){ return 'tc_visto:'+(currentUserKey||lcQuem()); }
+function tcNovidades(desde){ var g=TC.g; if(!g) return []; var me=lcQuem(), vis=desde!=null?desde:+(localStorage.getItem(_tcVistoK())||0), out=[];
+  if(!vis) return []; g.rows.forEach(function(r){ (r.hist||[]).forEach(function(h){ if(h.t>vis&&h.quem!==me) out.push({r:r,h:h}); }); }); return out; }
+function tcAbas(on){ var nv=tcNovidades().map(function(x){ return x.r.id; }).filter(function(v,i,a){ return a.indexOf(v)===i; }).length, np=(TC.g&&TC.g.pend||[]).length;
+  var ab=[['inputs','Inputs'+(np&&on!=='inputs'?' <span style="background:var(--f-amber);color:#0c241a;border-radius:20px;padding:1px 8px;font-size:11.5px;margin-left:4px">'+np+' para aprovar</span>':'')],['lista','Lista de compras de tecido'+(nv&&on!=='lista'?' <span style="background:var(--accent);color:#fff;border-radius:20px;padding:1px 8px;font-size:11.5px;margin-left:4px">'+nv+' novidade'+(nv>1?'s':'')+'</span>':'')]];
+  return '<div style="display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 14px">'+ab.map(function(a){ var at=a[0]===on;
+    return '<button class="tcAba" data-aba="'+a[0]+'" style="padding:8px 16px;border:none;border-bottom:3px solid '+(at?'var(--accent)':'transparent')+';background:none;cursor:pointer;font-size:14px;font-weight:'+(at?'700':'500')+';color:'+(at?'var(--ink)':'var(--muted)')+'">'+a[1]+'</button>'; }).join('')+'</div>'; }
+function tcAbasBind(){ document.querySelectorAll('.tcAba').forEach(function(b){ b.onclick=function(){ window.__TC_ABA=b.getAttribute('data-aba'); try{ sessionStorage.setItem('tc_aba',window.__TC_ABA); }catch(e){} renderTecido(); }; }); }
+function renderTecido(){ var host=$('prodContent'); if(!host) return;
+  if(!window.__TC_ABA){ try{ window.__TC_ABA=sessionStorage.getItem('tc_aba')||'inputs'; }catch(e){ window.__TC_ABA='inputs'; } }
+  tcCarregar(false);
+  if(window.__TC_ABA==='lista') return renderTecLista(host); renderTecInputs(host); }
+
+// ---------- Inputs: PDF das OPs que ficam de fora → linhas sugeridas ----------
+function tcParsePdf(file,cb){
+  ensurePdfjs(function(){ var rd=new FileReader();
+    rd.onload=function(e){ window.pdfjsLib.getDocument({data:new Uint8Array(e.target.result)}).promise.then(function(pdf){
+        var N=pdf.numPages, pages=new Array(N), grMap={}, chain=Promise.resolve();
+        var getPage=function(i){ return pdf.getPage(i).then(function(pg){ return pg.getTextContent().then(function(tc){
+          var its=tc.items.map(function(it){ return {x:it.transform[4],y:it.transform[5],s:(it.str||'')}; }); its.sort(function(a,b){ return b.y-a.y; });
+          var ls=[],cur=null,cy=null; its.forEach(function(z){ if(cy===null||(cy-z.y)>2.5){ cur=[]; ls.push(cur); cy=z.y; } cur.push(z); });
+          ls.forEach(function(a){ a.sort(function(p,q){ return p.x-q.x; }); });
+          pages[i-1]=ls.map(function(a){ return a.map(function(z){ return z.s; }).join(' ').replace(/\s+/g,' ').trim(); }).join('\n');
+          var hm=/(\d{4,6})\s+[A-Z]{2,6}\d{2,5}\s*-/.exec(pages[i-1]), pOp=hm?hm[1]:null;
+          if(pOp&&!grMap[pOp]){ try{ var gg=opGradePdf(tc.items); if(gg.length) grMap[pOp]=gg; }catch(x){} } }); }); };
+        for(var i=1;i<=N;i++){ (function(i){ chain=chain.then(function(){ return getPage(i); }); })(i); }
+        return chain.then(function(){ var ops=parseOPs(pages.join('\n')); ops.forEach(function(o){ o.grade=grMap[o.op]||[]; }); cb(ops,null); });
+      }).catch(function(err){ cb(null,err); }); };
+    rd.readAsArrayBuffer(file); },function(err){ cb(null,err||new Error('leitor de PDF indisponível')); }); }
+function tcSugestoes(ops){ var hoje=lcHoje();
+  return ops.map(function(o){ var g=o.grade||[], tot=g.reduce(function(s,c){ return s+(c.total||0); },0);
+    return {op:o.op,ref:o.ref,tipo:o.desc,pedido:(o.pedidos||[]).join(', '),cliente:(o.pedidos_cli||[]).map(function(x){ return _cpCli(x.cliente); }).filter(function(x,i,a){ return x&&a.indexOf(x)===i; }).join(' / '),
+      qtd:tot?String(tot):'',tecido:o.tecido||'',cor:g.map(function(c){ return c.cor+(c.desc?' '+c.desc:''); }).join(' / '),dtEnt:o.prev_entrega||'',orig:'OPs fora '+hoje.slice(0,5),obs:''}; }); }
+function tcSubirPdf(f){ TC.lendo='Lendo o PDF…'; renderTecido();
+  tcParsePdf(f,function(ops,err){
+    if(err||!ops){ TC.lendo='<span style="color:var(--f-amber)">O PDF não abriu ('+uEsc((err&&err.message)||err||'')+'). Confira se é o PDF das OPs.</span>'; return renderTecido(); }
+    if(!ops.length){ TC.lendo='<span style="color:var(--f-amber)">Li o PDF, mas não reconheci nenhuma OP.</span>'; return renderTecido(); }
+    var S=tcSugestoes(ops), quem=lcQuem(), novas=0, ja=0; TC.lendo='Gravando as sugestões para todos…'; renderTecido();
+    _tcGravar(function(g){ novas=0; ja=0; var t=Date.now();
+      S.forEach(function(s){ var aberta=g.rows.some(function(r){ return r.op===s.op&&!lcResolvido(r); });
+        if(aberta||g.pend.some(function(p){ return p.op===s.op; })){ ja++; return; }
+        delete g.dec[s.op]; s.t=t; s.quem=quem; g.pend.push(s); novas++; });
+      g.ult={t:t,quem:quem,ops:S.map(function(s){ return s.op; })};
+      if(!novas) return false; },'Tecido: sugestões do PDF de OPs ('+quem+')')
+    .then(function(){ TC.lendo='<span style="color:var(--f-green)">✓ Li '+ops.length+' OP'+(ops.length>1?'s':'')+': '+(novas?novas+' sugest'+(novas>1?'ões':'ão')+' nova'+(novas>1?'s':'')+' para aprovar':'nenhuma sugestão nova')+(ja?' · '+ja+' já estava'+(ja>1?'m':'')+' na lista ou para aprovar':'')+'.</span>'; renderTecido(); },
+      function(e){ TC.lendo='<span style="color:var(--f-amber)">Não consegui gravar ('+uEsc((e&&e.message)||e)+').</span>'; renderTecido(); }); }); }
+function renderTecInputs(host){ var g=TC.g, pode=kbPodeMover(), ed=window.__TC_ED=window.__TC_ED||{};
+  var h='<div style="max-width:1100px"><h2 class="pgTit">Faltando tecido</h2>'+tcAbas('inputs')
+    +'<p style="color:var(--muted);margin:0 0 14px;font-size:13px">A Micheli responde o e-mail da necessidade dizendo o que fica de fora por falta de tecido. Suba aqui o <b>PDF das OPs que ficam de fora</b>: eu sugiro uma linha por OP e você aprova, ajusta ou recusa.</p>';
+  h+='<div style="display:flex;gap:12px;align-items:center;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px">'
+    +'<div style="flex:1;min-width:0"><div style="font-weight:600;color:var(--ink)">PDF das OPs que ficam de fora</div><div style="font-size:13px;color:var(--muted);margin-top:2px">'
+    +(!_kbKey()?'Este computador não tem a chave do painel para abrir a lista.':!pode?'<span style="color:var(--f-amber)">Este computador só vê: para subir o PDF e aprovar falta a chave de gravação.</span>':(TC.lendo||(g&&g.ult?'Último PDF: '+g.ult.ops.length+' OP'+(g.ult.ops.length>1?'s':'')+', subido por '+uEsc(g.ult.quem||'')+' em '+lcQuando(g.ult.t)+'.':'Nenhum PDF subido ainda.')))+'</div></div>'
+    +(pode?'<label class="ubtn" style="flex:none;cursor:pointer;white-space:nowrap">⬆ Subir o PDF das OPs<input type="file" id="tcPdf" accept=".pdf" style="display:none"></label>':'')+'</div>';
+  if(!g){ h+=TC.lido?'':'<div style="color:var(--muted);font-size:13px">Carregando…</div>'; host.innerHTML=h+'</div>'; tcAbasBind(); return tcInputsBind(); }
+  var P=g.pend.map(function(p){ var e=ed[p.op]; var q=Object.assign({},p); if(e) Object.keys(e).forEach(function(k){ q[k]=e[k]; }); return q; });
+  h+='<h3 style="color:var(--ink);font-weight:600;margin:18px 0 4px;font-size:15px">Linhas para a Lista de compras de tecido</h3>';
+  if(!P.length) h+='<div style="padding:14px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);font-size:13px">Nenhuma linha esperando aprovação.</div>';
+  else{
+    h+='<p style="color:var(--muted);margin:0 0 10px;font-size:13px">Confira, ajuste os campos se precisar e <b>aprove</b>: só aí a linha vai para a lista. <b>Recuse</b> se a OP não for ficar de fora.</p>';
+    var th='padding:6px 8px;text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);border-bottom:1px solid var(--line);background:var(--surface2);white-space:nowrap';
+    var td='padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle;font-size:12.5px;color:var(--ink)';
+    var inp=function(p,q,w){ return '<input class="tcPI" data-k="'+uEsc(p.op)+'" data-q="'+q+'" value="'+uEsc(p[q]||'')+'"'+(pode?'':' disabled')+' style="width:'+w+'px;padding:5px 7px;border-radius:6px;border:1px solid var(--line);background:var(--elev);color:var(--ink);font-size:12.5px">'; };
+    h+='<div style="overflow-x:auto;border:1px solid var(--line);border-radius:10px"><table style="border-collapse:collapse;min-width:100%"><tr><th style="'+th+'">OP</th><th style="'+th+'">Pedido</th><th style="'+th+'">Cliente</th><th style="'+th+'">Qtde de peças</th><th style="'+th+'">Tecido</th><th style="'+th+'">Cor</th><th style="'+th+'">Entrega</th><th style="'+th+'">Observação</th><th style="'+th+'"></th></tr>'
+      +P.map(function(p){ return '<tr><td style="'+td+';font-weight:600">'+uEsc(p.op)+'<div style="font-size:11px;color:var(--muted);font-weight:400;min-width:150px">'+uEsc(p.ref||'')+(p.tipo?' · '+uEsc(p.tipo):'')+'</div></td><td style="'+td+'">'+inp(p,'pedido',85)+'</td><td style="'+td+'">'+inp(p,'cliente',170)+'</td><td style="'+td+'">'+inp(p,'qtd',60)+'</td>'
+        +'<td style="'+td+'">'+inp(p,'tecido',190)+'</td><td style="'+td+'">'+inp(p,'cor',130)+'</td><td style="'+td+'">'+inp(p,'dtEnt',90)+'</td><td style="'+td+'">'+inp(p,'obs',150)+'</td><td style="'+td+';white-space:nowrap">'
+        +(pode?'<button class="ubtn tcPA" data-k="'+uEsc(p.op)+'" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">✓ Aprovar</button> <button class="ubtn tcPR" data-k="'+uEsc(p.op)+'">Recusar</button>':'')+'</td></tr>'; }).join('')+'</table></div>'
+      +(pode&&P.length>1?'<div style="margin-top:8px"><button class="ubtn" id="tcPTodas" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">✓ Aprovar as '+P.length+'</button></div>':'');
+  }
+  var ult=(g.ult&&g.ult.ops||[]).filter(function(op){ return g.dec[op]; });
+  if(ult.length) h+='<div style="margin-top:10px;font-size:12.5px;line-height:1.7">'+ult.map(function(op){ var d=g.dec[op];
+      return '<div style="color:'+(d.st==='ok'?'var(--f-green)':'var(--muted)')+'">'+(d.st==='ok'?'✓':'✗')+' OP '+uEsc(op)+' — '+(d.st==='ok'?'aprovada':'recusada')+' por '+uEsc(d.quem||'')+' em '+lcQuando(d.t)+(d.st==='ok'?' (está na lista)':'')+'</div>'; }).join('')+'</div>';
+  h+='<div id="tcPSt" style="font-size:12.5px;min-height:16px;margin-top:6px"></div>';
+  host.innerHTML=h+'</div>'; tcAbasBind(); tcInputsBind(); }
+function tcInputsBind(){ var fi=$('tcPdf'); if(fi) fi.onchange=function(e){ var f=e.target.files&&e.target.files[0]; if(f) tcSubirPdf(f); };
+  document.querySelectorAll('.tcPI').forEach(function(i){ i.oninput=function(){ var k=i.getAttribute('data-k'); (window.__TC_ED[k]=window.__TC_ED[k]||{})[i.getAttribute('data-q')]=i.value; }; });
+  document.querySelectorAll('.tcPA').forEach(function(b){ b.onclick=function(){ tcDecidir([b.getAttribute('data-k')],'ok'); }; });
+  document.querySelectorAll('.tcPR').forEach(function(b){ b.onclick=function(){ tcDecidir([b.getAttribute('data-k')],'nao'); }; });
+  var tb=$('tcPTodas'); if(tb) tb.onclick=function(){ tcDecidir((TC.g&&TC.g.pend||[]).map(function(p){ return p.op; }),'ok'); }; }
+function tcDecidir(ks,st){ var ed=window.__TC_ED||{}, quem=lcQuem(), m=$('tcPSt'); if(m) m.innerHTML='<span style="color:var(--muted)">Gravando para todos…</span>';
+  document.querySelectorAll('.tcPA,.tcPR,#tcPTodas').forEach(function(b){ b.disabled=true; });
+  _tcGravar(function(g){ var t=Date.now(), mud=false;
+    ks.forEach(function(k,i){ var ix=-1; g.pend.forEach(function(p,j){ if(p.op===k) ix=j; }); if(ix<0) return; var p=Object.assign({},g.pend[ix]), e=ed[k]; if(e) Object.keys(e).forEach(function(q){ p[q]=e[q]; });
+      g.pend.splice(ix,1); mud=true;
+      if(st==='nao'){ g.dec[k]={st:'nao',t:t,quem:quem}; return; }
+      var id='t'+t.toString(36)+i;
+      g.rows.push({id:id,dt:lcHoje(),orig:p.orig,setor:'',pedido:p.pedido,op:p.op,cliente:p.cliente,qtd:p.qtd,tecido:p.tecido,cor:p.cor,ret:'',pc:'',obs:p.obs,dtEnt:p.dtEnt,voltou:'',res:'',ref:p.ref,tipo:p.tipo,
+        hist:[{t:t,quem:quem,acao:'Linha aprovada a partir do PDF das OPs que ficam de fora'}]});
+      g.dec[k]={st:'ok',t:t,quem:quem,id:id}; });
+    if(!mud) return false; },'Tecido: '+(st==='ok'?'linhas aprovadas':'linha recusada')+' ('+quem+')')
+  .then(function(){ ks.forEach(function(k){ delete ed[k]; }); renderTecido(); },
+    function(e){ renderTecido(); var mm=$('tcPSt'); if(mm) mm.innerHTML='<span style="color:var(--f-amber)">Não consegui gravar ('+uEsc((e&&e.message)||e)+'). Tente de novo.</span>'; }); }
+
+// ---------- planilha antiga (só uma vez): aba "Aguardando tecido" ----------
+function parseTecidoAntigo(wb){
+  var nome=(wb.SheetNames||[]).filter(function(n){ return /aguardando\s*tecido/i.test(n); })[0]; if(!nome) return null;
+  var aoa=XLSX.utils.sheet_to_json(wb.Sheets[nome],{header:1,raw:true,cellDates:true,defval:''});
+  var norm=function(v){ return String(v==null?'':v).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''); };
+  var hi=-1; for(var i=0;i<Math.min(aoa.length,10);i++){ var r0=(aoa[i]||[]).map(norm); if(r0.indexOf('op')>=0&&r0.indexOf('tecido')>=0){ hi=i; break; } } if(hi<0) return null;
+  var M={}; (aoa[hi]||[]).forEach(function(c,j){ var n=norm(c), k=n==='data'?'dt':n==='setor'?'setor':n==='pedido'?'pedido':n==='op'?'op':n==='cliente'?'cliente':/^qtde/.test(n)?'qtd':n==='tecido'?'tecido':n==='cor'?'cor':/^retorno/.test(n)?'ret':/pedido de compra/.test(n)?'pc':/^observa/.test(n)?'obs':/^data entre/.test(n)?'dtEnt':/voltou/.test(n)?'voltou':/resolvido/.test(n)?'res':''; if(k&&M[k]==null) M[k]=j; });
+  var cel=function(v){ if(v instanceof Date&&!isNaN(v)) return ('0'+v.getDate()).slice(-2)+'/'+('0'+(v.getMonth()+1)).slice(-2)+'/'+v.getFullYear(); if(typeof v==='number') return Number.isInteger(v)?String(v):String(v).replace('.',','); return String(v==null?'':v).trim(); };
+  var rows=[], t=Date.now(), quem=lcQuem();
+  for(var k=hi+1;k<aoa.length;k++){ var r=aoa[k]||[], o={id:'y'+k,orig:'Planilha antiga'}; TC_COLS.forEach(function(c){ if(c[0]!=='orig'&&TC_VIRT.indexOf(c[0])<0) o[c[0]]=M[c[0]]!=null?cel(r[M[c[0]]]):''; });
+    if(!TC_COLS.some(function(c){ return c[0]!=='orig'&&TC_VIRT.indexOf(c[0])<0&&o[c[0]]; })) continue;
+    o.hist=[{t:t,quem:'Painel',acao:'Trazida da planilha CONTROLE DE COMPRAS (Aguardando tecido)'+(quem?' por '+quem:'')}]; rows.push(o); }
+  return {aba:nome,rows:rows};
+}
+function tcImportar(fl){ var st=$('tcSt'); if(st) st.textContent=' Lendo…';
+  ensureXLSX(function(){ var rd=new FileReader(); rd.onload=function(ev){ var r=null; try{ r=parseTecidoAntigo(XLSX.read(new Uint8Array(ev.target.result),{type:'array',cellDates:true})); }catch(err){}
+      if(!r||!r.rows.length){ if(st) st.textContent=' Não achei a aba Aguardando tecido nesta planilha.'; return; }
+      if(st) st.textContent=' Gravando '+r.rows.length+' linhas para todos…';
+      _tcGravar(function(g){ if(g.rows.some(function(x){ return x.orig==='Planilha antiga'; })) return false; g.rows=r.rows.concat(g.rows); },'Tecido: planilha antiga trazida para a lista ('+lcQuem()+')')
+        .then(function(){ renderTecido(); },function(e){ if(st) st.textContent=' Não consegui gravar ('+((e&&e.message)||e)+').'; }); };
+    rd.readAsArrayBuffer(fl); },function(){ if(st) st.textContent=' Não consegui abrir o leitor de Excel.'; }); }
+
+// ---------- editar uma linha (com o histórico dela) ----------
+function tcEditar(id){ var r=(TC.g&&TC.g.rows||[]).filter(function(x){ return x.id===id; })[0]; if(!r) return; var pode=kbPodeMover();
+  var inp='width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:7px 9px;font-family:inherit;font-size:13px';
+  var sr=tcSemResp(r), id0=lcIdade(r);
+  var info=[['op','OP'],['pedido','Pedido'],['cliente','Cliente'],['qtd','Qtde de peças'],['tecido','Tecido'],['cor','Cor'],['dtEnt','Data entrega do pedido'],['orig','Origem'],['dt','Data']].filter(function(c){ return r[c[0]]; })
+    .map(function(c){ return '<div style="font-size:12.5px"><span style="color:var(--muted)">'+c[1]+':</span> <b style="color:var(--ink);font-weight:600">'+uEsc(r[c[0]])+'</b></div>'; }).join('');
+  var campo=function(k){ if(k==='res') return '<label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13px;color:var(--ink)"><input type="checkbox" id="tcE_res"'+(lcResolvido(r)?' checked':'')+(pode?'':' disabled')+'> Caso resolvido</label>';
+    return '<label style="display:block;margin-top:10px;font-size:12px;color:var(--muted)">'+tcNome(k)+'<input id="tcE_'+k+'" style="'+inp+';margin-top:4px" value="'+uEsc(r[k]||'')+'"'+(pode?'':' disabled')+'></label>'; };
+  var hist=(r.hist||[]).slice().reverse().map(function(h){ return '<div style="font-size:12px;padding:5px 0;border-bottom:1px solid var(--line)"><span style="color:var(--muted)">'+lcQuando(h.t)+' · '+uEsc(h.quem)+'</span><br><span style="color:var(--ink)">'
+    +(h.campo?uEsc(tcNome(h.campo))+': '+(h.de?'<s style="color:var(--muted)">'+uEsc(h.de)+'</s> → ':'')+'<b>'+uEsc(h.para||'(apagado)')+'</b>':uEsc(h.acao||''))+'</span></div>'; }).join('');
+  var body='<div style="max-width:640px;margin:0 auto"><h2 style="margin:0 0 8px;color:var(--ink)">Linha de Faltando tecido</h2>'
+    +(sr?'<div style="border:1px solid rgba(229,72,77,.6);background:rgba(229,72,77,.12);color:#ff8a8d;border-radius:9px;padding:8px 12px;font-size:13px;margin-bottom:10px">Criada em '+uEsc(String(r.dt).slice(0,5))+' · <b>'+(id0?'há '+lcDiasTxt(id0)+' sem resposta':'sem resposta')+'</b></div>':'')
+    +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px 12px">'+info+'</div>'
+    +(pode?'':'<div style="color:var(--f-amber);font-size:12.5px;margin-top:10px">Este computador ainda não tem a chave de gravação: dá para ver, não para mudar.</div>')
+    +TC_EDIT.map(campo).join('')+'<div id="tcE_err" style="color:var(--f-amber);font-size:12.5px;min-height:16px;margin-top:8px"></div>'
+    +(pode?'<button class="ubtn" id="tcE_ok" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600;padding:9px 16px">Salvar</button>':'')
+    +'<h3 style="font-size:14px;color:var(--ink);margin:16px 0 4px">Histórico desta linha</h3>'+(hist||'<div style="font-size:12px;color:var(--muted)">Sem registros.</div>')+'</div>';
+  openProgModal(body,null);
+  var ok=$('tcE_ok'); if(ok) ok.onclick=function(){ var nv={}; TC_EDIT.forEach(function(k){ nv[k]=k==='res'?($('tcE_res').checked?'Sim':''):($('tcE_'+k).value||'').trim(); });
+    var mud=TC_EDIT.filter(function(k){ return (k==='res'?(lcResolvido(r)?'Sim':''):(r[k]||''))!==nv[k]; }); if(!mud.length){ lcFecharModal(); return; }
+    ok.disabled=true; ok.textContent='Salvando para todos…';
+    _tcGravar(function(g){ var x=g.rows.filter(function(y){ return y.id===id; })[0]; if(!x) throw new Error('a linha não está mais na lista'); var t=Date.now(), q=lcQuem();
+      mud.forEach(function(k){ (x.hist=x.hist||[]).push({t:t,quem:q,campo:k,de:x[k]||'',para:nv[k]}); x[k]=nv[k]; }); },'Tecido: linha '+(r.op||r.pedido||id)+' ('+lcQuem()+')')
+      .then(function(){ lcFecharModal(); renderTecido(); },function(e){ ok.disabled=false; ok.textContent='Salvar'; $('tcE_err').textContent='Não consegui salvar ('+((e&&e.message)||e)+'). Tente de novo.'; }); }; }
+
+// ---------- e-mails (mesmo esquema da Lista de compras; Marcela em cópia) ----------
+function tcBloco(r,extra){ return 'Tecido. '+(r.tecido||'')+'\nCor. '+(r.cor||'')+'\nQtde de peças: '+(r.qtd||'')+'\nOps: '+(r.op||'—')+'\nPedido: '+(r.pedido||'—')+(r.cliente?' ('+r.cliente+')':'')+(r.dtEnt?'\nEntrega do pedido: '+r.dtEnt:'')+(extra?'\n'+extra:''); }
+function tcMarcar(ids,acao){ var me=lcQuem(); if(!kbPodeMover()) return;
+  _tcGravar(function(g){ var t=Date.now(); g.rows.forEach(function(x){ if(ids.indexOf(x.id)<0) return; x.cob=t; (x.hist=x.hist||[]).push({t:t,quem:me,acao:acao}); }); },'Tecido: '+acao+' ('+me+')').then(function(){ tcRedesenha(); },function(){}); }
+function tcSalvarMail(to,cc){ if(!kbPodeMover()) return; var m=(TC.g&&TC.g.mail)||{}; if(m.compras===to&&m.cc===cc) return;
+  _tcGravar(function(gg){ gg.mail=gg.mail||{}; gg.mail.compras=to; gg.mail.cc=cc; },'Tecido: e-mails ('+lcQuem()+')').catch(function(){}); }
+function tcCobrar(){ var g=TC.g; if(!g) return; var L=g.rows.filter(function(r){ return tcSemResp(r)&&lcIdade(r)!==0; }).sort(function(a,b){ return (lcIdade(b)||0)-(lcIdade(a)||0); }), me=lcQuem();
+  if(!L.length){ alert('Nenhuma linha para cobrar: as sem resposta são de hoje ou não há nenhuma.'); return; }
+  lcEmail({tit:'⏰ Cobrar a Micheli',sub:L.length+' linha'+(L.length>1?'s':'')+' sem retorno (Retorno Micheli e Pedido de compras vazios).',
+    para:(g.mail||{}).compras||'',paraDica:'Micheli — fica salvo para todos',comCc:true,cc:(g.mail||{}).cc||'',ccDica:'Marcela — fica salvo para todos',
+    assunto:'Faltando tecido — sem retorno',
+    corpo:'Olá, Micheli!\n\nEstas OPs estão fora da programação por falta de tecido e sem retorno:\n\n'+L.map(function(r){ return tcBloco(r,'Sem retorno há '+lcDiasTxt(lcIdade(r))+' (desde '+String(r.dt).slice(0,5)+')'); }).join('\n\n')
+      +'\n\nPode atualizar no painel (Programação › Faltando tecido)?\nhttps://painel.dashuniformes.com.br\n\nObrigada!\n'+me,
+    aoAbrir:function(r){ tcSalvarMail(r.to.join(', '),r.cc.join(', ')); tcMarcar(L.map(function(x){ return x.id; }),'Cobrança enviada por e-mail para '+r.to.join(', ')); }}); }
+function tcAvisar(){ var g=TC.g||{rows:[],avisos:[]}, me=lcQuem(), ult=0; (g.avisos||[]).forEach(function(a){ if(a.quem===me&&a.t>ult) ult=a.t; });
+  var por={}, ordem=[]; g.rows.forEach(function(r){ (r.hist||[]).forEach(function(h){ if(h.quem===me&&h.t>ult){ if(!por[r.id]){ por[r.id]={r:r,hs:[]}; ordem.push(r.id); } por[r.id].hs.push(h); } }); });
+  var bloco=function(id){ var x=por[id]; return tcBloco(x.r,'O que mudou:'+x.hs.map(function(h){ return '\n  • '+(h.campo?tcNome(h.campo).replace(/\?$/,'')+': '+(h.para||'(apagado)'):h.acao); }).join('')); };
+  var ab=g.rows.filter(function(r){ return !lcResolvido(r); }).length;
+  lcEmail({tit:'✉ Avisar por e-mail',sub:ordem.length?ordem.length+' linha'+(ordem.length>1?'s':'')+' que você mudou desde o seu último aviso.':'Você não mudou nada desde o seu último aviso.',
+    para:g.emails||'',paraDica:'fica salvo para todos',comCc:true,cc:(g.mail||{}).cc||'',ccDica:'Marcela — fica salvo para todos',assunto:'Faltando tecido — atualização',
+    corpo:'Olá!\n\n'+(ordem.length?'Atualizei estas linhas de Faltando tecido:\n\n'+ordem.map(bloco).join('\n\n')+'\n\n':'Tem atualização em Faltando tecido no painel.\n\n')+'Casos em aberto agora: '+ab+'.\nVer no painel (Programação › Faltando tecido): https://painel.dashuniformes.com.br\n\n'+me,
+    aoAbrir:function(r){ if(kbPodeMover()) _tcGravar(function(gg){ gg.emails=r.to.join(', '); gg.mail=gg.mail||{}; if(r.cc.length) gg.mail.cc=r.cc.join(', '); gg.avisos=gg.avisos||[]; gg.avisos.push({t:Date.now(),quem:me,para:gg.emails,n:ordem.length}); if(gg.avisos.length>300) gg.avisos=gg.avisos.slice(-300); },'Tecido: aviso por e-mail ('+me+')').catch(function(){}); }}); }
+
+// ---------- aba Lista de compras de tecido ----------
+function renderTecLista(host){
+  var g=TC.g, f=window.__TC_F||{v:'abertos',q:''}; window.__TC_F=f;
+  if(TC.seenAnt==null) TC.seenAnt=+(localStorage.getItem(_tcVistoK())||0);
+  var novos={}; tcNovidades(TC.seenAnt).forEach(function(x){ novos[x.r.id]=1; });
+  var h='<div><h2 class="pgTit">Faltando tecido</h2>'+tcAbas('lista');
+  var pode=kbPodeMover(), temAntiga=g&&g.rows.some(function(r){ return r.orig==='Planilha antiga'; });
+  var aviso=!_kbKey()?'Este computador não tem a chave do painel para abrir a lista.':!TC.lido?'Carregando a lista…':TC.erro?'Não consegui abrir a lista ('+uEsc(TC.erro)+').':'';
+  var sem=g?g.rows.filter(tcSemResp):[], vermelhas=sem.filter(function(r){ return (lcIdade(r)||0)>=LC_ALERTA_DIAS; }).length;
+  h+='<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px">'
+    +'<div style="flex:1;min-width:260px"><div style="font-weight:600;color:var(--ink)">Lista de compras de tecido</div><div style="font-size:13px;color:var(--muted);margin-top:2px;line-height:1.45">'
+    +(aviso||'OPs fora da programação por falta de tecido. As linhas novas vêm das aprovadas na aba Inputs. Clique numa linha para preencher (retorno, pedido de compras, observação, OP voltou, resolvido).')
+    +(pode||!g?'':' <span style="color:var(--f-amber)">Este computador só vê a lista: para mudar falta a chave de gravação.</span>')+'<span id="tcSt"></span></div>'
+    +(vermelhas?'<div style="margin-top:6px;font-size:13px;font-weight:600;color:#ff8a8d">⚠ '+vermelhas+' linha'+(vermelhas>1?'s':'')+' sem resposta há '+LC_ALERTA_DIAS+' dias ou mais</div>':'')+'</div>'
+    +(g&&!temAntiga&&pode?'<label class="ubtn" style="flex:none;cursor:pointer;white-space:nowrap" title="Só uma vez: traz o histórico da planilha CONTROLE DE COMPRAS (aba Aguardando tecido)">⬆ Trazer a planilha antiga<input type="file" id="tcFile" accept=".xlsx,.xls,.xlsm" style="display:none"></label>':'')
+    +(g?'<button class="ubtn" id="tcCobrar" style="flex:none;padding:7px 12px;'+(vermelhas?'background:#e5484d;color:#fff;border:none;font-weight:600':'')+'">⏰ Cobrar a Micheli'+(sem.length?' ('+sem.length+')':'')+'</button>'
+      +'<button class="ubtn" id="tcAvisar" style="flex:none;padding:7px 12px">✉ Avisar por e-mail</button>':'')+'</div>';
+  if(g){
+    var rows=g.rows, nAb=rows.filter(function(r){ return !lcResolvido(r); }).length, nRe=rows.length-nAb, q=f.q.trim().toLowerCase(), nNov=Object.keys(novos).length;
+    if(f.v==='novas'&&!nNov) f.v='abertos'; if(f.v==='sem'&&!sem.length) f.v='abertos';
+    var lin=rows.filter(function(r){ if(f.v==='abertos'&&lcResolvido(r)) return false; if(f.v==='resolvidos'&&!lcResolvido(r)) return false; if(f.v==='novas'&&!novos[r.id]) return false; if(f.v==='sem'&&!tcSemResp(r)) return false;
+      return !q||TC_COLS.map(function(c){ return r[c[0]]||''; }).join(' ').toLowerCase().indexOf(q)>=0; }).reverse();
+    var chip=function(v,t,cor){ var at=f.v===v; cor=cor||'var(--accent)'; return '<button class="tcF" data-v="'+v+'" style="padding:4px 12px;border-radius:20px;border:1px solid '+(at?cor:'var(--line)')+';background:'+(at?cor:'none')+';color:'+(at?'#fff':'var(--ink)')+';cursor:pointer;font-size:12.5px">'+t+'</button>'; };
+    h+='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">'+chip('abertos','Em aberto ('+nAb+')')+(sem.length?chip('sem','Sem resposta ('+sem.length+')','#e5484d'):'')+(nNov?chip('novas','Novidades ('+nNov+')'):'')+chip('resolvidos','Resolvidos ('+nRe+')')+chip('todas','Todas ('+rows.length+')')
+      +'<input id="tcQ" type="search" placeholder="Buscar OP, pedido, cliente, tecido…" value="'+uEsc(f.q)+'" style="margin-left:auto;min-width:260px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--elev);color:var(--ink);font-size:13px"></div>'
+      +'<div style="font-size:12px;color:var(--muted);margin-bottom:6px">'+lin.length+' linha'+(lin.length===1?'':'s')+' · mais recentes primeiro · clique numa linha para preencher · <span style="color:#ff8a8d">vermelho</span> = sem resposta há '+LC_ALERTA_DIAS+' dias ou mais'+(nNov?' · <span style="color:var(--accent)">▍</span> mudou desde a sua última visita':'')+'</div>';
+    var th='padding:7px 8px;text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);border-bottom:1px solid var(--line);background:var(--surface2);position:sticky;top:0;white-space:nowrap';
+    var td='padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;font-size:12.5px;color:var(--ink)';
+    h+='<div style="overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:10px"><table style="border-collapse:collapse;min-width:100%"><thead><tr>'+TC_COLS.map(function(c){ return '<th style="'+th+'">'+uEsc(c[1])+'</th>'; }).join('')+'</tr></thead><tbody>'
+      +lin.map(function(r){ var nv=novos[r.id], sr=tcSemResp(r), ida=sr?lcIdade(r):null, verm=sr&&(ida||0)>=LC_ALERTA_DIAS;
+        return '<tr class="tcRow" data-id="'+uEsc(r.id)+'" style="cursor:pointer'+(verm?';background:rgba(229,72,77,.16)':nv?';background:rgba(80,140,255,.10)':'')+'">'+TC_COLS.map(function(c,j){
+          var v=c[0]==='dias'?lcDias(r.dtEnt):c[0]==='sem'?(sr?lcDiasTxt(ida):''):(r[c[0]]||''), lg=v.length>40;
+          return '<td style="'+td+(j===0&&nv?';box-shadow:inset 3px 0 0 var(--accent)':j===0&&verm?';box-shadow:inset 3px 0 0 #e5484d':'')+(c[0]==='sem'&&v?';font-weight:700;color:'+(verm?'#ff8a8d':'var(--f-amber)'):'')+(lg?';min-width:220px':';white-space:nowrap')+'">'+uEsc(v)+'</td>'; }).join('')+'</tr>'; }).join('')
+      +(lin.length?'':'<tr><td colspan="'+TC_COLS.length+'" style="'+td+';color:var(--muted);text-align:center;padding:18px">Nenhuma linha.</td></tr>')+'</tbody></table></div>';
+  }
+  host.innerHTML=h+'</div>'; tcAbasBind();
+  if(g) try{ localStorage.setItem(_tcVistoK(),String(Date.now())); }catch(e){}
+  document.querySelectorAll('.tcF').forEach(function(b){ b.onclick=function(){ f.v=b.getAttribute('data-v'); renderTecLista(host); }; });
+  document.querySelectorAll('.tcRow').forEach(function(tr){ tr.onclick=function(){ tcEditar(tr.getAttribute('data-id')); }; });
+  var qi=$('tcQ'); if(qi) qi.oninput=function(){ f.q=qi.value; var p=qi.selectionStart; renderTecLista(host); var n=$('tcQ'); if(n){ n.focus(); try{ n.setSelectionRange(p,p); }catch(e){} } };
+  var fi=$('tcFile'); if(fi) fi.onchange=function(e){ var fl=e.target.files&&e.target.files[0]; if(fl) tcImportar(fl); };
+  var av=$('tcAvisar'); if(av) av.onclick=tcAvisar; var cb=$('tcCobrar'); if(cb) cb.onclick=tcCobrar;
+}
+
 function computeFicha(){
   var pec=window.__PROG_PECAS||{}, fic=window.__PROG_FICHA||{};
   var prod=Object.keys(pec).filter(function(r){return pec[r].nec>0||(pec[r].prd||0)>0;});
@@ -5268,7 +5508,7 @@ var CKL_STEPS=[
     load:function(f,cb){ readXlsx(f,function(aoa){ var r=parse03(aoa); window.__PROG_OPSGER=r; try{localStorage.setItem('prog_opsger',JSON.stringify(r));}catch(e){} cb(); },cb); }},
   {day:'qui',id:'qtd_ops_ger',type:'auto',label:'Quantidade total de OPs geradas',compute:function(){ var o=window.__PROG_OPSGER||[]; return {has:o.length>0, value:o.length}; }},
   {day:'qui',id:'qtd_pecas_ger',type:'auto',label:'Quantidade total de peças geradas',compute:function(){ var o=window.__PROG_OPSGER||[]; return {has:o.length>0, value:o.reduce(function(a,x){return a+(x.qtd||0);},0)}; }},
-  {day:'qui',id:'avisar_michelle',type:'report',label:'Avisar a Michelle que as OPs estão emitidas',btn:'Modelo do e-mail',action:function(){ openMichelleModal(); }},
+  {day:'qui',id:'avisar_michelle',type:'report',label:'Avisar a Micheli que as OPs estão emitidas',btn:'Modelo do e-mail',action:function(){ openMichelleModal(); }},
   {day:'qui',id:'qui_rosa_bordado',type:'check',label:'Marcar de rosa as OPs que têm bordado'},
   {day:'qui',id:'qui_anotar',type:'report',label:'Anotar nas OPs: cinto, comprado pronto, tecido diverso',btn:'Ver listas',action:function(){ openAnotarModal(); }},
   {day:'qui',id:'qui_laranja_lavagem',type:'report',label:'Marcar de laranja as peças com teste de lavagem (tecido com detalhe)',btn:'Imprimir PDF do teste',action:function(){ openTesteLavagem(); }},
