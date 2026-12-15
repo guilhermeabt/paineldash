@@ -8568,7 +8568,14 @@ async function kbRbConferir(){
   if(!st){ kbRbCaixa('<b>Este computador ainda não tem o robô</b> (ou tem a versão antiga).<br><br>Clique em <b>Instalar o robô</b>, siga os passos (instalar e mapear, uma vez só) e depois volte aqui e clique em <b>Já instalei, conferir de novo</b>.<br><br><span style="font-size:13px;color:var(--muted)">Já tinha o robô instalado? Clique uma vez no atalho <b>Atualizar Kanban</b> da área de trabalho — ele se atualiza e passa a atender este botão.</span>','var(--f-amber)',
       [{t:'⬇ Instalar o robô',ok:true,f:function(){ kbRbFechar(); kbRoboModal(); }},{t:'Já instalei, conferir de novo',f:kbRbConferir},{t:'Fechar'}]); return; }
   kbRbPronto(); }
+function kbRbUsarAtalho(primeira){
+  kbRbCaixa((primeira?'<b>O robô não começou pelo botão.</b> Neste computador o navegador não deixa o painel chamar o robô (deve ser uma trava do Chrome da empresa).<br><br>':'')
+    +'<div style="font-size:16px">Neste computador, use o atalho <b>Atualizar Kanban</b> da área de trabalho.</div>'
+    +'<ol style="margin:10px 0 0;padding-left:20px"><li>Deixe o Matriz aberto, maximizado, na tela inicial.</li><li>Dê dois cliques no atalho <b>Atualizar Kanban</b> e não mexa no computador por uns 2 minutos.</li><li>No fim, o painel abre sozinho e publica: aparece a faixa verde <b>Kanban atualizado para todos</b>.</li></ol>',
+    'var(--f-amber)',[{t:'Tentar pelo botão mesmo assim',f:function(){ try{ localStorage.removeItem('kbRbModo'); }catch(e){} kbRbPronto(); }},{t:'OK',ok:true}]); }
 function kbRbPronto(){
+  var modo=''; try{ modo=localStorage.getItem('kbRbModo')||''; }catch(e){}
+  if(modo==='atalho') return kbRbUsarAtalho(false);
   kbRbCaixa('<div style="color:var(--f-green);font-weight:700;margin-bottom:8px">✓ O robô está instalado neste computador.</div>'
     +'Antes de começar:<ol style="margin:8px 0 0;padding-left:20px"><li>Deixe o <b>Matriz aberto</b>, logado, <b>maximizado</b>, na <b>tela inicial</b>, sem nada por cima.</li><li>Volte aqui e clique em <b>OK, pode começar</b>.</li><li>Não mexa no mouse nem no teclado por uns <b>2 minutos</b>. Eu vou te contando aqui o que está acontecendo.</li></ol>'
     +'<div style="font-size:13px;color:var(--muted);margin-top:10px">Na primeira vez o Chrome pergunta se pode <b>abrir o Robô Kanban</b>: marque <b>Sempre permitir</b> e clique em <b>Abrir</b>.</div>',
@@ -8591,10 +8598,8 @@ function kbRbRodar(semChamar){
         kbRbCaixa('<div style="color:var(--danger);font-weight:700;margin-bottom:6px">O robô parou.</div>'+escapeHtml(st.texto||'')+'<div style="font-size:13px;color:var(--muted);margin-top:10px">Nada foi apagado. Confira o Matriz (logado, maximizado, na tela inicial) e tente de novo. A foto da tela fica em robo-erro.png, na pasta do robô.</div>','var(--danger)',[{t:'Fechar'},{t:'Tentar de novo',ok:true,f:kbRbPronto}]); return; }
       if(st.fim){ clearInterval(KB_RB.timer); KB_RB.timer=null; kbRbPublicar(); return; }
       kbRbCaixa(escapeHtml(st.texto||'Trabalhando…')+kbRbBarra(st.passo||0,5)+'<div style="font-size:13px;color:var(--muted)">Não mexa no mouse nem no teclado.</div>',null,[{t:'Fechar esta caixa',f:kbRbFechar}]); return; }
-    if(!ult&&!avisouDemora&&Date.now()-t0>12000){ avisouDemora=true;
-      kbRbCaixa('<b>O robô ainda não começou.</b><br><br>Clique neste link para chamar o robô direto:<div style="text-align:center;margin:14px 0"><a id="kbRbLink" href="robokanban:atualizar" class="apply-btn" style="display:inline-block;text-decoration:none;padding:12px 22px;font-size:17px">▶ Chamar o robô</a></div>'
-        +'<div style="font-size:13px;color:var(--muted)">• Se o Chrome perguntar no alto se pode <b>abrir o Robô Kanban</b>: marque <b>Sempre permitir</b> e clique em <b>Abrir</b>.<br>• Se nem assim começar: aperte <b>Windows + R</b>, digite <b>robokanban:atualizar</b> e dê Enter — a caixinha acompanha do mesmo jeito.<br>• Para não precisar disso: clique uma vez no atalho <b>Atualizar Kanban</b> da área de trabalho — ele liga o <b>vigia</b> do robô neste computador, e daí o botão funciona direto.</div>'+kbRbDiag(),'var(--f-amber)',[{t:'Fechar',f:kbRbFechar}]);
-      var lk=$('kbRbLink'); if(lk) lk.addEventListener('click',function(){ setTimeout(function(){ kbRbRodar(true); },300); }); }
+    if(!ult&&!avisouDemora&&Date.now()-t0>25000){ avisouDemora=true; clearInterval(KB_RB.timer); KB_RB.timer=null; KB_RB.rodando=false;
+      try{ localStorage.setItem('kbRbModo','atalho'); }catch(e){} kbRbUsarAtalho(true); return; }
     if(Date.now()-t0>6*60000){ kbRbFechar(); kbRbCaixa('O robô não terminou em 6 minutos. Confira o Matriz e o robô e tente de novo.','var(--danger)',[{t:'Fechar'}]); } },1000); }
 async function kbRbPublicar(){
   kbRbCaixa('Os 3 relatórios estão salvos. Agora estou atualizando o Kanban para todos… <b>quase lá!</b>'+kbRbBarra(4.5,5),null,[]);
