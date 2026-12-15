@@ -8573,10 +8573,11 @@ function kbRbPronto(){
     +'Antes de começar:<ol style="margin:8px 0 0;padding-left:20px"><li>Deixe o <b>Matriz aberto</b>, logado, <b>maximizado</b>, na <b>tela inicial</b>, sem nada por cima.</li><li>Volte aqui e clique em <b>OK, pode começar</b>.</li><li>Não mexa no mouse nem no teclado por uns <b>2 minutos</b>. Eu vou te contando aqui o que está acontecendo.</li></ol>'
     +'<div style="font-size:13px;color:var(--muted);margin-top:10px">Na primeira vez o Chrome pergunta se pode <b>abrir o Robô Kanban</b>: marque <b>Sempre permitir</b> e clique em <b>Abrir</b>.</div>',
     null,[{t:'Cancelar'},{t:'OK, pode começar',ok:true,f:kbRbRodar}]); }
-function kbRbRodar(){
+function kbRbRodar(semChamar){
+  if(KB_RB.timer){ clearInterval(KB_RB.timer); KB_RB.timer=null; }
   KB_RB.rodando=true; var t0=Date.now(), ult=null, avisouDemora=false;
-  kbRbCaixa('Chamando o robô…'+kbRbBarra(0,5),null,[{t:'Fechar esta caixa',f:kbRbFechar}]);
-  try{ location.href='robokanban:atualizar'; }catch(e){}
+  kbRbCaixa('Chamando o robô…'+kbRbBarra(0,5)+'<div style="font-size:13px;color:var(--muted)">Se o Chrome perguntar no alto se pode <b>abrir o Robô Kanban</b>, marque <b>Sempre permitir</b> e clique em <b>Abrir</b>.</div>',null,[{t:'Fechar esta caixa',f:kbRbFechar}]);
+  if(!semChamar){ try{ var a=document.createElement('a'); a.href='robokanban:atualizar'; a.style.display='none'; document.body.appendChild(a); a.click(); setTimeout(function(){ a.remove(); },1000); }catch(e){ try{ location.href='robokanban:atualizar'; }catch(_){} } }
   KB_RB.timer=setInterval(async function(){ if(!KB_RB.rodando) return; var st=await kbRbStatus();
     if(st&&st.at>=t0-3000&&st.painel){
       if(ult&&ult.at===st.at) return; ult=st;
@@ -8584,8 +8585,10 @@ function kbRbRodar(){
         kbRbCaixa('<div style="color:var(--danger);font-weight:700;margin-bottom:6px">O robô parou.</div>'+escapeHtml(st.texto||'')+'<div style="font-size:13px;color:var(--muted);margin-top:10px">Nada foi apagado. Confira o Matriz (logado, maximizado, na tela inicial) e tente de novo. A foto da tela fica em robo-erro.png, na pasta do robô.</div>','var(--danger)',[{t:'Fechar'},{t:'Tentar de novo',ok:true,f:kbRbPronto}]); return; }
       if(st.fim){ clearInterval(KB_RB.timer); KB_RB.timer=null; kbRbPublicar(); return; }
       kbRbCaixa(escapeHtml(st.texto||'Trabalhando…')+kbRbBarra(st.passo||0,5)+'<div style="font-size:13px;color:var(--muted)">Não mexa no mouse nem no teclado.</div>',null,[{t:'Fechar esta caixa',f:kbRbFechar}]); return; }
-    if(!ult&&!avisouDemora&&Date.now()-t0>30000){ avisouDemora=true;
-      kbRbCaixa('<b>O robô ainda não começou.</b><br><br>• Se o Chrome perguntou se pode <b>abrir o Robô Kanban</b>, clique em <b>Abrir</b>.<br>• Se não perguntou nada, clique uma vez no atalho <b>Atualizar Kanban</b> da área de trabalho (ele passa a atender este botão) e tente de novo.','var(--f-amber)',[{t:'Fechar',f:kbRbFechar},{t:'Chamar de novo',ok:true,f:function(){ kbRbFechar(); kbRbRodar(); }}]); }
+    if(!ult&&!avisouDemora&&Date.now()-t0>12000){ avisouDemora=true;
+      kbRbCaixa('<b>O robô ainda não começou.</b><br><br>Clique neste link para chamar o robô direto:<div style="text-align:center;margin:14px 0"><a id="kbRbLink" href="robokanban:atualizar" class="apply-btn" style="display:inline-block;text-decoration:none;padding:12px 22px;font-size:17px">▶ Chamar o robô</a></div>'
+        +'<div style="font-size:13px;color:var(--muted)">• Se o Chrome perguntar no alto se pode <b>abrir o Robô Kanban</b>: marque <b>Sempre permitir</b> e clique em <b>Abrir</b>.<br>• Se nem assim começar: aperte <b>Windows + R</b>, digite <b>robokanban:atualizar</b> e dê Enter — a caixinha acompanha do mesmo jeito.<br>• Se o Windows disser que não sabe abrir: clique uma vez no atalho <b>Atualizar Kanban</b> da área de trabalho e tente de novo.</div>','var(--f-amber)',[{t:'Fechar',f:kbRbFechar}]);
+      var lk=$('kbRbLink'); if(lk) lk.addEventListener('click',function(){ setTimeout(function(){ kbRbRodar(true); },300); }); }
     if(Date.now()-t0>6*60000){ kbRbFechar(); kbRbCaixa('O robô não terminou em 6 minutos. Confira o Matriz e o robô e tente de novo.','var(--danger)',[{t:'Fechar'}]); } },1000); }
 async function kbRbPublicar(){
   kbRbCaixa('Os 3 relatórios estão salvos. Agora estou atualizando o Kanban para todos… <b>quase lá!</b>'+kbRbBarra(4.5,5),null,[]);
