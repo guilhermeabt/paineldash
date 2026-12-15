@@ -4267,7 +4267,7 @@ function computeComprasPdf(){
       return {cor:c.cor,desc:c.desc,tams:tams,lin:lin,ok:c.ok,total:c.total,outras:outras}; });
     T.nec+=on.nec; T.est+=on.est; T.falta+=on.falta;
     return {op:o.op,ref:o.ref,desc:o.desc,pedidos:o.pedidos||[],cli:(o.pedidos_cli||[]).map(function(x){ return _cpCli(x.cliente); }).filter(function(x,i,a){ return x&&a.indexOf(x)===i; }),prev:o.prev_entrega||'',cores:cores,tot:on,semGrade:!g.length}; });
-  return {ops:out,tot:T,falta:falta,semGrade:semGrade}; }
+  return {ops:out,tot:T,falta:falta,semGrade:semGrade,pool:pool}; }
 function exportComprasPdfXlsx(){ var R=computeComprasPdf(); ensureXLSX(function(){ var wb=XLSX.utils.book_new();
     var s1=[['OP','Referência','Descrição','Pedido(s)','Entrega','Cor','Tamanho','Na OP','No estoque','Falta','Estoque de outro código (mesmo produto)']];
     R.ops.forEach(function(o){ o.cores.forEach(function(c){ c.tams.forEach(function(t){ var l=c.lin[t]; s1.push([o.op,o.ref,o.desc,o.pedidos.join(', '),o.prev,c.cor+(c.desc?' '+c.desc:''),t,l.nec,l.est,l.falta,Object.keys(l.de||{}).map(function(r){ return r+': '+l.de[r]; }).join('; ')]); }); }); });
@@ -4315,7 +4315,7 @@ function renderCompras(){
       h+='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'+kpiBox('OPs comprado pronto',R.ops.length)+kpiBox('Peças nas OPs',nf(T.nec))
         +'<div style="background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:92px"><div style="font-size:11px;color:var(--muted)">Tem no estoque</div><div style="font-size:20px;font-weight:700;color:var(--f-green)">'+nf(T.est)+'</div></div>'
         +'<div style="background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:92px"><div style="font-size:11px;color:var(--muted)">Falta comprar</div><div style="font-size:20px;font-weight:700;color:'+(T.falta?VERM:'var(--f-green)')+'">'+nf(T.falta)+'</div></div>'
-        +'<button id="cpXlsx" class="ubtn" style="align-self:center;margin-left:auto">⬇ Baixar Excel</button></div><div id="cpLcSt" style="font-size:13px;margin:-4px 0 12px;color:var(--muted)">'+(LC.stFaltas||'')+'</div>';
+        +'<button id="cpXlsx" class="ubtn" style="align-self:center;margin-left:auto">⬇ Baixar Excel</button></div>';
       var th='padding:5px 8px;text-align:right;font-weight:600;color:var(--muted);border-bottom:1px solid var(--line)', td='padding:5px 8px;text-align:right;border-bottom:1px solid var(--line)';
       R.ops.forEach(function(o){ var ok=!o.tot.falta;
         h+='<div style="background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px">'
@@ -4333,10 +4333,11 @@ function renderCompras(){
       var fk=Object.keys(R.falta).sort();
       if(fk.length) h+='<h3 style="color:var(--ink);font-weight:600;margin:18px 0 8px;font-size:15px">Resumo do que falta comprar</h3><div style="overflow-x:auto;border:1px solid var(--line);border-radius:10px"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="background:var(--surface2)"><th style="'+th+';text-align:left">Referência</th><th style="'+th+';text-align:left">Cor</th><th style="'+th+';text-align:left">Tamanho</th><th style="'+th+'">Falta</th></tr>'
         +fk.map(function(k){ var p=k.split('|'); return '<tr><td style="'+td+';text-align:left">'+uEsc(p[0])+'</td><td style="'+td+';text-align:left">'+uEsc(p[1])+'</td><td style="'+td+';text-align:left">'+uEsc(p[2])+'</td><td style="'+td+';font-weight:700;color:'+VERM+'">'+R.falta[k]+'</td></tr>'; }).join('')+'</table></div>';
+      if(p2ok) h+='<div id="cpProp">'+lcPropostasHTML(R)+'</div>';
     }
+    if(p2ok) h+='<div id="cpAtende">'+lcAtendeHTML(R)+'</div>';
   }
-  host.innerHTML=h+'</div>'; cpAbasBind();
-  if(ops.length&&!semGr&&p2ok) lcSincFaltas(R);
+  host.innerHTML=h+'</div>'; cpAbasBind(); if(ops.length&&!semGr&&p2ok) lcPropostasBind(R);
   var b=$('cpXlsx'); if(b) b.onclick=exportComprasPdfXlsx;
   var fi=$('cpEst'); if(fi) fi.onchange=function(e){ var f=e.target.files&&e.target.files[0]; if(!f) return; var st=$('cpEstSt'); if(st) st.textContent=' Lendo…';
     readXlsx(f,function(aoa){ var r=parseEstoque(aoa); if(!Object.keys(r).length){ if(st) st.textContent=' Não reconheci o estoque neste arquivo. Confira se é o 18 — Estoque Pronta Entrega.'; return; }
@@ -4344,22 +4345,29 @@ function renderCompras(){
       function(){ if(st) st.textContent=' Não consegui ler o arquivo.'; }); };
 }
 // Lista de compras (15/12/2026): substitui a planilha CONTROLE DE COMPRAS (aba Aguardando compras).
-// As linhas nascem da análise de compras (aba Inputs); a Alane e a Michelle preenchem os campos e avisam por e-mail.
+// Regras do Guilherme: o painel NÃO mexe na lista. As faltas da análise (aba Inputs) viram PROPOSTAS que a Alane edita e aprova (ou recusa);
+// só a aprovada vira linha nova (falta de outra programação = outra linha, nunca soma). Resolver é decisão humana: o painel só AVISA quando o
+// estoque passa a atender uma linha. Linha sem retorno da Michelle fica vermelha e entra na cobrança por e-mail (modelo pedido pela Michelle).
 // Fica cifrada no ramo do checklist (mesma chave e chave de gravação do Kanban) e vale para todos os logins.
-var LC_PATH='compras/lista.json', LC={g:null,lido:false,t:0,carregando:false,sync:false,sig:'',stFaltas:'',seenAnt:null,erro:''};
-var LC_COLS=[['dt','Data'],['orig','Origem'],['setor','Setor'],['pedido','Pedido'],['op','OP'],['cliente','Cliente'],['tipo','Tipo'],['ref','Referência'],['cor','Cor'],['qtd','Quantidades e tamanhos'],
+var LC_PATH='compras/lista.json', LC_ALERTA_DIAS=3, LC={g:null,lido:false,t:0,carregando:false,sync:false,seenAnt:null,erro:''};
+var LC_COLS=[['dt','Data'],['sem','Sem resposta há'],['orig','Origem'],['setor','Setor'],['pedido','Pedido'],['op','OP'],['cliente','Cliente'],['tipo','Tipo'],['ref','Referência'],['cor','Cor'],['qtd','Quantidades e tamanhos'],
   ['feito','Retorno Micheli: pedido feito?'],['fat','Retorno Micheli: pedido faturado?'],['prazo','Retorno Micheli: prazo para chegar na Dash'],['obsPcp','OBS PCP'],['dtPed','Data pedido'],['dias','Dias para a data do cliente'],['obs','Observações'],['res','Caso resolvido?']];
-var LC_EDIT=['feito','fat','prazo','obsPcp','obs','res'];
+var LC_EDIT=['feito','fat','prazo','obsPcp','obs','res'], LC_VIRT=['sem','dias'];
 function lcNome(k){ for(var i=0;i<LC_COLS.length;i++) if(LC_COLS[i][0]===k) return LC_COLS[i][1]; return k; }
 function lcQuem(){ return (typeof current!=='undefined'&&current&&current.name)||currentUserKey||''; }
 function lcHoje(){ var d=new Date(); return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'/'+d.getFullYear(); }
 function lcQuando(t){ var d=new Date(t); return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+' às '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }
-function lcDias(dt){ var m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(dt||'')); if(!m) return ''; var a=new Date(+m[3],+m[2]-1,+m[1]), h=new Date(); h.setHours(0,0,0,0); return String(Math.round((a-h)/864e5)); }
+function _lcData(dt){ var m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(dt||'').trim()); return m?new Date(+m[3],+m[2]-1,+m[1]):null; }
+function lcDias(dt){ var a=_lcData(dt); if(!a) return ''; var h=new Date(); h.setHours(0,0,0,0); return String(Math.round((a-h)/864e5)); }
+function lcIdade(r){ var a=_lcData(r.dt); if(!a) return null; var h=new Date(); h.setHours(0,0,0,0); return Math.max(0,Math.round((h-a)/864e5)); }
 function lcResolvido(r){ return /^s(im)?$/i.test(String(r.res||'').trim()); }
+function lcSemResp(r){ return !lcResolvido(r)&&!String(r.feito||'').trim()&&!String(r.fat||'').trim()&&!String(r.prazo||'').trim(); }
+function lcDiasTxt(n){ return n==null?'':n===0?'hoje':n===1?'1 dia':n+' dias'; }
 function lcFecharModal(){ var m=$('progModal'); if(m) m.style.display='none'; }
+function lcCorCod(c){ var m=/^([A-Z]{2}\d{3})/.exec(String(c||'').trim().toUpperCase()); return m?m[1]:''; }
 async function _lcLer(){ var key=_kbKey(); if(!key) return {sha:null,g:null}; var sha=await _ckHead(), g=null;
   if(sha){ var b=await _ckRead(LC_PATH,sha); if(b){ g=await decJSON(key,JSON.parse(new TextDecoder().decode(b))); } }
-  g=g||{}; g.rows=g.rows||[]; g.avisos=g.avisos||[]; return {sha:sha,g:g}; }
+  g=g||{}; g.rows=g.rows||[]; g.avisos=g.avisos||[]; g.dec=g.dec||{}; g.mail=g.mail||{}; return {sha:sha,g:g}; }
 // grava em cima da versão mais nova (refaz se duas pessoas gravarem juntas); mut devolve false quando não há o que gravar
 async function _lcGravar(mut,msg,tent){ var key=_kbKey(); if(!key||!ghToken()) throw new Error('este computador ainda não tem a chave de gravação'); tent=tent||0;
   while(LC.sync) await new Promise(function(r){ setTimeout(r,400); });
@@ -4384,30 +4392,77 @@ function lcCarregar(forca){ if(LC.carregando||LC.sync) return; if(!forca&&LC.lid
 function _lcVistoK(){ return 'lc_visto:'+(currentUserKey||lcQuem()); }
 function lcNovidades(desde){ var g=LC.g; if(!g) return []; var me=lcQuem(), vis=desde!=null?desde:+(localStorage.getItem(_lcVistoK())||0), out=[];
   if(!vis) return []; g.rows.forEach(function(r){ (r.hist||[]).forEach(function(h){ if(h.t>vis&&h.quem!==me) out.push({r:r,h:h}); }); }); return out; }
-// faltas da análise (aba Inputs) → linhas da lista
-function lcFaltasDe(R){ var orig='Programação '+String(window.__PROG_OPS_DT||lcHoje()).slice(0,5), L=[];
+
+// ---------- aba Inputs: propostas de linhas (a Alane aprova, edita ou recusa) ----------
+function lcPropostas(R){ var dtp=String(window.__PROG_OPS_DT||lcHoje()), orig='Programação '+dtp.slice(0,5), L=[];
   R.ops.forEach(function(o){ o.cores.forEach(function(c){ var f={}, n=0; c.tams.forEach(function(t){ var v=c.lin[t].falta; if(v>0){ f[t]=v; n+=v; } }); if(!n) return;
-    L.push({k:o.op+'|'+o.ref+'|'+c.cor,op:o.op,ref:o.ref,tipo:o.desc,cor:c.cor+(c.desc?' '+c.desc:''),pedido:o.pedidos.join(', '),cliente:(o.cli||[]).join(' / '),dtPed:o.prev||'',orig:orig,
-      qtd:Object.keys(f).map(function(t){ return f[t]+' TAM '+t; }).join(' - '),n:n}); }); });
-  return {L:L,ops:R.ops.map(function(o){ return o.op; })}; }
-function lcSincFaltas(R){ var F=lcFaltasDe(R), sig=JSON.stringify(F); if(sig===LC.sig) return;
-  var st=function(t){ LC.stFaltas=t; var e=$('cpLcSt'); if(e) e.innerHTML=t; };
-  if(!kbPodeMover()){ if(F.L.length) st('<span style="color:var(--f-amber)">Para mandar as faltas para a Lista de compras, este computador precisa da chave de gravação.</span>'); return; }
-  LC.sig=sig; st('Conferindo a Lista de compras…'); var novas=0, mud=0, fech=0;
-  _lcGravar(function(g){ novas=0; mud=0; fech=0; var t=Date.now(), quem=lcQuem(), hoje=lcHoje(), ach={};
-    F.L.forEach(function(f,i){ ach[f.k]=1; var r=g.rows.filter(function(x){ return x.auto===f.k&&!lcResolvido(x); })[0];
-      if(!r){ if(g.rows.some(function(x){ return x.auto===f.k&&x.qtd===f.qtd; })) return; // já foi resolvida com essa mesma falta
-        g.rows.push({id:'p'+t.toString(36)+i,auto:f.k,dt:hoje,orig:f.orig,setor:'',pedido:f.pedido,op:f.op,cliente:f.cliente,tipo:f.tipo,ref:f.ref,cor:f.cor,qtd:f.qtd,feito:'',fat:'',prazo:'',obsPcp:'',dtPed:f.dtPed,obs:'',res:'',
-          hist:[{t:t,quem:'Painel',acao:'Linha criada pela análise de compras ('+f.orig+')'+(quem?', com o login de '+quem:'')}]}); novas++; return; }
-      var mexida=(r.hist||[]).some(function(h){ return h.quem!=='Painel'; });
-      if(!mexida&&r.qtd!==f.qtd){ (r.hist=r.hist||[]).push({t:t,quem:'Painel',acao:'Quantidade atualizada pela análise ('+f.orig+'): '+f.qtd}); r.qtd=f.qtd; mud++; } });
-    g.rows.forEach(function(r){ if(!r.auto||ach[r.auto]||lcResolvido(r)||F.ops.indexOf(r.op)<0) return; if((r.hist||[]).some(function(h){ return h.quem!=='Painel'; })) return;
-      r.res='Sim'; r.obs='Estoque cobriu ('+hoje+')'; (r.hist=r.hist||[]).push({t:t,quem:'Painel',acao:'Resolvida: o estoque passou a cobrir esta falta'}); fech++; });
-    if(!novas&&!mud&&!fech) return false; },'Compras: faltas da análise para a lista ('+lcQuem()+')')
-  .then(function(){ var p=[]; if(novas) p.push(novas+(novas>1?' linhas novas':' linha nova')); if(mud) p.push(mud+' atualizada'+(mud>1?'s':'')); if(fech) p.push(fech+' resolvida'+(fech>1?'s':'')+' pelo estoque');
-      st(F.L.length||p.length?'<span style="color:var(--f-green)">✓ '+(p.length?p.join(', ')+' na Lista de compras.':'As faltas já estão na Lista de compras.')+'</span>':''); lcRedesenha(); },
-    function(e){ LC.sig=''; st('<span style="color:var(--f-amber)">Não consegui mandar as faltas para a Lista de compras ('+uEsc((e&&e.message)||e)+'). Abra a aba de novo para tentar.</span>'); }); }
-// planilha antiga (só uma vez, para trazer o histórico)
+    L.push({k:dtp+'|'+o.op+'|'+o.ref+'|'+c.cor,op:o.op,ref:o.ref,tipo:o.desc,cor:c.cor+(c.desc?' '+c.desc:''),pedido:o.pedidos.join(', '),cliente:(o.cli||[]).join(' / '),dtPed:o.prev||'',orig:orig,
+      qtd:Object.keys(f).map(function(t){ return f[t]+' TAM '+t; }).join(' - '),obsPcp:''}); }); });
+  var ed=window.__LC_ED||{}; L.forEach(function(p){ var e=ed[p.k]; if(e) Object.keys(e).forEach(function(q){ p[q]=e[q]; }); });
+  return L; }
+function lcPropostasHTML(R){ var P=lcPropostas(R); if(!P.length) return '';
+  var h='<h3 style="color:var(--ink);font-weight:600;margin:22px 0 4px;font-size:15px">Linhas para a Lista de compras</h3>';
+  if(!_kbKey()) return h+'<div style="color:var(--f-amber);font-size:13px">Este computador não tem a chave do painel para abrir a Lista de compras.</div>';
+  if(!LC.g){ lcCarregar(false); return h+'<div style="color:var(--muted);font-size:13px">Carregando a Lista de compras…</div>'; }
+  var dec=LC.g.dec||{}, pend=P.filter(function(p){ return !dec[p.k]; }), feitas=P.filter(function(p){ return dec[p.k]; }), pode=kbPodeMover();
+  h+='<p style="color:var(--muted);margin:0 0 10px;font-size:13px">Estas são as linhas que eu criaria na Lista de compras. Confira, ajuste os campos se precisar e <b>aprove</b>: só aí a linha vai para a lista. <b>Recuse</b> se não for comprar.'
+    +(pode?'':' <span style="color:var(--f-amber)">Este computador só vê: para aprovar falta a chave de gravação.</span>')+'</p>';
+  var th='padding:6px 8px;text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);border-bottom:1px solid var(--line);background:var(--surface2);white-space:nowrap';
+  var td='padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle;font-size:12.5px;color:var(--ink)';
+  var inp=function(p,q,w){ return '<input class="lcPI" data-k="'+uEsc(p.k)+'" data-q="'+q+'" value="'+uEsc(p[q]||'')+'"'+(pode?'':' disabled')+' style="width:'+w+'px;padding:5px 7px;border-radius:6px;border:1px solid var(--line);background:var(--elev);color:var(--ink);font-size:12.5px">'; };
+  if(pend.length){
+    h+='<div style="overflow-x:auto;border:1px solid var(--line);border-radius:10px"><table style="border-collapse:collapse;min-width:100%"><tr><th style="'+th+'">OP</th><th style="'+th+'">Pedido</th><th style="'+th+'">Cliente</th><th style="'+th+'">Referência</th><th style="'+th+'">Cor</th><th style="'+th+'">Quantidades e tamanhos</th><th style="'+th+'">OBS PCP</th><th style="'+th+'"></th></tr>'
+      +pend.map(function(p){ return '<tr><td style="'+td+';font-weight:600">'+uEsc(p.op)+'</td><td style="'+td+'">'+inp(p,'pedido',90)+'</td><td style="'+td+'">'+inp(p,'cliente',190)+'</td><td style="'+td+'">'+uEsc(p.ref)+'<div style="font-size:11px;color:var(--muted)">'+uEsc(p.tipo)+'</div></td><td style="'+td+'">'+uEsc(p.cor)+'</td>'
+        +'<td style="'+td+'">'+inp(p,'qtd',140)+'</td><td style="'+td+'">'+inp(p,'obsPcp',150)+'</td><td style="'+td+';white-space:nowrap">'
+        +(pode?'<button class="ubtn lcPA" data-k="'+uEsc(p.k)+'" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">✓ Aprovar</button> <button class="ubtn lcPR" data-k="'+uEsc(p.k)+'">Recusar</button>':'')+'</td></tr>'; }).join('')+'</table></div>'
+      +(pode&&pend.length>1?'<div style="margin-top:8px"><button class="ubtn" id="lcPTodas" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">✓ Aprovar as '+pend.length+'</button></div>':'');
+  }
+  if(feitas.length) h+='<div style="margin-top:10px;font-size:12.5px;line-height:1.7">'+feitas.map(function(p){ var d=dec[p.k];
+      return '<div style="color:'+(d.st==='ok'?'var(--f-green)':'var(--muted)')+'">'+(d.st==='ok'?'✓':'✗')+' OP '+uEsc(p.op)+' · '+uEsc(p.ref)+' '+uEsc(p.cor)+' · '+uEsc(d.qtd||p.qtd)+' — '+(d.st==='ok'?'aprovada':'recusada')+' por '+uEsc(d.quem||'')+' em '+lcQuando(d.t)
+        +(d.st==='ok'?' (está na Lista de compras)':(pode?' <button class="ubtn lcPV" data-k="'+uEsc(p.k)+'" style="font-size:11.5px;padding:2px 8px;margin-left:4px">Reconsiderar</button>':''))+'</div>'; }).join('')+'</div>';
+  return h+'<div id="lcPSt" style="font-size:12.5px;min-height:16px;margin-top:6px"></div>'; }
+function lcPropostasBind(R){ window.__LC_ED=window.__LC_ED||{};
+  document.querySelectorAll('.lcPI').forEach(function(i){ i.oninput=function(){ var k=i.getAttribute('data-k'); (window.__LC_ED[k]=window.__LC_ED[k]||{})[i.getAttribute('data-q')]=i.value; }; });
+  document.querySelectorAll('.lcPA').forEach(function(b){ b.onclick=function(){ lcDecidir(R,[b.getAttribute('data-k')],'ok'); }; });
+  document.querySelectorAll('.lcPR').forEach(function(b){ b.onclick=function(){ lcDecidir(R,[b.getAttribute('data-k')],'nao'); }; });
+  document.querySelectorAll('.lcPV').forEach(function(b){ b.onclick=function(){ lcDecidir(R,[b.getAttribute('data-k')],null); }; });
+  var tb=$('lcPTodas'); if(tb) tb.onclick=function(){ var dec=(LC.g&&LC.g.dec)||{}; lcDecidir(R,lcPropostas(R).filter(function(p){ return !dec[p.k]; }).map(function(p){ return p.k; }),'ok'); }; }
+function lcDecidir(R,ks,st){ var P={}; lcPropostas(R).forEach(function(p){ P[p.k]=p; }); var msg=$('lcPSt'); if(msg) msg.innerHTML='<span style="color:var(--muted)">Gravando para todos…</span>';
+  document.querySelectorAll('.lcPA,.lcPR,.lcPV,#lcPTodas').forEach(function(b){ b.disabled=true; });
+  var quem=lcQuem();
+  _lcGravar(function(g){ var t=Date.now(), mud=false;
+    ks.forEach(function(k,i){ var p=P[k]; if(!p) return;
+      if(st===null){ if(g.dec[k]&&g.dec[k].st==='nao'){ delete g.dec[k]; mud=true; } return; }
+      if(g.dec[k]) return; // outra pessoa já decidiu
+      if(st==='nao'){ g.dec[k]={st:'nao',t:t,quem:quem,qtd:p.qtd}; mud=true; return; }
+      var id='p'+t.toString(36)+i;
+      g.rows.push({id:id,prop:k,dt:lcHoje(),orig:p.orig,setor:'',pedido:p.pedido,op:p.op,cliente:p.cliente,tipo:p.tipo,ref:p.ref,cor:p.cor,qtd:p.qtd,feito:'',fat:'',prazo:'',obsPcp:p.obsPcp,dtPed:p.dtPed,obs:'',res:'',
+        hist:[{t:t,quem:quem,acao:'Linha aprovada na análise de compras ('+p.orig+')'}]});
+      g.dec[k]={st:'ok',t:t,quem:quem,id:id,qtd:p.qtd}; mud=true; });
+    if(!mud) return false; },'Compras: '+(st==='ok'?'linhas aprovadas':st==='nao'?'linha recusada':'recusa desfeita')+' ('+quem+')')
+  .then(function(){ ks.forEach(function(k){ if(window.__LC_ED) delete window.__LC_ED[k]; }); renderCompras(); },
+    function(e){ renderCompras(); var m=$('lcPSt'); if(m) m.innerHTML='<span style="color:var(--f-amber)">Não consegui gravar ('+uEsc((e&&e.message)||e)+'). Tente de novo.</span>'; }); }
+
+// ---------- aba Inputs: aviso de que o estoque agora atende linhas abertas da lista (só informa) ----------
+function lcQtdLer(s){ var o={}, re=/(\d+)(?:\s*TAM(?:ANHO)?\.?\s*|\s+|-|)(XPP|EXGGG|EXGG|EGG|EG|GG|PP|P|M|G|SN|\d{1,2})(?![A-Z0-9])/gi, m, n=0;
+  while((m=re.exec(String(s||'').toUpperCase()))){ o[m[2]]=(o[m[2]]||0)+(+m[1]); n++; } return n?o:null; }
+function lcAtendeHTML(R){ if(!LC.g) return ''; var pool={}; Object.keys(R.pool||{}).forEach(function(k){ pool[k]=R.pool[k]; });
+  var ab=LC.g.rows.filter(function(r){ return !lcResolvido(r)&&r.ref; }).slice().sort(function(a,b){ var x=_lcData(a.dt), y=_lcData(b.dt); return (x?x.getTime():0)-(y?y.getTime():0); }), L=[];
+  ab.forEach(function(r){ var q=lcQtdLer(r.qtd), cor=lcCorCod(r.cor); if(!q||!cor) return; var tem={}, tot=0, nec=0;
+    Object.keys(q).forEach(function(t){ var need=q[t], st=0; nec+=need;
+      refEquiv(String(r.ref).trim().toUpperCase()).forEach(function(rf){ if(st>=need) return; var kk=rf+'|'+cor+'|'+t, v=pool[kk]||0, u=Math.min(v,need-st); if(u){ pool[kk]=v-u; st+=u; } });
+      if(st){ tem[t]=st; tot+=st; } });
+    if(tot) L.push({r:r,tem:tem,tot:tot,nec:nec}); });
+  if(!L.length) return '';
+  var th='padding:6px 8px;text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);border-bottom:1px solid var(--line);background:var(--surface2);white-space:nowrap';
+  var td='padding:6px 8px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--ink)';
+  return '<h3 style="color:var(--ink);font-weight:600;margin:22px 0 4px;font-size:15px">O estoque agora atende linhas da Lista de compras</h3>'
+    +'<p style="color:var(--muted);margin:0 0 10px;font-size:13px">Só um aviso: eu não mudo a lista. Quem decide se essas peças vão para esse pedido são a Alane e a Michelle. Conto o estoque que sobra depois das OPs desta programação.</p>'
+    +'<div style="overflow-x:auto;border:1px solid var(--line);border-radius:10px"><table style="border-collapse:collapse;min-width:100%"><tr><th style="'+th+'">Data</th><th style="'+th+'">OP</th><th style="'+th+'">Pedido</th><th style="'+th+'">Cliente</th><th style="'+th+'">Referência</th><th style="'+th+'">Cor</th><th style="'+th+'">Na lista</th><th style="'+th+'">O estoque tem</th><th style="'+th+'"></th></tr>'
+    +L.map(function(x){ var r=x.r, tudo=x.tot>=x.nec; return '<tr><td style="'+td+'">'+uEsc(r.dt)+'</td><td style="'+td+'">'+uEsc(r.op)+'</td><td style="'+td+'">'+uEsc(r.pedido)+'</td><td style="'+td+'">'+uEsc(r.cliente)+'</td><td style="'+td+'">'+uEsc(r.ref)+'</td><td style="'+td+'">'+uEsc(r.cor)+'</td><td style="'+td+'">'+uEsc(r.qtd)+'</td>'
+      +'<td style="'+td+';color:var(--f-green)">'+Object.keys(x.tem).map(function(t){ return x.tem[t]+' TAM '+t; }).join(' - ')+'</td><td style="'+td+';font-weight:600;color:'+(tudo?'var(--f-green)':'var(--f-amber)')+'">'+(tudo?'Atende tudo':'Atende parte')+'</td></tr>'; }).join('')+'</table></div>'; }
+
+// ---------- planilha antiga (só uma vez, para trazer o histórico) ----------
 function parseListaCompras(wb){
   var nome=(wb.SheetNames||[]).filter(function(n){ return /aguardando\s*compras/i.test(n); })[0]; if(!nome) return null;
   var aoa=XLSX.utils.sheet_to_json(wb.Sheets[nome],{header:1,raw:true,cellDates:true,defval:''});
@@ -4416,8 +4471,8 @@ function parseListaCompras(wb){
   var M={}; (aoa[hi]||[]).forEach(function(c,j){ var n=norm(c), k=n==='data'?'dt':n==='setor'?'setor':n==='pedido'?'pedido':n==='op'?'op':n==='cliente'?'cliente':n==='tipo'?'tipo':/^referencia/.test(n)?'ref':n==='cor'?'cor':/quantidades/.test(n)?'qtd':/pedido feito/.test(n)?'feito':/faturado/.test(n)?'fat':/prazo/.test(n)?'prazo':n==='obs pcp'?'obsPcp':n==='data pedido'?'dtPed':/^observa/.test(n)?'obs':/resolvido/.test(n)?'res':''; if(k&&M[k]==null) M[k]=j; });
   var cel=function(v){ if(v instanceof Date&&!isNaN(v)) return ('0'+v.getDate()).slice(-2)+'/'+('0'+(v.getMonth()+1)).slice(-2)+'/'+v.getFullYear(); if(typeof v==='number') return Number.isInteger(v)?String(v):String(v).replace('.',','); return String(v==null?'':v).trim(); };
   var rows=[], t=Date.now(), quem=lcQuem();
-  for(var k=hi+1;k<aoa.length;k++){ var r=aoa[k]||[], o={id:'x'+k,orig:'Planilha antiga'}; LC_COLS.forEach(function(c){ if(c[0]!=='orig'&&c[0]!=='dias') o[c[0]]=M[c[0]]!=null?cel(r[M[c[0]]]):''; });
-    if(!LC_COLS.some(function(c){ return c[0]!=='orig'&&c[0]!=='dias'&&o[c[0]]; })) continue;
+  for(var k=hi+1;k<aoa.length;k++){ var r=aoa[k]||[], o={id:'x'+k,orig:'Planilha antiga',sol:1}; LC_COLS.forEach(function(c){ if(c[0]!=='orig'&&LC_VIRT.indexOf(c[0])<0) o[c[0]]=M[c[0]]!=null?cel(r[M[c[0]]]):''; });
+    if(!LC_COLS.some(function(c){ return c[0]!=='orig'&&LC_VIRT.indexOf(c[0])<0&&o[c[0]]; })) continue;
     o.hist=[{t:t,quem:'Painel',acao:'Trazida da planilha CONTROLE DE COMPRAS'+(quem?' por '+quem:'')}]; rows.push(o); }
   return {aba:nome,rows:rows};
 }
@@ -4428,16 +4483,20 @@ function lcImportar(fl){ var st=$('lcSt'); if(st) st.textContent=' Lendo…';
       _lcGravar(function(g){ if(g.rows.some(function(x){ return x.orig==='Planilha antiga'; })) return false; g.rows=r.rows.concat(g.rows); },'Compras: planilha antiga trazida para a lista ('+lcQuem()+')')
         .then(function(){ renderCompras(); },function(e){ if(st) st.textContent=' Não consegui gravar ('+((e&&e.message)||e)+').'; }); };
     rd.readAsArrayBuffer(fl); },function(){ if(st) st.textContent=' Não consegui abrir o leitor de Excel.'; }); }
-// editar uma linha (com o histórico dela)
+
+// ---------- editar uma linha (com o histórico dela) ----------
 function lcEditar(id){ var r=(LC.g&&LC.g.rows||[]).filter(function(x){ return x.id===id; })[0]; if(!r) return; var pode=kbPodeMover();
   var inp='width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:7px 9px;font-family:inherit;font-size:13px';
+  var sr=lcSemResp(r), id0=lcIdade(r);
   var info=[['op','OP'],['pedido','Pedido'],['cliente','Cliente'],['ref','Referência'],['tipo','Tipo'],['cor','Cor'],['qtd','Quantidades e tamanhos'],['dtPed','Data pedido'],['orig','Origem'],['dt','Data']].filter(function(c){ return r[c[0]]; })
     .map(function(c){ return '<div style="font-size:12.5px"><span style="color:var(--muted)">'+c[1]+':</span> <b style="color:var(--ink);font-weight:600">'+uEsc(r[c[0]])+'</b></div>'; }).join('');
   var campo=function(k){ if(k==='res') return '<label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13px;color:var(--ink)"><input type="checkbox" id="lcE_res"'+(lcResolvido(r)?' checked':'')+(pode?'':' disabled')+'> Caso resolvido</label>';
     return '<label style="display:block;margin-top:10px;font-size:12px;color:var(--muted)">'+lcNome(k)+'<input id="lcE_'+k+'" style="'+inp+';margin-top:4px" value="'+uEsc(r[k]||'')+'"'+(pode?'':' disabled')+'></label>'; };
   var hist=(r.hist||[]).slice().reverse().map(function(h){ return '<div style="font-size:12px;padding:5px 0;border-bottom:1px solid var(--line)"><span style="color:var(--muted)">'+lcQuando(h.t)+' · '+uEsc(h.quem)+'</span><br><span style="color:var(--ink)">'
     +(h.campo?uEsc(lcNome(h.campo))+': '+(h.de?'<s style="color:var(--muted)">'+uEsc(h.de)+'</s> → ':'')+'<b>'+uEsc(h.para||'(apagado)')+'</b>':uEsc(h.acao||''))+'</span></div>'; }).join('');
-  var body='<div style="max-width:640px;margin:0 auto"><h2 style="margin:0 0 8px;color:var(--ink)">Linha da Lista de compras</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px 12px">'+info+'</div>'
+  var body='<div style="max-width:640px;margin:0 auto"><h2 style="margin:0 0 8px;color:var(--ink)">Linha da Lista de compras</h2>'
+    +(sr?'<div style="border:1px solid rgba(229,72,77,.6);background:rgba(229,72,77,.12);color:#ff8a8d;border-radius:9px;padding:8px 12px;font-size:13px;margin-bottom:10px">Criada em '+uEsc(String(r.dt).slice(0,5))+' · <b>'+(id0?'há '+lcDiasTxt(id0)+' sem resposta':'sem resposta')+'</b></div>':'')
+    +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px 12px">'+info+'</div>'
     +(pode?'':'<div style="color:var(--f-amber);font-size:12.5px;margin-top:10px">Este computador ainda não tem a chave de gravação: dá para ver, não para mudar.</div>')
     +LC_EDIT.map(campo).join('')+'<div id="lcE_err" style="color:var(--f-amber);font-size:12.5px;min-height:16px;margin-top:8px"></div>'
     +(pode?'<button class="ubtn" id="lcE_ok" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600;padding:9px 16px">Salvar</button>':'')
@@ -4449,30 +4508,61 @@ function lcEditar(id){ var r=(LC.g&&LC.g.rows||[]).filter(function(x){ return x.
     _lcGravar(function(g){ var x=g.rows.filter(function(y){ return y.id===id; })[0]; if(!x) throw new Error('a linha não está mais na lista'); var t=Date.now(), q=lcQuem();
       mud.forEach(function(k){ (x.hist=x.hist||[]).push({t:t,quem:q,campo:k,de:x[k]||'',para:nv[k]}); x[k]=nv[k]; }); },'Compras: linha '+(r.op||r.pedido||id)+' ('+lcQuem()+')')
       .then(function(){ lcFecharModal(); renderCompras(); },function(e){ ok.disabled=false; ok.textContent='Salvar'; $('lcE_err').textContent='Não consegui salvar ('+((e&&e.message)||e)+'). Tente de novo.'; }); }; }
-// avisar por e-mail (sai da conta de e-mail de quem clica; os endereços ficam guardados com a lista, para todos)
-function lcAvisar(){ var g=LC.g||{rows:[],avisos:[]}, me=lcQuem(), ult=0; (g.avisos||[]).forEach(function(a){ if(a.quem===me&&a.t>ult) ult=a.t; });
-  var meus=[]; g.rows.forEach(function(r){ (r.hist||[]).forEach(function(h){ if(h.quem===me&&h.t>ult) meus.push({r:r,h:h}); }); });
-  var por={}, ordem=[]; meus.forEach(function(x){ if(!por[x.r.id]){ por[x.r.id]={r:x.r,hs:[]}; ordem.push(x.r.id); } por[x.r.id].hs.push(x.h); });
-  var lin=function(id){ var r=por[id].r; return '• OP '+(r.op||'—')+' · pedido '+(r.pedido||'—')+' · '+(r.ref||'')+' '+(r.cor||'')+' ('+(r.qtd||'')+')'+(r.cliente?' · '+r.cliente:'')
-    +por[id].hs.map(function(h){ return '\n   '+(h.campo?lcNome(h.campo).replace(/\?$/,'')+': '+(h.para||'(apagado)'):h.acao); }).join(''); };
-  var ab=g.rows.filter(function(r){ return !lcResolvido(r); }).length;
-  var corpo='Olá!\n\n'+(meus.length?'Atualizei a Lista de compras no painel:\n\n'+ordem.map(lin).join('\n')+'\n\n':'Tem atualização na Lista de compras do painel.\n\n')
-    +'Casos em aberto agora: '+ab+'.\n\nVer no painel: https://painel.dashuniformes.com.br (Programação › Compras › Lista de compras)\n\n'+me;
-  var inp='width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:7px 9px;font-family:inherit;font-size:13px';
-  var body='<div style="max-width:640px;margin:0 auto"><h2 style="margin:0 0 4px;color:var(--ink)">✉ Avisar por e-mail</h2><div style="font-size:12.5px;color:var(--muted)">'+(meus.length?meus.length+' mudança'+(meus.length>1?'s':'')+' sua'+(meus.length>1?'s':'')+' desde o seu último aviso.':'Você não mudou nada desde o seu último aviso.')+'</div>'
-    +'<label style="display:block;margin-top:10px;font-size:12px;color:var(--muted)">Para (e-mails separados por vírgula — ficam salvos para todos)<input id="lcPara" style="'+inp+';margin-top:4px" placeholder="e-mails de quem deve receber o aviso" value="'+uEsc(g.emails||'')+'"></label>'
-    +'<label style="display:block;margin-top:10px;font-size:12px;color:var(--muted)">Assunto<input id="lcSubj" style="'+inp+';margin-top:4px" value="'+uEsc('Lista de compras — atualização de '+me+' ('+lcHoje().slice(0,5)+')')+'"></label>'
-    +'<label style="display:block;margin-top:10px;font-size:12px;color:var(--muted)">Mensagem<textarea id="lcBody" rows="12" style="'+inp+';margin-top:4px;resize:vertical">'+uEsc(corpo)+'</textarea></label>'
+
+// ---------- e-mails ----------
+// conta Google da Dash de quem envia: o Gmail já abre nessa conta (fica salvo neste computador; o painel não guarda senha nem acessa o e-mail)
+function lcContaGoogle(){ try{ return localStorage.getItem('painelop_notify_from')||''; }catch(e){ return ''; } }
+function lcEmail(o){ var inp='width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:7px 9px;font-family:inherit;font-size:13px';
+  var conta=lcContaGoogle();
+  var body='<div style="max-width:660px;margin:0 auto"><h2 style="margin:0 0 4px;color:var(--ink)">'+o.tit+'</h2><div style="font-size:12.5px;color:var(--muted)">'+(o.sub||'')+'</div>'
+    +'<label style="display:block;margin-top:10px;font-size:12px;color:var(--muted)">Para '+(o.paraDica?'<span style="opacity:.8">('+o.paraDica+')</span>':'')+'<input id="lcPara" style="'+inp+';margin-top:4px" placeholder="e-mail" value="'+uEsc(o.para||'')+'"></label>'
+    +(o.comCc?'<label style="display:block;margin-top:10px;font-size:12px;color:var(--muted)">Cópia <span style="opacity:.8">('+(o.ccDica||'')+')</span><input id="lcCc" style="'+inp+';margin-top:4px" placeholder="e-mail" value="'+uEsc(o.cc||'')+'"></label>':'')
+    +'<label style="display:block;margin-top:10px;font-size:12px;color:var(--muted)">Assunto<input id="lcSubj" style="'+inp+';margin-top:4px" value="'+uEsc(o.assunto)+'"></label>'
+    +'<label style="display:block;margin-top:10px;font-size:12px;color:var(--muted)">Mensagem<textarea id="lcBody" rows="14" style="'+inp+';margin-top:4px;resize:vertical">'+uEsc(o.corpo)+'</textarea></label>'
+    +'<label style="display:block;margin-top:10px;font-size:12px;color:var(--muted)">Seu e-mail Google da Dash <span style="opacity:.8">— o Gmail abre direto nessa conta, com tudo pronto. Fica salvo neste computador.</span><input id="lcConta" style="'+inp+';margin-top:4px" placeholder="seu e-mail @dashuniformes" value="'+uEsc(conta)+'"></label>'
     +'<div id="lcErr" style="color:var(--f-amber);font-size:12.5px;min-height:16px;margin-top:8px"></div>'
     +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px"><button class="ubtn" id="lcGmail" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600;padding:9px 16px">Abrir no Gmail</button><button class="ubtn" id="lcMailto" style="padding:9px 16px">Abrir no Outlook / app de e-mail</button></div></div>';
   openProgModal(body,null);
-  var ler=function(){ var to=[]; ($('lcPara').value||'').split(/[,;\s]+/).forEach(function(e){ e=e.trim(); if(e&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)&&to.indexOf(e)<0) to.push(e); });
-    if(!to.length){ $('lcErr').textContent='Digite pelo menos um e-mail.'; return null; } $('lcErr').textContent=''; var v=to.join(', ');
-    if(kbPodeMover()) _lcGravar(function(gg){ gg.emails=v; gg.avisos=gg.avisos||[]; gg.avisos.push({t:Date.now(),quem:me,para:v,n:meus.length}); if(gg.avisos.length>300) gg.avisos=gg.avisos.slice(-300); },'Compras: aviso por e-mail ('+me+')').catch(function(){});
-    return to; };
+  var lista=function(id){ var el=$(id), to=[]; if(!el) return []; (el.value||'').split(/[,;\s]+/).forEach(function(e){ e=e.trim(); if(e&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)&&to.indexOf(e)<0) to.push(e); }); return to; };
+  var ler=function(){ var to=lista('lcPara'), cc=lista('lcCc'); if(!to.length){ $('lcErr').textContent='Digite o e-mail de quem vai receber.'; return null; } $('lcErr').textContent='';
+    var fr=($('lcConta').value||'').trim().toLowerCase(); if(fr&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fr)&&!/^\d{1,2}$/.test(fr)){ $('lcErr').textContent='Confira o seu e-mail Google.'; return null; }
+    try{ if(fr) localStorage.setItem('painelop_notify_from',fr); else localStorage.removeItem('painelop_notify_from'); }catch(e){}
+    var res={to:to,cc:cc,fr:fr}; if(o.aoAbrir) o.aoAbrir(res); return res; };
   var e=encodeURIComponent;
-  $('lcGmail').onclick=function(){ var to=ler(); if(!to) return; window.open('https://mail.google.com/mail/?view=cm&fs=1&to='+e(to.join(','))+'&su='+e($('lcSubj').value)+'&body='+e($('lcBody').value),'_blank'); };
-  $('lcMailto').onclick=function(){ var to=ler(); if(!to) return; location.href='mailto:'+to.map(e).join(',')+'?subject='+e($('lcSubj').value)+'&body='+e($('lcBody').value); }; }
+  $('lcGmail').onclick=function(){ var r=ler(); if(!r) return; var num=/^\d+$/.test(r.fr);
+    window.open('https://mail.google.com/mail/'+(num?'u/'+r.fr+'/':'')+'?'+(r.fr&&!num?'authuser='+e(r.fr)+'&':'')+'view=cm&fs=1&to='+e(r.to.join(','))+(r.cc.length?'&cc='+e(r.cc.join(',')):'')+'&su='+e($('lcSubj').value)+'&body='+e($('lcBody').value),'_blank'); };
+  $('lcMailto').onclick=function(){ var r=ler(); if(!r) return; location.href='mailto:'+r.to.map(e).join(',')+'?'+(r.cc.length?'cc='+r.cc.map(e).join(',')+'&':'')+'subject='+e($('lcSubj').value)+'&body='+e($('lcBody').value); }; }
+// modelo pedido pela Michelle: título "Necessidade compra produto acabado", Marcela em cópia, um bloco por linha (Ref., Cor., Ops, Pedido)
+function lcBloco(r,extra){ return 'Ref. '+(r.ref||'')+(r.tipo?' — '+r.tipo:'')+'\nCor. '+(r.cor||'')+'\nQtd.: '+(r.qtd||'')+'\nOps: '+(r.op||'—')+'\nPedido: '+(r.pedido||'—')+(r.cliente?' ('+r.cliente+')':'')+(extra?'\n'+extra:''); }
+function lcMarcar(ids,acao,campo){ var me=lcQuem(); if(!kbPodeMover()) return;
+  _lcGravar(function(g){ var t=Date.now(); g.rows.forEach(function(x){ if(ids.indexOf(x.id)<0) return; if(campo) x[campo]=t; (x.hist=x.hist||[]).push({t:t,quem:me,acao:acao}); }); },'Compras: '+acao+' ('+me+')').then(function(){ lcRedesenha(); },function(){}); }
+function lcSalvarMail(to,cc){ if(!kbPodeMover()) return; var g=LC.g||{}, m=g.mail||{}; if(m.compras===to&&m.cc===cc) return;
+  _lcGravar(function(gg){ gg.mail=gg.mail||{}; gg.mail.compras=to; gg.mail.cc=cc; },'Compras: e-mails de compras ('+lcQuem()+')').catch(function(){}); }
+function lcPedirCompra(){ var g=LC.g; if(!g) return; var L=g.rows.filter(function(r){ return !lcResolvido(r)&&!r.sol; }), me=lcQuem();
+  if(!L.length){ alert('Não há linha nova para pedir: todas as linhas abertas já foram pedidas por e-mail.'); return; }
+  lcEmail({tit:'✉ Pedir compra à Michelle',sub:L.length+' linha'+(L.length>1?'s':'')+' ainda não pedida'+(L.length>1?'s':'')+' por e-mail. No modelo que a Michelle pediu, com a Marcela em cópia.',
+    para:(g.mail||{}).compras||'',paraDica:'Michelle — fica salvo para todos',comCc:true,cc:(g.mail||{}).cc||'',ccDica:'Marcela — fica salvo para todos',
+    assunto:'Necessidade compra produto acabado',corpo:'Olá, Michelle!\n\n'+L.map(function(r){ return lcBloco(r); }).join('\n\n')+'\n\nObrigada!\n'+me,
+    aoAbrir:function(r){ lcSalvarMail(r.to.join(', '),r.cc.join(', ')); lcMarcar(L.map(function(x){ return x.id; }),'Compra pedida por e-mail para '+r.to.join(', '),'sol'); }}); }
+function lcCobrar(){ var g=LC.g; if(!g) return; var L=g.rows.filter(function(r){ return lcSemResp(r)&&lcIdade(r)!==0; }).sort(function(a,b){ return (lcIdade(b)||0)-(lcIdade(a)||0); }), me=lcQuem();
+  if(!L.length){ alert('Nenhuma linha para cobrar: as sem resposta são de hoje ou não há nenhuma.'); return; }
+  lcEmail({tit:'⏰ Cobrar a Michelle',sub:L.length+' linha'+(L.length>1?'s':'')+' sem nenhum retorno (pedido feito, faturado ou prazo).',
+    para:(g.mail||{}).compras||'',paraDica:'Michelle — fica salvo para todos',comCc:true,cc:(g.mail||{}).cc||'',ccDica:'Marcela — fica salvo para todos',
+    assunto:'Necessidade compra produto acabado — sem retorno',
+    corpo:'Olá, Michelle!\n\nEstas linhas da Lista de compras estão sem retorno:\n\n'+L.map(function(r){ var n=lcIdade(r); return lcBloco(r,'Sem retorno há '+lcDiasTxt(n)+' (desde '+String(r.dt).slice(0,5)+')'); }).join('\n\n')
+      +'\n\nPode atualizar no painel (Programação › Compras › Lista de compras)?\nhttps://painel.dashuniformes.com.br\n\nObrigada!\n'+me,
+    aoAbrir:function(r){ lcSalvarMail(r.to.join(', '),r.cc.join(', ')); lcMarcar(L.map(function(x){ return x.id; }),'Cobrança enviada por e-mail para '+r.to.join(', '),'cob'); }}); }
+function lcAvisar(){ var g=LC.g||{rows:[],avisos:[]}, me=lcQuem(), ult=0; (g.avisos||[]).forEach(function(a){ if(a.quem===me&&a.t>ult) ult=a.t; });
+  var por={}, ordem=[]; g.rows.forEach(function(r){ (r.hist||[]).forEach(function(h){ if(h.quem===me&&h.t>ult){ if(!por[r.id]){ por[r.id]={r:r,hs:[]}; ordem.push(r.id); } por[r.id].hs.push(h); } }); });
+  var lin=function(id){ var r=por[id].r; return '• OP '+(r.op||'—')+' · pedido '+(r.pedido||'—')+' · '+(r.ref||'')+' '+(r.cor||'')+' ('+(r.qtd||'')+')'+(r.cliente?' · '+r.cliente:'')
+    +por[id].hs.map(function(h){ return '\n   '+(h.campo?lcNome(h.campo).replace(/\?$/,'')+': '+(h.para||'(apagado)'):h.acao); }).join(''); };
+  var ab=g.rows.filter(function(r){ return !lcResolvido(r); }).length;
+  lcEmail({tit:'✉ Avisar por e-mail',sub:ordem.length?ordem.length+' linha'+(ordem.length>1?'s':'')+' que você mudou desde o seu último aviso.':'Você não mudou nada desde o seu último aviso.',
+    para:g.emails||'',paraDica:'separados por vírgula — fica salvo para todos',assunto:'Lista de compras — atualização de '+me+' ('+lcHoje().slice(0,5)+')',
+    corpo:'Olá!\n\n'+(ordem.length?'Atualizei a Lista de compras no painel:\n\n'+ordem.map(lin).join('\n')+'\n\n':'Tem atualização na Lista de compras do painel.\n\n')+'Casos em aberto agora: '+ab+'.\n\nVer no painel: https://painel.dashuniformes.com.br (Programação › Compras › Lista de compras)\n\n'+me,
+    aoAbrir:function(r){ if(kbPodeMover()) _lcGravar(function(gg){ gg.emails=r.to.join(', '); gg.avisos=gg.avisos||[]; gg.avisos.push({t:Date.now(),quem:me,para:gg.emails,n:ordem.length}); if(gg.avisos.length>300) gg.avisos=gg.avisos.slice(-300); },'Compras: aviso por e-mail ('+me+')').catch(function(){}); }}); }
+
+// ---------- aba Lista de compras ----------
 function renderListaCompras(host){
   var g=LC.g, f=window.__LC_F||{v:'abertos',q:''}; window.__LC_F=f;
   if(LC.seenAnt==null) LC.seenAnt=+(localStorage.getItem(_lcVistoK())||0);
@@ -4480,26 +4570,32 @@ function renderListaCompras(host){
   var h='<div id="cpLista"><h2 class="pgTit">Compras</h2>'+cpAbas('lista');
   var pode=kbPodeMover(), temAntiga=g&&g.rows.some(function(r){ return r.orig==='Planilha antiga'; });
   var aviso=!_kbKey()?'Este computador não tem a chave do painel para abrir a lista.':!LC.lido?'Carregando a lista…':LC.erro?'Não consegui abrir a lista ('+uEsc(LC.erro)+').':'';
-  h+='<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px">'
+  var sem=g?g.rows.filter(lcSemResp):[], vermelhas=sem.filter(function(r){ return (lcIdade(r)||0)>=LC_ALERTA_DIAS; }).length, aPedir=g?g.rows.filter(function(r){ return !lcResolvido(r)&&!r.sol; }).length:0;
+  h+='<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px">'
     +'<div style="flex:1;min-width:260px"><div style="font-weight:600;color:var(--ink)">Lista de compras</div><div style="font-size:13px;color:var(--muted);margin-top:2px;line-height:1.45">'
-    +(aviso||'As linhas novas nascem da análise da aba Inputs. Clique numa linha para preencher (pedido feito, faturado, prazo, observações, resolvido) e depois avise por e-mail.')
-    +(pode||!g?'':' <span style="color:var(--f-amber)">Este computador só vê a lista: para mudar falta a chave de gravação.</span>')+'<span id="lcSt"></span></div></div>'
+    +(aviso||'As linhas novas vêm das aprovadas na aba Inputs. Clique numa linha para preencher (pedido feito, faturado, prazo, observações, resolvido).')
+    +(pode||!g?'':' <span style="color:var(--f-amber)">Este computador só vê a lista: para mudar falta a chave de gravação.</span>')+'<span id="lcSt"></span></div>'
+    +(vermelhas?'<div style="margin-top:6px;font-size:13px;font-weight:600;color:#ff8a8d">⚠ '+vermelhas+' linha'+(vermelhas>1?'s':'')+' sem resposta há '+LC_ALERTA_DIAS+' dias ou mais</div>':'')+'</div>'
     +(g&&!temAntiga&&pode?'<label class="ubtn" style="flex:none;cursor:pointer;white-space:nowrap" title="Só uma vez: traz o histórico da planilha CONTROLE DE COMPRAS (aba Aguardando compras)">⬆ Trazer a planilha antiga<input type="file" id="lcFile" accept=".xlsx,.xls,.xlsm" style="display:none"></label>':'')
-    +(g?'<button class="ubtn" id="lcAvisar" style="flex:none;background:var(--accent);color:#fff;border:none;font-weight:600;padding:7px 14px">✉ Avisar por e-mail</button>':'')+'</div>';
+    +(g?'<button class="ubtn" id="lcPedir" style="flex:none;padding:7px 12px">✉ Pedir compra'+(aPedir?' ('+aPedir+')':'')+'</button>'
+      +'<button class="ubtn" id="lcCobrar" style="flex:none;padding:7px 12px;'+(vermelhas?'background:#e5484d;color:#fff;border:none;font-weight:600':'')+'">⏰ Cobrar a Michelle'+(sem.length?' ('+sem.length+')':'')+'</button>'
+      +'<button class="ubtn" id="lcAvisar" style="flex:none;padding:7px 12px">✉ Avisar por e-mail</button>':'')+'</div>';
   if(g){
     var rows=g.rows, nAb=rows.filter(function(r){ return !lcResolvido(r); }).length, nRe=rows.length-nAb, q=f.q.trim().toLowerCase(), nNov=Object.keys(novos).length;
-    if(f.v==='novas'&&!nNov) f.v='abertos';
-    var lin=rows.filter(function(r){ if(f.v==='abertos'&&lcResolvido(r)) return false; if(f.v==='resolvidos'&&!lcResolvido(r)) return false; if(f.v==='novas'&&!novos[r.id]) return false;
+    if(f.v==='novas'&&!nNov) f.v='abertos'; if(f.v==='sem'&&!sem.length) f.v='abertos';
+    var lin=rows.filter(function(r){ if(f.v==='abertos'&&lcResolvido(r)) return false; if(f.v==='resolvidos'&&!lcResolvido(r)) return false; if(f.v==='novas'&&!novos[r.id]) return false; if(f.v==='sem'&&!lcSemResp(r)) return false;
       return !q||LC_COLS.map(function(c){ return r[c[0]]||''; }).join(' ').toLowerCase().indexOf(q)>=0; }).reverse();
-    var chip=function(v,t){ var at=f.v===v; return '<button class="lcF" data-v="'+v+'" style="padding:4px 12px;border-radius:20px;border:1px solid '+(at?'var(--accent)':'var(--line)')+';background:'+(at?'var(--accent)':'none')+';color:'+(at?'#fff':'var(--ink)')+';cursor:pointer;font-size:12.5px">'+t+'</button>'; };
-    h+='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">'+chip('abertos','Em aberto ('+nAb+')')+(nNov?chip('novas','Novidades ('+nNov+')'):'')+chip('resolvidos','Resolvidos ('+nRe+')')+chip('todas','Todas ('+rows.length+')')
+    var chip=function(v,t,cor){ var at=f.v===v; cor=cor||'var(--accent)'; return '<button class="lcF" data-v="'+v+'" style="padding:4px 12px;border-radius:20px;border:1px solid '+(at?cor:'var(--line)')+';background:'+(at?cor:'none')+';color:'+(at?'#fff':'var(--ink)')+';cursor:pointer;font-size:12.5px">'+t+'</button>'; };
+    h+='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">'+chip('abertos','Em aberto ('+nAb+')')+(sem.length?chip('sem','Sem resposta ('+sem.length+')','#e5484d'):'')+(nNov?chip('novas','Novidades ('+nNov+')'):'')+chip('resolvidos','Resolvidos ('+nRe+')')+chip('todas','Todas ('+rows.length+')')
       +'<input id="lcQ" type="search" placeholder="Buscar OP, pedido, cliente, referência…" value="'+uEsc(f.q)+'" style="margin-left:auto;min-width:260px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--elev);color:var(--ink);font-size:13px"></div>'
-      +'<div style="font-size:12px;color:var(--muted);margin-bottom:6px">'+lin.length+' linha'+(lin.length===1?'':'s')+' · mais recentes primeiro · clique numa linha para preencher'+(nNov?' · <span style="color:var(--accent)">▍</span> mudou desde a sua última visita':'')+'</div>';
+      +'<div style="font-size:12px;color:var(--muted);margin-bottom:6px">'+lin.length+' linha'+(lin.length===1?'':'s')+' · mais recentes primeiro · clique numa linha para preencher · <span style="color:#ff8a8d">vermelho</span> = sem resposta há '+LC_ALERTA_DIAS+' dias ou mais'+(nNov?' · <span style="color:var(--accent)">▍</span> mudou desde a sua última visita':'')+'</div>';
     var th='padding:7px 8px;text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);border-bottom:1px solid var(--line);background:var(--surface2);position:sticky;top:0;white-space:nowrap';
     var td='padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;font-size:12.5px;color:var(--ink)';
     h+='<div style="overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:10px"><table style="border-collapse:collapse;min-width:100%"><thead><tr>'+LC_COLS.map(function(c){ return '<th style="'+th+'">'+uEsc(c[1])+'</th>'; }).join('')+'</tr></thead><tbody>'
-      +lin.map(function(r){ var nv=novos[r.id]; return '<tr class="lcRow" data-id="'+uEsc(r.id)+'" style="cursor:pointer'+(nv?';background:rgba(80,140,255,.10)':'')+'">'+LC_COLS.map(function(c,j){ var v=c[0]==='dias'?lcDias(r.dtPed):(r[c[0]]||''), lg=v.length>40;
-          return '<td style="'+td+(j===0&&nv?';box-shadow:inset 3px 0 0 var(--accent)':'')+(lg?';min-width:220px':';white-space:nowrap')+'">'+uEsc(v)+'</td>'; }).join('')+'</tr>'; }).join('')
+      +lin.map(function(r){ var nv=novos[r.id], sr=lcSemResp(r), ida=sr?lcIdade(r):null, verm=sr&&(ida||0)>=LC_ALERTA_DIAS;
+        return '<tr class="lcRow" data-id="'+uEsc(r.id)+'" style="cursor:pointer'+(verm?';background:rgba(229,72,77,.16)':nv?';background:rgba(80,140,255,.10)':'')+'">'+LC_COLS.map(function(c,j){
+          var v=c[0]==='dias'?lcDias(r.dtPed):c[0]==='sem'?(sr?lcDiasTxt(ida):''):(r[c[0]]||''), lg=v.length>40;
+          return '<td style="'+td+(j===0&&nv?';box-shadow:inset 3px 0 0 var(--accent)':j===0&&verm?';box-shadow:inset 3px 0 0 #e5484d':'')+(c[0]==='sem'&&v?';font-weight:700;color:'+(verm?'#ff8a8d':'var(--f-amber)'):'')+(lg?';min-width:220px':';white-space:nowrap')+'">'+uEsc(v)+'</td>'; }).join('')+'</tr>'; }).join('')
       +(lin.length?'':'<tr><td colspan="'+LC_COLS.length+'" style="'+td+';color:var(--muted);text-align:center;padding:18px">Nenhuma linha.</td></tr>')+'</tbody></table></div>';
   }
   host.innerHTML=h+'</div>'; cpAbasBind();
@@ -4508,7 +4604,7 @@ function renderListaCompras(host){
   document.querySelectorAll('.lcRow').forEach(function(tr){ tr.onclick=function(){ lcEditar(tr.getAttribute('data-id')); }; });
   var qi=$('lcQ'); if(qi) qi.oninput=function(){ f.q=qi.value; var p=qi.selectionStart; renderListaCompras(host); var n=$('lcQ'); if(n){ n.focus(); try{ n.setSelectionRange(p,p); }catch(e){} } };
   var fi=$('lcFile'); if(fi) fi.onchange=function(e){ var fl=e.target.files&&e.target.files[0]; if(fl) lcImportar(fl); };
-  var av=$('lcAvisar'); if(av) av.onclick=lcAvisar;
+  var av=$('lcAvisar'); if(av) av.onclick=lcAvisar; var pc=$('lcPedir'); if(pc) pc.onclick=lcPedirCompra; var cb=$('lcCobrar'); if(cb) cb.onclick=lcCobrar;
 }
 function computeFicha(){
   var pec=window.__PROG_PECAS||{}, fic=window.__PROG_FICHA||{};
