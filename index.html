@@ -3078,7 +3078,14 @@ function orcRender(){ var host=$('orcContent'); if(!host) return; var D=ORC.dado
     v=Math.max(+s.min,Math.min(+s.max,v)); ORC.g[k]=v; var y=window.scrollY; orcRender(); window.scrollTo(0,y); }; });
   host.querySelectorAll('.orcP').forEach(function(b){ b.onclick=function(){ var p=b.getAttribute('data-p'), R=D.realista;
     ORC.g=p==='base'?ORC_IDS.reduce(function(a,k){ a[k]=0; return a; },{}):Object.assign(orcNorm(R),p==='vm'?{v:0}:{}); orcRender(); }; });
-  $('orcSalvar').onclick=async function(){ D.realista=Object.assign({},ORC.g); KEYS.orc=await encJSON(SESSION.m,D); USERS_DIRTY=true; ORC.msg='Cenário realista atualizado. Publique em Controle de Usuários para guardar de vez.'; orcRender(); };
+  // salva E publica de uma vez (antes só guardava na página aberta e o ajuste se perdia ao recarregar sem publicar)
+  $('orcSalvar').onclick=async function(){ var bt=$('orcSalvar'); if(bt){ bt.disabled=true; bt.textContent='Salvando e publicando…'; }
+    D.realista=Object.assign({},ORC.g); KEYS.orc=await encJSON(SESSION.m,D); USERS_DIRTY=true; ORC.erro='';
+    try{ await publishUsers(); }catch(e){}
+    var ps=$('publishStatus');
+    if(!USERS_DIRTY) ORC.msg='✓ Cenário realista salvo e publicado. Vale para todos os computadores (se outro já estiver com o painel aberto, é só recarregar).';
+    else { ORC.msg=''; ORC.erro='o cenário ficou só nesta página: não consegui publicar'+(ps&&ps.textContent?' ('+ps.textContent.replace(/^Não consegui publicar:\s*/,'')+')':'')+'. Não feche o painel: confira o token do GitHub em Controle de Usuários e clique em Salvar de novo.'; }
+    orcRender(); };
   $('orcTrocar').onclick=function(e){ e.preventDefault(); ORC.dados=null; ORC.g=null; ORC.msg=''; orcRender(); };
 }
 
@@ -7171,7 +7178,7 @@ async function kbFilaReenviar(forca){ if(KB.reenv||KB_SYNC||!_kbKey()||!ghToken(
   catch(e){ KB.salvo={ok:false,t:'⚠ Ainda não consegui salvar '+kbFilaN()+' alteração(ões) ('+((e&&e.message)||e)+'). Tento de novo em 30 s — não feche o painel.'}; }
   finally{ KB.reenv=0; } try{ kbRender(); }catch(e){} }
 setInterval(function(){ try{ if(kbFilaN()) kbFilaReenviar(); }catch(e){} },30000);
-window.addEventListener('beforeunload',function(e){ try{ if(KB&&KB.fila&&kbFilaN()){ e.preventDefault(); e.returnValue='Há alterações do Kanban ainda não salvas.'; return e.returnValue; } }catch(x){} });
+window.addEventListener('beforeunload',function(e){ try{ if(USERS_DIRTY&&KEYS&&KEYS.orc&&ORC&&ORC.g){ e.preventDefault(); e.returnValue='O cenário do orçamento ainda não foi publicado.'; return e.returnValue; } }catch(_){} try{ if(KB&&KB.fila&&kbFilaN()){ e.preventDefault(); e.returnValue='Há alterações do Kanban ainda não salvas.'; return e.returnValue; } }catch(x){} });
 function kbHistAcao(e){ if(e.tipo==='mov') return 'Movimentou: '+(KB_FASE[e.de]||e.de||'?')+' → '+(KB_FASE[e.para]||e.para||'?');
   if(e.tipo==='emb') return 'Embalagem '+(e.acao||'');
   if(e.tipo==='fat') return 'Faturamento '+(e.acao||'');
