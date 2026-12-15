@@ -114,10 +114,14 @@ $PT = @{
   sair           = P 1370 38   # botão sair (seta) das telas de consulta
   grade          = P 500 300   # um ponto dentro da grade de resultado
   aprovacao      = P 678 367   # lista 'Aprovação do Pedido' (aba Filtros da 05002) — abre em 'Todos'
+  opcoesAux      = P 1259 38   # setinha "Opções Auxiliares da Tela" (ao lado do ícone de lista) — menu com "Pesquisa Personalizada"
+  filtroTexto    = P 330 330   # caixa grande "Filtro a Executar" (janela Filtro Personalizado de Pesquisa)
+  filtroLimpar   = P 470 268   # botão "Limpar Tudo" dessa janela
+  filtroOk       = P 410 393   # botão "Ok" dessa janela
 }
 # posições mapeadas neste computador (-Mapear) valem mais que as do computador do Guilherme
 if (Test-Path $PONTOS) { $pj = Get-Content $PONTOS -Raw -Encoding UTF8 | ConvertFrom-Json
-  if (-not $Mapear -and -not $pj.menuModulos) { Falha 'O mapeamento deste computador é antigo (falta o 3º ícone, o dos módulos). Clique no atalho "Robô Kanban - mapear" e faça os 9 pontos de novo.' }
+  if (-not $Mapear -and (-not $pj.menuModulos -or -not $pj.filtroOk)) { Falha 'O mapeamento deste computador é antigo (agora o robô também baixa o 03 – Pronta entrega). Clique no atalho "Robô Kanban - mapear" e faça os 13 pontos de novo.' }
   foreach ($k in @($PT.Keys)) { if ($pj.$k) { $PT[$k] = @([int]($TELA.X + $pj.$k[0] * $TELA.Width), [int]($TELA.Y + $pj.$k[1] * $TELA.Height)) } } }
 
 if ($Mapear) {
@@ -130,7 +134,11 @@ if ($Mapear) {
     @('menuModulos',    'Feche a tela (botão sair). Na tela inicial, aponte o 3º ÍCONE de cima para baixo da coluna da esquerda (o que mostra os módulos).'),
     @('vendas',         'Clique nesse ícone. Aponte o módulo VENDAS.'),
     @('pedDigitados',   'Clique em Vendas. Aponte "Consulta de Pedidos Digitados".'),
-    @('aprovacao',      'Abra a Consulta de Pedidos Digitados. Aponte a lista "Aprovação do Pedido" (a caixinha). Depois feche a tela.')
+    @('aprovacao',      'Abra a Consulta de Pedidos Digitados. Aponte a lista "Aprovação do Pedido" (a caixinha).'),
+    @('opcoesAux',      'Aponte a SETINHA ao lado do ícone de lista, no alto à direita ("Opções Auxiliares da Tela").'),
+    @('filtroTexto',    'Clique nessa setinha e em "Pesquisa Personalizada". Na janela que abre, aponte o MEIO da caixa grande "Filtro a Executar".'),
+    @('filtroLimpar',   'Aponte o botão "Limpar Tudo".'),
+    @('filtroOk',       'Aponte o botão "Ok". Depois clique em Cancelar nessa janela e feche a tela de pedidos.')
   )
   $f = New-Object System.Windows.Forms.Form; $f.Text = 'Robô Kanban — mapear'; $f.TopMost = $true; $f.Width = 560; $f.Height = 190
   $f.StartPosition = 'Manual'; $f.Left = $TELA.Right - 600; $f.Top = $TELA.Bottom - 280; $f.FormBorderStyle = 'FixedToolWindow'
@@ -248,8 +256,27 @@ Frente $j; Start-Sleep -Seconds 1
 Clique $PT.aprovacao; Start-Sleep -Milliseconds 500; Teclas '{HOME}'; Teclas '{DOWN}'; Teclas '{ENTER}'   # Todos -> Somente Aprovados
 Clique $PT.lupa; Start-Sleep -Seconds 10
 Exportar '02_Pedidos em aberto.txt'
+
+# 03 — mesma tela, só os de pronta entrega: Opções Auxiliares › Pesquisa Personalizada › filtro "v.Pronta_Entrega = 1"
+function FiltroPersonalizado($texto) {
+  Frente $j; Clique $PT.opcoesAux; Start-Sleep -Milliseconds 700; Teclas '{DOWN}'; Teclas '{ENTER}'   # 1º item do menu: Pesquisa Personalizada
+  $fp = Esperar '^Filtro Personalizado' 10 'a janela "Filtro Personalizado de Pesquisa"'
+  Frente $fp -SemMax; Clique $PT.filtroLimpar; Start-Sleep -Milliseconds 600
+  $cf = Janela '^(Confirma|Aten)'; if ($cf) { Frente $cf -SemMax; Teclas '{ENTER}'; Start-Sleep -Milliseconds 500 }
+  if ($texto) { Frente $fp -SemMax; Clique $PT.filtroTexto; Set-Clipboard -Value $texto; Teclas '^a'; Teclas '^v' }
+  Clique $PT.filtroOk
+  for ($k = 0; $k -lt 20 -and (Janela '^Filtro Personalizado'); $k++) { Start-Sleep -Milliseconds 400 }
+  if (Janela '^Filtro Personalizado') { Falha 'a janela "Filtro Personalizado de Pesquisa" não fechou (o clique no Ok não pegou).' } }
+FiltroPersonalizado "and`r`nv.Pronta_Entrega = 1"
+Clique $PT.lupa; Start-Sleep -Seconds 10
+Exportar '03_Pedido pronta entrega.txt'
+# confere: o 03 tem que ser bem menor que o 02 (senão o filtro de pronta entrega não pegou)
+$n2 = @(Get-Content (Join-Path $PASTA '02_Pedidos em aberto.txt')).Count; $n3 = @(Get-Content (Join-Path $PASTA '03_Pedido pronta entrega.txt')).Count
+Log "linhas: 02 = $n2, 03 = $n3"
+FiltroPersonalizado ''   # tira o filtro, para a tela voltar ao normal na próxima vez
+if ($n3 -ge $n2) { Falha "o 03 saiu igual ao 02 ($n3 linhas): o filtro de pronta entrega não pegou. Faça o mapeamento de novo e confira os pontos da janela Filtro Personalizado." }
 Frente $j; Clique $PT.sair; Start-Sleep -Seconds 1
 
 Log '--- arquivos baixados; abrindo o painel para publicar'
-# o painel (com ?auto=kanban) abre o Kanban, lê a pasta e publica o 01 e o 02 para todos; o resultado aparece numa faixa no alto da tela
+# o painel (com ?auto=kanban) abre o Kanban, lê a pasta e publica o 01, o 02 e o 03 para todos; o resultado aparece numa faixa no alto da tela
 Start-Process 'https://painel.dashuniformes.com.br/?auto=kanban'

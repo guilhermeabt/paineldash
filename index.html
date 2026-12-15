@@ -4237,7 +4237,7 @@ function kbRoboModal(){
     +li('Clique em <b>Baixar o instalador</b>. Se o navegador avisar que o arquivo pode ser perigoso, escolha <b>Manter</b>.')
     +li('Abra o arquivo baixado (<b>instalar-robo-kanban.cmd</b>). Se aparecer “O Windows protegeu o computador”, clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>.')
     +li('Ele instala em <b>Documentos › RoboKanban</b> e cria na área de trabalho os atalhos <b>Atualizar Kanban</b> e <b>Robô Kanban - mapear</b>.')
-    +li('<b>Mapear</b>: abra o Matriz <b>maximizado</b>, na tela inicial, e clique em OK. Uma janelinha diz onde apontar o mouse — com o mouse parado em cima, aperte <b>F8</b> (sem clicar). Quando ela pedir para abrir uma tela, aí sim clique normalmente. São 9 pontos.')
+    +li('<b>Mapear</b>: abra o Matriz <b>maximizado</b>, na tela inicial, e clique em OK. Uma janelinha diz onde apontar o mouse — com o mouse parado em cima, aperte <b>F8</b> (sem clicar). Quando ela pedir para abrir uma tela, aí sim clique normalmente. São 13 pontos.')
     +'</ol><h3 style="margin:14px 0 8px;font-size:15px">Usar</h3><ol style="margin:0;padding-left:20px;font-size:14px">'
     +li('Deixe o Matriz logado, <b>maximizado</b>, na <b>tela inicial</b>, sem nada por cima.')
     +li('Clique em <b>Atualizar Kanban</b> e não mexa no computador por 1 minuto.')
@@ -6150,7 +6150,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
       +((F.de||F.ate||(F.sem!=null&&F.sem!=='')||F.sit||F.transp||F.difal||F.tipo||F.trat||F.fatst||F.embst||F.atr||F.bol||F.inv||F.aud||F.saldo||KB.q)?'<button class="ubtn" id="kbLimpa" style="padding:8px 12px;font-size:13px">Limpar filtros</button>':'')
       +'<button class="ubtn" id="kbExp" style="padding:8px 12px;font-size:13px">'+(KB.exp?'Recolher tudo':'Expandir tudo')+'</button>'
       +'<button class="ubtn" id="kbLinks" style="padding:8px 12px;font-size:13px" title="Links sem login, só para ver: um para a TV e um para os vendedores">🔗 Links de visualização</button>'
-      +'<button class="ubtn" id="kbRobo" style="padding:8px 12px;font-size:13px" title="Programa que baixa o 01 e o 02 do Matriz e atualiza o Kanban com um clique (computadores da expedição)">🤖 Robô do Kanban</button>'
+      +'<button class="ubtn" id="kbRobo" style="padding:8px 12px;font-size:13px" title="Programa que baixa o 01, o 02 e o 03 do Matriz e atualiza o Kanban com um clique (computadores da expedição)">🤖 Robô do Kanban</button>'
       +'<button class="ubtn" id="kbDifMail" style="padding:8px 12px;font-size:13px" title="Monta o e-mail do DIFAL diário do dia (NFs lançadas no faturamento) para o financeiro">✉ E-mail DIFAL diário</button>'
       +'<button class="ubtn" id="kbBackup" style="padding:8px 12px;font-size:13px" title="Gera o Excel com todos os pedidos do Kanban, as OPs, os enviados e os movimentos, baixa e abre o e-mail pronto para a expedição">📦 Criar backup agora</button>'
       +'</div>'
@@ -8500,7 +8500,7 @@ function ajCliente(q){ var t=_ajN(q).split(' ').filter(function(w){ return w.len
     return '<div style="margin-top:8px"><div style="font-weight:700">'+uEsc(c)+'</div>'+L.slice(0,15).map(function(n){ var col=kbColunaDe(n); return _ajLinha('#','<a href="#" data-ajq="'+n+'"><b>'+n+'</b></a> — '+(col?uEsc(col):'<span style="color:var(--muted)">fora do Kanban</span>')); }).join('')+(L.length>15?'<div style="color:var(--muted);font-size:12px">… e mais '+(L.length-15)+'</div>':'')+'</div>'; }).join('')+(C.length>12?'<div style="color:var(--muted);font-size:12px;margin-top:6px">… e mais '+(C.length-12)+' cliente(s). Digite mais do nome.</div>':''); }
 
 var AJ_LIGADA=false; // ajuda do painel desligada por enquanto (o código fica; para religar, troque para true)
-/* ===== Robô do Kanban: o robozinho do Matriz (Robô Kanban\robo-kanban.ps1) baixa o 01 e o 02 e abre o painel com ?auto=kanban.
+/* ===== Robô do Kanban: o robozinho do Matriz (Robô Kanban\robo-kanban.ps1) baixa o 01, o 02 e o 03 e abre o painel com ?auto=kanban.
    Aqui o painel abre o Kanban, lê a pasta da pessoa (a mesma do "Atualizar pela pasta") e publica para todos o que estiver mais novo que a publicação. */
 var AUTO_DIR=null, AUTO_KB=(function(){ try{ return new URLSearchParams(location.search).get('auto')==='kanban'; }catch(e){ return false; } })();
 function autoKbBarra(html,cor,botao){ var b=$('autoKbBar'); if(!b){ b=document.createElement('div'); b.id='autoKbBar'; b.style.cssText='position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:99999;background:var(--surface2,#222);color:var(--ink,#fff);border:2px solid var(--line,#555);border-radius:12px;padding:12px 16px;font-size:15px;line-height:1.45;width:min(92vw,720px);box-shadow:0 8px 30px rgba(0,0,0,.35)'; document.body.appendChild(b); }
