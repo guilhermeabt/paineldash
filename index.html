@@ -4227,7 +4227,7 @@ function renderFicha(){
   _wireCopy(document,'fcEmailCopy','fcEmailTxt','fcEmailOk');
 }
 /* ===== Robô do Kanban: instalador para os computadores da expedição (arquivos em robo/ no site; o robô se atualiza sozinho pelo site) ===== */
-var KB_ROBO_CMD="powershell -ep bypass -c \"[Net.ServicePointManager]::SecurityProtocol='Tls12'; iwr -useb painel.dashuniformes.com.br/robo/robo-kanban.ps1 -OutFile $env:TEMP\\rk.ps1; & $env:TEMP\\rk.ps1 -Instalar\"";
+var KB_ROBO_CMD="powershell -ep bypass -c \"[Net.ServicePointManager]::SecurityProtocol='Tls12'; iwr -useb painel.dashuniformes.com.br/robo/robo-kanban.ps1 -OutFile $HOME\\rk.ps1; & $HOME\\rk.ps1 -Instalar\"";
 function kbRoboModal(){
   var li=function(h){ return '<li style="margin:0 0 9px">'+h+'</li>'; };
   var m=openProgModal('<div style="color:var(--ink);line-height:1.5"><h2 style="margin:0 0 4px">🤖 Robô do Kanban</h2>'
