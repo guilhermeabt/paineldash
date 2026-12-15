@@ -4619,7 +4619,7 @@ function renderListaCompras(host){
       return !q||LC_COLS.map(function(c){ return r[c[0]]||''; }).join(' ').toLowerCase().indexOf(q)>=0; }).reverse();
     var chip=function(v,t,cor){ var at=f.v===v; cor=cor||'var(--accent)'; return '<button class="lcF" data-v="'+v+'" style="padding:4px 12px;border-radius:20px;border:1px solid '+(at?cor:'var(--line)')+';background:'+(at?cor:'none')+';color:'+(at?'#fff':'var(--ink)')+';cursor:pointer;font-size:12.5px">'+t+'</button>'; };
     h+='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">'+chip('abertos','Em aberto ('+nAb+')')+(sem.length?chip('sem','Sem resposta ('+sem.length+')','#e5484d'):'')+(nNov?chip('novas','Novidades ('+nNov+')'):'')+chip('resolvidos','Resolvidos ('+nRe+')')+chip('todas','Todas ('+rows.length+')')
-      +'<input id="lcQ" type="search" placeholder="Buscar OP, pedido, cliente, referência…" value="'+uEsc(f.q)+'" style="margin-left:auto;min-width:260px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--elev);color:var(--ink);font-size:13px"></div>'
+      +'<input id="lcQ" type="search" name="busca_lcQ" autocomplete="off" readonly onfocus="this.removeAttribute(\'readonly\')" placeholder="Buscar OP, pedido, cliente, referência…" value="'+uEsc(f.q)+'" style="margin-left:auto;min-width:260px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--elev);color:var(--ink);font-size:13px"></div>'
       +'<div style="font-size:12px;color:var(--muted);margin-bottom:6px">'+lin.length+' linha'+(lin.length===1?'':'s')+' · mais recentes primeiro · clique numa linha para preencher · <span style="color:#ff8a8d">vermelho</span> = sem resposta há '+LC_ALERTA_DIAS+' dias ou mais'+(nNov?' · <span style="color:var(--accent)">▍</span> mudou desde a sua última visita':'')+'</div>';
     var th='padding:7px 8px;text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);border-bottom:1px solid var(--line);background:var(--surface2);position:sticky;top:0;white-space:nowrap';
     var td='padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;font-size:12.5px;color:var(--ink)';
@@ -4634,7 +4634,7 @@ function renderListaCompras(host){
   if(g) try{ localStorage.setItem(_lcVistoK(),String(Date.now())); }catch(e){}
   document.querySelectorAll('.lcF').forEach(function(b){ b.onclick=function(){ f.v=b.getAttribute('data-v'); renderListaCompras(host); }; });
   document.querySelectorAll('.lcRow').forEach(function(tr){ tr.onclick=function(){ lcEditar(tr.getAttribute('data-id')); }; });
-  var qi=$('lcQ'); if(qi) qi.oninput=function(){ f.q=qi.value; var p=qi.selectionStart; renderListaCompras(host); var n=$('lcQ'); if(n){ n.focus(); try{ n.setSelectionRange(p,p); }catch(e){} } };
+  var qi=$('lcQ'); if(qi) qi.oninput=function(){ f.q=qi.value; var p=qi.selectionStart; renderListaCompras(host); var n=$('lcQ'); if(n){ n.removeAttribute('readonly'); n.focus(); try{ n.setSelectionRange(p,p); }catch(e){} } };
   var fi=$('lcFile'); if(fi) fi.onchange=function(e){ var fl=e.target.files&&e.target.files[0]; if(fl) lcImportar(fl); };
   var av=$('lcAvisar'); if(av) av.onclick=lcAvisar; var pc=$('lcPedir'); if(pc) pc.onclick=lcPedirCompra; var cb=$('lcCobrar'); if(cb) cb.onclick=lcCobrar;
 }
@@ -4828,15 +4828,21 @@ function tcCobrar(){ var g=TC.g; if(!g) return; var L=g.rows.filter(function(r){
       +'\n\nPode atualizar no painel (Programação › Faltando tecido)?\nhttps://painel.dashuniformes.com.br\n\nObrigada!\n'+me,
     aoAbrir:function(r){ tcSalvarMail(r.to.join(', '),r.cc.join(', ')); tcMarcar(L.map(function(x){ return x.id; }),'Cobrança enviada por e-mail para '+r.to.join(', ')); }}); }
 function tcAvisar(){ var g=TC.g||{rows:[],avisos:[]}, me=lcQuem(), ult=0, m=g.mail||{}; (g.avisos||[]).forEach(function(a){ if(a.quem===me&&a.t>ult) ult=a.t; });
-  var por={}, ordem=[]; g.rows.forEach(function(r){ (r.hist||[]).forEach(function(h){ if(h.quem===me&&h.t>ult){ if(!por[r.id]){ por[r.id]={r:r,hs:[]}; ordem.push(r.id); } por[r.id].hs.push(h); } }); });
-  var bloco=function(id){ var x=por[id]; return tcBloco(x.r,'O que mudou:'+x.hs.map(function(h){ return '\n  • '+(h.campo?tcNome(h.campo).replace(/\?$/,'')+': '+(h.para||'(apagado)'):h.acao); }).join('')); };
+  // mesmo e-mail do "Cobrar a Micheli" (Guilherme, 15/12/2026): todas as OPs em aberto, mais antigas primeiro, cada uma no mesmo bloco;
+  // sem retorno ganha "Sem retorno há N dias", com retorno mostra o retorno; o que você mudou desde o último aviso vem em "O que mudou"
+  var L=g.rows.filter(function(r){ return !lcResolvido(r); }).sort(function(a,b){ return (lcIdade(b)||0)-(lcIdade(a)||0); });
+  var bloco=function(r){ var ex=[], hs=(r.hist||[]).filter(function(h){ return h.quem===me&&h.t>ult&&h.campo; });
+    if(tcSemResp(r)) ex.push('Sem retorno há '+lcDiasTxt(lcIdade(r))+' (desde '+String(r.dt).slice(0,5)+')');
+    else{ if(r.ret) ex.push('Retorno Micheli: '+r.ret); if(r.pc) ex.push('Pedido de compras: '+r.pc); }
+    if(r.obs) ex.push('Observação: '+r.obs);
+    if(hs.length) ex.push('O que mudou:'+hs.map(function(h){ return '\n  • '+tcNome(h.campo).replace(/\?$/,'')+': '+(h.para||'(apagado)'); }).join(''));
+    return tcBloco(r,ex.join('\n')); };
   var para=/micheli/i.test(me)?'Lane':'Micheli';
-  // mesmo modelo do "Cobrar a Micheli": saudação, um bloco por OP (Tecido, Cor, Qtde, Ops, Pedido, Entrega), link do painel, Marcela em cópia
-  lcEmail({tit:'✉ Avisar por e-mail',sub:ordem.length?ordem.length+' linha'+(ordem.length>1?'s':'')+' que você mudou desde o seu último aviso. Mesmo modelo da cobrança, com a Marcela em cópia.':'Você não mudou nada desde o seu último aviso.',
+  lcEmail({tit:'✉ Avisar por e-mail',sub:L.length+' OP'+(L.length===1?'':'s')+' em aberto, no mesmo modelo da cobrança, com a Marcela em cópia.',
     para:g.emails||m.compras||'',paraDica:'fica salvo para todos',comCc:true,cc:m.cc||'',ccDica:'Marcela — fica salvo para todos',assunto:'Faltando tecido — atualização',
-    corpo:'Olá, '+para+'!\n\n'+(ordem.length?'Atualizei estas OPs que estão fora da programação por falta de tecido:\n\n'+ordem.map(bloco).join('\n\n'):'Tem atualização em Faltando tecido no painel.')
-      +'\n\nPode conferir no painel (Programação › Faltando tecido)?\nhttps://painel.dashuniformes.com.br\n\nObrigada!\n'+me,
-    aoAbrir:function(r){ if(kbPodeMover()) _tcGravar(function(gg){ gg.emails=r.to.join(', '); gg.mail=gg.mail||{}; if(r.cc.length) gg.mail.cc=r.cc.join(', '); gg.avisos=gg.avisos||[]; gg.avisos.push({t:Date.now(),quem:me,para:gg.emails,n:ordem.length}); if(gg.avisos.length>300) gg.avisos=gg.avisos.slice(-300); },'Tecido: aviso por e-mail ('+me+')').catch(function(){}); }}); }
+    corpo:'Olá, '+para+'!\n\n'+(L.length?'Estas OPs estão fora da programação por falta de tecido:\n\n'+L.map(bloco).join('\n\n'):'Não há OPs em aberto em Faltando tecido.')
+      +'\n\nPode atualizar no painel (Programação › Faltando tecido)?\nhttps://painel.dashuniformes.com.br\n\nObrigada!\n'+me,
+    aoAbrir:function(r){ if(kbPodeMover()) _tcGravar(function(gg){ gg.emails=r.to.join(', '); gg.mail=gg.mail||{}; if(r.cc.length) gg.mail.cc=r.cc.join(', '); gg.avisos=gg.avisos||[]; gg.avisos.push({t:Date.now(),quem:me,para:gg.emails,n:L.length}); if(gg.avisos.length>300) gg.avisos=gg.avisos.slice(-300); },'Tecido: aviso por e-mail ('+me+')').catch(function(){}); }}); }
 
 // ---------- aba Lista de compras de tecido ----------
 function renderTecLista(host){
@@ -4862,7 +4868,7 @@ function renderTecLista(host){
       return !q||TC_COLS.map(function(c){ return r[c[0]]||''; }).join(' ').toLowerCase().indexOf(q)>=0; }).reverse();
     var chip=function(v,t,cor){ var at=f.v===v; cor=cor||'var(--accent)'; return '<button class="tcF" data-v="'+v+'" style="padding:4px 12px;border-radius:20px;border:1px solid '+(at?cor:'var(--line)')+';background:'+(at?cor:'none')+';color:'+(at?'#fff':'var(--ink)')+';cursor:pointer;font-size:12.5px">'+t+'</button>'; };
     h+='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">'+chip('abertos','Em aberto ('+nAb+')')+(sem.length?chip('sem','Sem resposta ('+sem.length+')','#e5484d'):'')+(nNov?chip('novas','Novidades ('+nNov+')'):'')+chip('resolvidos','Resolvidos ('+nRe+')')+chip('todas','Todas ('+rows.length+')')
-      +'<input id="tcQ" type="search" placeholder="Buscar OP, pedido, cliente, tecido…" value="'+uEsc(f.q)+'" style="margin-left:auto;min-width:260px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--elev);color:var(--ink);font-size:13px"></div>'
+      +'<input id="tcQ" type="search" name="busca_tcQ" autocomplete="off" readonly onfocus="this.removeAttribute(\'readonly\')" placeholder="Buscar OP, pedido, cliente, tecido…" value="'+uEsc(f.q)+'" style="margin-left:auto;min-width:260px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--elev);color:var(--ink);font-size:13px"></div>'
       +'<div style="font-size:12px;color:var(--muted);margin-bottom:6px">'+lin.length+' linha'+(lin.length===1?'':'s')+' · mais recentes primeiro · clique numa linha para preencher · <span style="color:#ff8a8d">vermelho</span> = sem resposta há '+LC_ALERTA_DIAS+' dias ou mais'+(nNov?' · <span style="color:var(--accent)">▍</span> mudou desde a sua última visita':'')+'</div>';
     var th='padding:7px 8px;text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);border-bottom:1px solid var(--line);background:var(--surface2);position:sticky;top:0;white-space:nowrap';
     var td='padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;font-size:12.5px;color:var(--ink)';
@@ -4877,7 +4883,7 @@ function renderTecLista(host){
   if(g) try{ localStorage.setItem(_tcVistoK(),String(Date.now())); }catch(e){}
   document.querySelectorAll('.tcF').forEach(function(b){ b.onclick=function(){ f.v=b.getAttribute('data-v'); renderTecLista(host); }; });
   document.querySelectorAll('.tcRow').forEach(function(tr){ tr.onclick=function(){ tcEditar(tr.getAttribute('data-id')); }; });
-  var qi=$('tcQ'); if(qi) qi.oninput=function(){ f.q=qi.value; var p=qi.selectionStart; renderTecLista(host); var n=$('tcQ'); if(n){ n.focus(); try{ n.setSelectionRange(p,p); }catch(e){} } };
+  var qi=$('tcQ'); if(qi) qi.oninput=function(){ f.q=qi.value; var p=qi.selectionStart; renderTecLista(host); var n=$('tcQ'); if(n){ n.removeAttribute('readonly'); n.focus(); try{ n.setSelectionRange(p,p); }catch(e){} } };
   var fi=$('tcFile'); if(fi) fi.onchange=function(e){ var fl=e.target.files&&e.target.files[0]; if(fl) tcImportar(fl); };
   var av=$('tcAvisar'); if(av) av.onclick=tcAvisar; var cb=$('tcCobrar'); if(cb) cb.onclick=tcCobrar;
 }
