@@ -7,7 +7,7 @@
 # Instalação: baixe pelo botão "🤖 Robô do Kanban" no Kanban do painel (instalar-robo-kanban.cmd), que baixa este arquivo e roda -Instalar.
 # Em cada computador: -Mapear uma vez (você aponta com o mouse onde ficam os botões; fica salvo em pontos.json).
 # Atualiza sozinho: a cada execução confere no site se há versão nova deste arquivo.
-param([switch]$SemPerguntar, [switch]$Mapear, [switch]$Instalar, [switch]$JaAtualizado, [switch]$DoPainel)   # -DoPainel: chamado pelo botão do painel (link robokanban:)
+param([switch]$SemPerguntar, [switch]$Mapear, [switch]$Instalar, [switch]$JaAtualizado, [switch]$DoPainel, [switch]$Vigia)   # -DoPainel: chamado pelo botão do painel (link robokanban:)
 $URL_ROBO = 'https://painel.dashuniformes.com.br/robo/robo-kanban.ps1'
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -83,9 +83,33 @@ function RegistrarLink($arq) {
       New-Item -Path "$k\shell\open\command" -Force | Out-Null
       Set-ItemProperty -Path $k -Name '(default)' -Value 'URL:Robô Kanban'; Set-ItemProperty -Path $k -Name 'URL Protocol' -Value ''
       Set-ItemProperty -Path "$k\shell\open\command" -Name '(default)' -Value $cmd } } catch {} }
+# vigia: fica ligado escondido (liga com o Windows) e roda o robô quando o painel deixa o bilhete robo-pedido.json na pasta — não depende do navegador abrir programas
+function LigarVigia($arq) {
+  try { $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $ws = New-Object -ComObject WScript.Shell; $l = $ws.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'Robô Kanban - vigia.lnk'))
+    $l.TargetPath = $ps; $l.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$arq`" -Vigia"; $l.WindowStyle = 7; $l.Save()
+    $vivo = $false; try { $m = [Threading.Mutex]::OpenExisting('Local\RoboKanbanVigia'); $m.Dispose(); $vivo = $true } catch {}
+    if (-not $vivo) { Start-Process $ps -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$arq`"", '-Vigia' -WindowStyle Hidden } } catch {} }
 function Log($t) { $l = (Get-Date -Format 'dd/MM HH:mm:ss') + '  ' + $t; try { Add-Content -Path $LOG -Value $l -Encoding UTF8 } catch {}; Write-Host $l }
 # qualquer erro inesperado aparece numa mensagem (em vez de o robô sumir sem dizer nada)
 trap { $m = "$_"; Log "ERRO: $m"; Status 0 "deu erro: $m" -Erro; [System.Windows.Forms.MessageBox]::Show("O robô deu erro:`n`n$m`n`nMande uma foto desta mensagem para o Guilherme.", 'Robô Kanban', 'OK', 'Error', 'Button1', 'DefaultDesktopOnly') | Out-Null; exit 1 }
+
+# ---- modo vigia ----
+if ($Vigia) {
+  $mx = New-Object Threading.Mutex($false, 'Local\RoboKanbanVigia'); if (-not $mx.WaitOne(0)) { exit 0 }   # já tem um vigia ligado
+  $ped = Join-Path $PASTA 'robo-pedido.json'; $hb = Join-Path $PASTA 'robo-vigia.json'; $ver = (Get-Item $PSCommandPath).LastWriteTime
+  $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"; $proc = $null; $ultHb = [datetime]::MinValue; Log 'vigia ligado'
+  while ($true) {
+    try {
+      $rodando = [bool]($proc -and -not $proc.HasExited)
+      if (((Get-Date) - $ultHb).TotalSeconds -ge 15) { [IO.File]::WriteAllText($hb, ('{"at":' + [DateTimeOffset]::Now.ToUnixTimeMilliseconds() + ',"rodando":' + $rodando.ToString().ToLower() + '}'), (New-Object Text.UTF8Encoding $false)); $ultHb = Get-Date }
+      if (Test-Path $ped) { Remove-Item $ped -Force
+        if (-not $rodando) { Log 'vigia: pedido do painel, chamando o robô'; $proc = Start-Process $ps -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Minimized', '-File', "`"$PSCommandPath`"", '-SemPerguntar', '-DoPainel' -PassThru } }
+      if (-not $rodando -and (Get-Item $PSCommandPath).LastWriteTime -ne $ver) {   # o robô se atualizou pelo site: reinicia o vigia com a versão nova
+        Log 'vigia: robô novo, reiniciando o vigia'; $mx.ReleaseMutex(); $mx.Dispose()
+        Start-Process $ps -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$PSCommandPath`"", '-Vigia' -WindowStyle Hidden; exit 0 }
+    } catch { try { Log ('vigia: ' + $_.Exception.Message) } catch {} }
+    Start-Sleep -Milliseconds 1500 } }
 
 # ---- instalação: Documentos\RoboKanban + atalhos na área de trabalho ----
 if ($Instalar) {
@@ -102,7 +126,7 @@ if ($Instalar) {
     $l = $ws.CreateShortcut((Join-Path $desk ($a[0] + '.lnk')))
     $l.TargetPath = $ps; $l.Arguments = "-NoProfile -ExecutionPolicy Bypass " + $a[1] + "-File `"$alvo`"" + $a[2]
     $l.WorkingDirectory = $dest; $l.IconLocation = $ico; $l.Save() }
-  RegistrarLink $alvo
+  RegistrarLink $alvo; LigarVigia $alvo
   try { [IO.File]::WriteAllText((Join-Path $dest 'Arquivos atualizados até hoje\robo-status.json'), '{"passo":0,"texto":"instalado","fim":false,"erro":false,"painel":false,"at":0}', (New-Object Text.UTF8Encoding $false)) } catch {}   # o botão do painel reconhece que está instalado
   $jaMap = Test-Path (Join-Path $dest 'pontos.json')
   $r = [System.Windows.Forms.MessageBox]::Show("Robô instalado em $dest`n`nNa área de trabalho: 'Atualizar Kanban' e 'Robô Kanban - mapear'. No painel, use o botão 'Atualizar Kanban' do Kanban." + $(if ($jaMap) { "`n`nEste computador já foi mapeado antes. Quer mapear de novo?" } else { "`n`nAgora falta MAPEAR uma vez: abra o Matriz MAXIMIZADO, na tela inicial, e clique em OK." }), 'Robô Kanban', 'OKCancel', 'Information')
@@ -129,7 +153,7 @@ function Falha($t) {
   exit 1 }
 
 # tela inteira (pixels de verdade); posições mapeadas numa referência de 1389 x 868
-RegistrarLink $PSCommandPath
+RegistrarLink $PSCommandPath; LigarVigia $PSCommandPath
 $TELA = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 function P($x, $y) { @([int]($TELA.X + $x / 1389 * $TELA.Width), [int]($TELA.Y + $y / 868 * $TELA.Height)) }
 $PT = @{

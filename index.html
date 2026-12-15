@@ -8555,12 +8555,12 @@ async function kbRbIniciar(){
   var semCh=['ops','sistema'].filter(function(k){ return !(SESSION.slots&&SESSION.slots[k]); }); if(semCh.length){ kbRbCaixa('<b>Este login não tem chave para publicar</b> '+escapeHtml(semCh.map(slotLabel).join(', '))+'. Fale com o administrador.','var(--danger)',[{t:'Fechar'}]); return; }
   if(!AUTO_DIR){ try{ AUTO_DIR=await idbGet('dirRobo:'+currentUserKey); }catch(e){} }
   if(!AUTO_DIR){ var dr=null; try{ dr=REL_DIR||await idbGet('dirRel:'+currentUserKey); }catch(e){} if(dr&&dr.name===PASTA_NOVOS) AUTO_DIR=dr; }
-  var pm=''; try{ if(AUTO_DIR) pm=await AUTO_DIR.queryPermission({mode:'read'}); }catch(e){}
+  var pm=''; try{ if(AUTO_DIR) pm=await AUTO_DIR.queryPermission({mode:'readwrite'}); }catch(e){}
   if(pm==='granted') return kbRbConferir();
-  var escolher=async function(){ var ok=false; try{ if(AUTO_DIR) ok=(await AUTO_DIR.requestPermission({mode:'read'}))==='granted';
-      if(!ok){ var h=await window.showDirectoryPicker(); AUTO_DIR=h; try{ await idbSet('dirRobo:'+currentUserKey,h); }catch(e){} ok=true; } }catch(e){}
+  var escolher=async function(){ var ok=false; try{ if(AUTO_DIR) ok=(await AUTO_DIR.requestPermission({mode:'readwrite'}))==='granted';
+      if(!ok){ var h=await window.showDirectoryPicker({mode:'readwrite'}); AUTO_DIR=h; try{ await idbSet('dirRobo:'+currentUserKey,h); }catch(e){} ok=true; } }catch(e){}
     if(ok) kbRbConferir(); };
-  kbRbCaixa(AUTO_DIR?'O navegador precisa de um clique para ler a pasta do robô <b>'+escapeHtml(AUTO_DIR.name)+'</b>. Na pergunta, escolha <b>Permitir em todas as visitas</b>.'
+  kbRbCaixa(AUTO_DIR?'O navegador precisa de um clique para usar a pasta do robô <b>'+escapeHtml(AUTO_DIR.name)+'</b> (o painel deixa nela o pedido para o robô começar). Na pergunta, escolha <b>Permitir</b> / <b>Permitir em todas as visitas</b>.'
     :'Só desta vez neste computador: mostre ao painel a pasta onde o robô salva os relatórios — <b>Documentos › RoboKanban › Arquivos atualizados até hoje</b> (no computador do Guilherme: <b>Painel Operacional › Arquivos atualizados até hoje</b>). Na pergunta do navegador, escolha <b>Permitir em todas as visitas</b>.',
     null,[{t:'Ainda não tenho o robô',f:function(){ kbRbFechar(); kbRoboModal(); }},{t:AUTO_DIR?'📁 Liberar a pasta':'📁 Escolher a pasta',ok:true,f:escolher}]); }
 async function kbRbConferir(){
@@ -8573,11 +8573,14 @@ function kbRbPronto(){
     +'Antes de começar:<ol style="margin:8px 0 0;padding-left:20px"><li>Deixe o <b>Matriz aberto</b>, logado, <b>maximizado</b>, na <b>tela inicial</b>, sem nada por cima.</li><li>Volte aqui e clique em <b>OK, pode começar</b>.</li><li>Não mexa no mouse nem no teclado por uns <b>2 minutos</b>. Eu vou te contando aqui o que está acontecendo.</li></ol>'
     +'<div style="font-size:13px;color:var(--muted);margin-top:10px">Na primeira vez o Chrome pergunta se pode <b>abrir o Robô Kanban</b>: marque <b>Sempre permitir</b> e clique em <b>Abrir</b>.</div>',
     null,[{t:'Cancelar'},{t:'OK, pode começar',ok:true,f:kbRbRodar}]); }
+async function kbRbVigia(){ try{ var j=JSON.parse(await (await (await AUTO_DIR.getFileHandle('robo-vigia.json')).getFile()).text()); return Date.now()-j.at<60000; }catch(e){ return false; } }
+async function kbRbPedir(){ try{ var fh=await AUTO_DIR.getFileHandle('robo-pedido.json',{create:true}); var w=await fh.createWritable(); await w.write(JSON.stringify({at:Date.now()})); await w.close(); return true; }catch(e){ return false; } }
 function kbRbRodar(semChamar){
   if(KB_RB.timer){ clearInterval(KB_RB.timer); KB_RB.timer=null; }
   KB_RB.rodando=true; var t0=Date.now(), ult=null, avisouDemora=false;
   kbRbCaixa('Chamando o robô…'+kbRbBarra(0,5)+'<div style="font-size:13px;color:var(--muted)">Se o Chrome perguntar no alto se pode <b>abrir o Robô Kanban</b>, marque <b>Sempre permitir</b> e clique em <b>Abrir</b>.</div>',null,[{t:'Fechar esta caixa',f:kbRbFechar}]);
-  if(!semChamar){ try{ var a=document.createElement('a'); a.href='robokanban:atualizar'; a.style.display='none'; document.body.appendChild(a); a.click(); setTimeout(function(){ a.remove(); },1000); }catch(e){ try{ location.href='robokanban:atualizar'; }catch(_){} } }
+  var chamarLink=function(){ try{ var a=document.createElement('a'); a.href='robokanban:atualizar'; a.style.display='none'; document.body.appendChild(a); a.click(); setTimeout(function(){ a.remove(); },1000); }catch(e){ try{ location.href='robokanban:atualizar'; }catch(_){} } };
+  if(!semChamar) kbRbVigia().then(function(v){ if(v) kbRbPedir().then(function(ok){ if(!ok) chamarLink(); }); else chamarLink(); });
   KB_RB.timer=setInterval(async function(){ if(!KB_RB.rodando) return; var st=await kbRbStatus();
     if(st&&st.at>=t0-3000&&st.painel){
       if(ult&&ult.at===st.at) return; ult=st;
@@ -8587,7 +8590,7 @@ function kbRbRodar(semChamar){
       kbRbCaixa(escapeHtml(st.texto||'Trabalhando…')+kbRbBarra(st.passo||0,5)+'<div style="font-size:13px;color:var(--muted)">Não mexa no mouse nem no teclado.</div>',null,[{t:'Fechar esta caixa',f:kbRbFechar}]); return; }
     if(!ult&&!avisouDemora&&Date.now()-t0>12000){ avisouDemora=true;
       kbRbCaixa('<b>O robô ainda não começou.</b><br><br>Clique neste link para chamar o robô direto:<div style="text-align:center;margin:14px 0"><a id="kbRbLink" href="robokanban:atualizar" class="apply-btn" style="display:inline-block;text-decoration:none;padding:12px 22px;font-size:17px">▶ Chamar o robô</a></div>'
-        +'<div style="font-size:13px;color:var(--muted)">• Se o Chrome perguntar no alto se pode <b>abrir o Robô Kanban</b>: marque <b>Sempre permitir</b> e clique em <b>Abrir</b>.<br>• Se nem assim começar: aperte <b>Windows + R</b>, digite <b>robokanban:atualizar</b> e dê Enter — a caixinha acompanha do mesmo jeito.<br>• Se o Windows disser que não sabe abrir: clique uma vez no atalho <b>Atualizar Kanban</b> da área de trabalho e tente de novo.</div>','var(--f-amber)',[{t:'Fechar',f:kbRbFechar}]);
+        +'<div style="font-size:13px;color:var(--muted)">• Se o Chrome perguntar no alto se pode <b>abrir o Robô Kanban</b>: marque <b>Sempre permitir</b> e clique em <b>Abrir</b>.<br>• Se nem assim começar: aperte <b>Windows + R</b>, digite <b>robokanban:atualizar</b> e dê Enter — a caixinha acompanha do mesmo jeito.<br>• Para não precisar disso: clique uma vez no atalho <b>Atualizar Kanban</b> da área de trabalho — ele liga o <b>vigia</b> do robô neste computador, e daí o botão funciona direto.</div>','var(--f-amber)',[{t:'Fechar',f:kbRbFechar}]);
       var lk=$('kbRbLink'); if(lk) lk.addEventListener('click',function(){ setTimeout(function(){ kbRbRodar(true); },300); }); }
     if(Date.now()-t0>6*60000){ kbRbFechar(); kbRbCaixa('O robô não terminou em 6 minutos. Confira o Matriz e o robô e tente de novo.','var(--danger)',[{t:'Fechar'}]); } },1000); }
 async function kbRbPublicar(){
