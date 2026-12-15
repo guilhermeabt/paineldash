@@ -4270,6 +4270,34 @@ function computeComprasPdf(){
     T.nec+=on.nec; T.est+=on.est; T.falta+=on.falta;
     return {op:o.op,ref:o.ref,desc:o.desc,pedidos:o.pedidos||[],cli:(o.pedidos_cli||[]).map(function(x){ return _cpCli(x.cliente); }).filter(function(x,i,a){ return x&&a.indexOf(x)===i; }),prev:o.prev_entrega||'',cores:cores,tot:on,semGrade:!g.length}; });
   return {ops:out,tot:T,falta:falta,semGrade:semGrade,pool:pool}; }
+// ---------- e-mail de separação para a Expedição (modelo da Lane, 27/11/2026): um e-mail por OP com o que tem no estoque ----------
+function cpExpCorpo(o){ var hr=new Date().getHours(), pend=[], bord=false, src=(window.__PROG_OPS||[]).filter(function(x){ return x.op===o.op; })[0];
+  if(src) bord=(src.fases||[]).some(function(f){ return /BORDADO|SILK/i.test(f.fase||''); });
+  var pc=function(n){ return n+' peça'+(n>1?'s':''); };
+  var blocos=o.cores.map(function(c){ var disp=[], pe=[];
+    c.tams.forEach(function(t){ var l=c.lin[t]; if(l.est>0) disp.push('• '+pc(l.est)+' – Tamanho '+t+(Object.keys(l.de||{}).length?' (do estoque de '+Object.keys(l.de).join(', ')+', mesmo produto)':'')); if(l.falta>0) pe.push('• '+pc(l.falta)+' – Tamanho '+t); });
+    if(pe.length) pend.push({cor:c.cor,l:pe});
+    return disp.length?'Referência: '+o.ref+' – Cor '+c.cor+(c.desc?' '+c.desc:'')+'\n\nItens disponíveis para separação:\n'+disp.join('\n'):''; }).filter(Boolean);
+  return (hr<12?'Bom dia':hr<18?'Boa tarde':'Boa noite')+', pessoal!\n\n'+(pend.length?'Gentileza separar os itens disponíveis e aguardar o restante das peças.':'Gentileza separar os itens abaixo.')
+    +'\n\nPedido: '+(o.pedidos.join(', ')||'—')+'\nOP: '+o.op+'\n'+blocos.join('\n\n')
+    +(pend.length?'\n\nMicheli, itens pendentes:\n'+pend.map(function(p){ return (o.cores.length>1?'Cor '+p.cor+':\n':'')+p.l.join('\n'); }).join('\n'):'')
+    +(bord?'\n\nAtenção: todas as peças terão bordado.':'')+(pend.length?'\n\nPor favor, manter os itens separados e aguardar a chegada das peças restantes.':'')+'\n\nObrigada!\n'+lcQuem(); }
+function cpExpEmail(op){ var R=computeComprasPdf(), o=R.ops.filter(function(x){ return x.op===op; })[0]; if(!o) return; var g=LC.g||{}, m=g.mail||{};
+  lcEmail({tit:'📦 Separação de peças — OP '+o.op,sub:'Anexe o PDF da OP '+o.op+' no Gmail antes de enviar (o painel não consegue anexar).',
+    para:m.exped||'',paraDica:'Expedição, Mylena, Joseane e Micheli — fica salvo para todos',
+    assunto:'Separação de Peças – Pedido '+(o.pedidos.join(', ')||'—')+' | OP '+o.op,corpo:cpExpCorpo(o),
+    aoAbrir:function(r){ if(!kbPodeMover()) return; var me=lcQuem(), to=r.to.join(', ');
+      _lcGravar(function(gg){ gg.mail=gg.mail||{}; gg.mail.exped=to; gg.exped=gg.exped||{}; gg.exped[(window.__PROG_OPS_DT||'')+'|'+o.op]={t:Date.now(),quem:me}; },'Compras: separação pedida à expedição, OP '+o.op+' ('+me+')').catch(function(){}); }}); }
+function cpExpedicao(){ var R=computeComprasPdf(), L=R.ops.filter(function(o){ return o.tot.est>0; }), env=(LC.g&&LC.g.exped)||{}, dt=window.__PROG_OPS_DT||'';
+  if(!L.length){ alert('Nenhuma OP tem peças no estoque para separar.'); return; }
+  var td='padding:7px 8px;border-bottom:1px solid var(--line);font-size:13px;color:var(--ink);vertical-align:middle';
+  var body='<div style="max-width:720px;margin:0 auto"><h2 style="margin:0 0 4px;color:var(--ink)">📦 Pedir separação à expedição</h2><div style="font-size:12.5px;color:var(--muted);margin-bottom:10px">Um e-mail por OP, no modelo da Lane: o que tem no estoque para separar e o que fica pendente. Clique em cada OP para abrir o e-mail pronto.</div>'
+    +'<table style="border-collapse:collapse;width:100%">'+L.map(function(o){ var e=env[dt+'|'+o.op];
+      return '<tr><td style="'+td+';font-weight:600">OP '+uEsc(o.op)+'</td><td style="'+td+'">Pedido '+uEsc(o.pedidos.join(', ')||'—')+'<div style="font-size:11.5px;color:var(--muted)">'+uEsc(o.ref)+' · '+uEsc(o.cli.filter(function(c){ return !/^(BORDADO|SILK|ESTAMPA)/i.test(c); }).join(' / '))+'</div></td>'
+        +'<td style="'+td+'"><span style="color:var(--f-green)">'+o.tot.est+' para separar</span>'+(o.tot.falta?' · <span style="color:#ff8a8d">'+o.tot.falta+' pendente'+(o.tot.falta>1?'s':'')+'</span>':'')+'</td>'
+        +'<td style="'+td+';text-align:right;white-space:nowrap">'+(e?'<span style="font-size:11.5px;color:var(--muted);margin-right:8px">✓ aberto por '+uEsc(e.quem)+' em '+lcQuando(e.t)+'</span>':'')+'<button class="ubtn cpExpOp" data-op="'+uEsc(o.op)+'"'+(e?'':' style="background:var(--f-green);color:#0c241a;border:none;font-weight:600"')+'>✉ Abrir e-mail</button></td></tr>'; }).join('')+'</table></div>';
+  openProgModal(body,null);
+  document.querySelectorAll('.cpExpOp').forEach(function(b){ b.onclick=function(){ cpExpEmail(b.getAttribute('data-op')); }; }); }
 function exportComprasPdfXlsx(){ var R=computeComprasPdf(); ensureXLSX(function(){ var wb=XLSX.utils.book_new();
     var s1=[['OP','Referência','Descrição','Pedido(s)','Entrega','Cor','Tamanho','Na OP','No estoque','Falta','Estoque de outro código (mesmo produto)']];
     R.ops.forEach(function(o){ o.cores.forEach(function(c){ c.tams.forEach(function(t){ var l=c.lin[t]; s1.push([o.op,o.ref,o.desc,o.pedidos.join(', '),o.prev,c.cor+(c.desc?' '+c.desc:''),t,l.nec,l.est,l.falta,Object.keys(l.de||{}).map(function(r){ return r+': '+l.de[r]; }).join('; ')]); }); }); });
@@ -4317,7 +4345,7 @@ function renderCompras(){
       h+='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'+kpiBox('OPs comprado pronto',R.ops.length)+kpiBox('Peças nas OPs',nf(T.nec))
         +'<div style="background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:92px"><div style="font-size:11px;color:var(--muted)">Tem no estoque</div><div style="font-size:20px;font-weight:700;color:var(--f-green)">'+nf(T.est)+'</div></div>'
         +'<div style="background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:92px"><div style="font-size:11px;color:var(--muted)">Falta comprar</div><div style="font-size:20px;font-weight:700;color:'+(T.falta?VERM:'var(--f-green)')+'">'+nf(T.falta)+'</div></div>'
-        +'<button id="cpXlsx" class="ubtn" style="align-self:center;margin-left:auto">⬇ Baixar Excel</button></div>';
+        +(temEst&&T.est>0?'<button id="cpExped" class="ubtn btnOk" style="align-self:center;margin-left:auto">📦 Pedir separação à expedição</button>':'')+'<button id="cpXlsx" class="ubtn" style="align-self:center;'+(temEst&&T.est>0?'':'margin-left:auto')+'">⬇ Baixar Excel</button></div>';
       var th='padding:5px 8px;text-align:right;font-weight:600;color:var(--muted);border-bottom:1px solid var(--line)', td='padding:5px 8px;text-align:right;border-bottom:1px solid var(--line)';
       R.ops.forEach(function(o){ var ok=!o.tot.falta;
         h+='<div style="background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px">'
@@ -4340,7 +4368,7 @@ function renderCompras(){
     if(p2ok) h+='<div id="cpAtende">'+lcAtendeHTML(R)+'</div>';
   }
   host.innerHTML=h+'</div>'; cpAbasBind(); if(ops.length&&!semGr&&p2ok) lcPropostasBind(R);
-  var b=$('cpXlsx'); if(b) b.onclick=exportComprasPdfXlsx;
+  var b=$('cpXlsx'); if(b) b.onclick=exportComprasPdfXlsx; var bx=$('cpExped'); if(bx) bx.onclick=cpExpedicao;
   var fi=$('cpEst'); if(fi) fi.onchange=function(e){ var f=e.target.files&&e.target.files[0]; if(!f) return; var st=$('cpEstSt'); if(st) st.textContent=' Lendo…';
     readXlsx(f,function(aoa){ var r=parseEstoque(aoa); if(!Object.keys(r).length){ if(st) st.textContent=' Não reconheci o estoque neste arquivo. Confira se é o 18 — Estoque Pronta Entrega.'; return; }
       window.__PROG_ESTOQUE=r; try{ localStorage.setItem('prog_estoque',JSON.stringify(r)); localStorage.setItem('prog_estoque_dt',String(Date.now())); }catch(x){} renderCompras(); },
