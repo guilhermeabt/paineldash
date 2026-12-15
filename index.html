@@ -4554,13 +4554,14 @@ function lcCobrar(){ var g=LC.g; if(!g) return; var L=g.rows.filter(function(r){
     aoAbrir:function(r){ lcSalvarMail(r.to.join(', '),r.cc.join(', ')); lcMarcar(L.map(function(x){ return x.id; }),'Cobrança enviada por e-mail para '+r.to.join(', '),'cob'); }}); }
 function lcAvisar(){ var g=LC.g||{rows:[],avisos:[]}, me=lcQuem(), ult=0; (g.avisos||[]).forEach(function(a){ if(a.quem===me&&a.t>ult) ult=a.t; });
   var por={}, ordem=[]; g.rows.forEach(function(r){ (r.hist||[]).forEach(function(h){ if(h.quem===me&&h.t>ult){ if(!por[r.id]){ por[r.id]={r:r,hs:[]}; ordem.push(r.id); } por[r.id].hs.push(h); } }); });
-  var lin=function(id){ var r=por[id].r; return '• OP '+(r.op||'—')+' · pedido '+(r.pedido||'—')+' · '+(r.ref||'')+' '+(r.cor||'')+' ('+(r.qtd||'')+')'+(r.cliente?' · '+r.cliente:'')
-    +por[id].hs.map(function(h){ return '\n   '+(h.campo?lcNome(h.campo).replace(/\?$/,'')+': '+(h.para||'(apagado)'):h.acao); }).join(''); };
+  // mesmo modelo do pedido e da cobrança (Ref., Cor., Qtd., Ops, Pedido) + o que mudou em cada linha
+  var bloco=function(id){ var x=por[id]; return lcBloco(x.r,'O que mudou:'+x.hs.map(function(h){ return '\n  • '+(h.campo?lcNome(h.campo).replace(/\?$/,'')+': '+(h.para||'(apagado)'):h.acao); }).join('')); };
   var ab=g.rows.filter(function(r){ return !lcResolvido(r); }).length;
-  lcEmail({tit:'✉ Avisar por e-mail',sub:ordem.length?ordem.length+' linha'+(ordem.length>1?'s':'')+' que você mudou desde o seu último aviso.':'Você não mudou nada desde o seu último aviso.',
-    para:g.emails||'',paraDica:'separados por vírgula — fica salvo para todos',assunto:'Lista de compras — atualização de '+me+' ('+lcHoje().slice(0,5)+')',
-    corpo:'Olá!\n\n'+(ordem.length?'Atualizei a Lista de compras no painel:\n\n'+ordem.map(lin).join('\n')+'\n\n':'Tem atualização na Lista de compras do painel.\n\n')+'Casos em aberto agora: '+ab+'.\n\nVer no painel: https://painel.dashuniformes.com.br (Programação › Compras › Lista de compras)\n\n'+me,
-    aoAbrir:function(r){ if(kbPodeMover()) _lcGravar(function(gg){ gg.emails=r.to.join(', '); gg.avisos=gg.avisos||[]; gg.avisos.push({t:Date.now(),quem:me,para:gg.emails,n:ordem.length}); if(gg.avisos.length>300) gg.avisos=gg.avisos.slice(-300); },'Compras: aviso por e-mail ('+me+')').catch(function(){}); }}); }
+  lcEmail({tit:'✉ Avisar por e-mail',sub:ordem.length?ordem.length+' linha'+(ordem.length>1?'s':'')+' que você mudou desde o seu último aviso. No mesmo modelo do pedido de compra, com a Marcela em cópia.':'Você não mudou nada desde o seu último aviso.',
+    para:g.emails||'',paraDica:'fica salvo para todos',comCc:true,cc:(g.mail||{}).cc||'',ccDica:'Marcela — fica salvo para todos',
+    assunto:'Necessidade compra produto acabado — atualização',
+    corpo:'Olá!\n\n'+(ordem.length?'Atualizei estas linhas da Lista de compras:\n\n'+ordem.map(bloco).join('\n\n')+'\n\n':'Tem atualização na Lista de compras do painel.\n\n')+'Casos em aberto agora: '+ab+'.\nVer no painel (Programação › Compras › Lista de compras): https://painel.dashuniformes.com.br\n\n'+me,
+    aoAbrir:function(r){ if(kbPodeMover()) _lcGravar(function(gg){ gg.emails=r.to.join(', '); gg.mail=gg.mail||{}; if(r.cc.length) gg.mail.cc=r.cc.join(', '); gg.avisos=gg.avisos||[]; gg.avisos.push({t:Date.now(),quem:me,para:gg.emails,n:ordem.length}); if(gg.avisos.length>300) gg.avisos=gg.avisos.slice(-300); },'Compras: aviso por e-mail ('+me+')').catch(function(){}); }}); }
 
 // ---------- aba Lista de compras ----------
 function renderListaCompras(host){
