@@ -4231,7 +4231,7 @@ var KB_ROBO_CMD="powershell -ep bypass -c \"[Net.ServicePointManager]::SecurityP
 function kbRoboModal(){
   var li=function(h){ return '<li style="margin:0 0 9px">'+h+'</li>'; };
   var m=openProgModal('<div style="color:var(--ink);line-height:1.5"><h2 style="margin:0 0 4px">🤖 Robô do Kanban</h2>'
-    +'<div style="color:var(--muted);font-size:13px;margin-bottom:14px">Um clique e ele abre o Matriz, baixa o <b>01</b> (OPs x Pedidos) e o <b>02</b> (Pedidos em aberto, só aprovados) e atualiza o Kanban para todos. Para computadores com Windows e o Matriz instalado. Depois de instalado, ele se atualiza sozinho.</div>'
+    +'<div style="color:var(--muted);font-size:13px;margin-bottom:14px">Um clique e ele abre o Matriz, baixa o <b>01</b> (OPs x Pedidos), o <b>02</b> (Pedidos em aberto, só aprovados) e o <b>03</b> (Pronta entrega) e atualiza o Kanban para todos. Depois de instalado, dá para chamar pelo botão <b>🔄 Atualizar Kanban</b> aqui do Kanban. Para computadores com Windows e o Matriz instalado. Depois de instalado, ele se atualiza sozinho.</div>'
     +'<a class="apply-btn big" href="robo/instalar-robo-kanban.cmd" download="instalar-robo-kanban.cmd" style="display:inline-block;text-decoration:none;margin-bottom:16px">⬇ Baixar o instalador</a>'
     +'<h3 style="margin:6px 0 8px;font-size:15px">Instalar (uma vez por computador)</h3><ol style="margin:0;padding-left:20px;font-size:14px">'
     +li('Clique em <b>Baixar o instalador</b>. Se o navegador avisar que o arquivo pode ser perigoso, escolha <b>Manter</b>.')
@@ -6150,6 +6150,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
       +((F.de||F.ate||(F.sem!=null&&F.sem!=='')||F.sit||F.transp||F.difal||F.tipo||F.trat||F.fatst||F.embst||F.atr||F.bol||F.inv||F.aud||F.saldo||KB.q)?'<button class="ubtn" id="kbLimpa" style="padding:8px 12px;font-size:13px">Limpar filtros</button>':'')
       +'<button class="ubtn" id="kbExp" style="padding:8px 12px;font-size:13px">'+(KB.exp?'Recolher tudo':'Expandir tudo')+'</button>'
       +'<button class="ubtn" id="kbLinks" style="padding:8px 12px;font-size:13px" title="Links sem login, só para ver: um para a TV e um para os vendedores">🔗 Links de visualização</button>'
+      +'<button class="apply-btn" id="kbRoboRodar" style="padding:8px 12px;font-size:13px" title="Chama o robô deste computador: ele baixa o 01, o 02 e o 03 do Matriz e o painel publica no Kanban para todos">🔄 Atualizar Kanban</button>'
       +'<button class="ubtn" id="kbRobo" style="padding:8px 12px;font-size:13px" title="Programa que baixa o 01, o 02 e o 03 do Matriz e atualiza o Kanban com um clique (computadores da expedição)">🤖 Robô do Kanban</button>'
       +'<button class="ubtn" id="kbDifMail" style="padding:8px 12px;font-size:13px" title="Monta o e-mail do DIFAL diário do dia (NFs lançadas no faturamento) para o financeiro">✉ E-mail DIFAL diário</button>'
       +'<button class="ubtn" id="kbBackup" style="padding:8px 12px;font-size:13px" title="Gera o Excel com todos os pedidos do Kanban, as OPs, os enviados e os movimentos, baixa e abre o e-mail pronto para a expedição">📦 Criar backup agora</button>'
@@ -6194,7 +6195,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
   if($('kbVerBol')) $('kbVerBol').onclick=function(){ KB.f.bol='atraso'; kbRender(); };
   if($('kbFilaAgora')) $('kbFilaAgora').onclick=function(){ kbFilaReenviar(true); };
   if($('kbVerSaldo')) $('kbVerSaldo').onclick=function(){ KB.f.saldo=1; kbRender(); };
-  host.querySelectorAll('.kbBolOk').forEach(function(b){ b.addEventListener('click',function(ev){ ev.stopPropagation(); var nb=b.getAttribute('data-n'); kbQuem('fat',nb,function(){ b.disabled=true; b.textContent='Salvando…'; kbBolEmitido(nb); }); }); b.addEventListener('mousedown',function(ev){ ev.stopPropagation(); }); }); if($('kbBackup')) $('kbBackup').onclick=kbBackup; if($('kbLinks')) $('kbLinks').onclick=kbLinksModal; if($('kbRobo')) $('kbRobo').onclick=kbRoboModal; if($('kbDifMail')) $('kbDifMail').onclick=function(){ kbDifalEmail(_calISO(new Date())); }; host.querySelectorAll('.kbBkAgora').forEach(function(x){ x.onclick=kbBackup; }); if($('kbLimpa')) $('kbLimpa').onclick=function(){ KB.f={}; KB.q=''; kbRender(); };
+  host.querySelectorAll('.kbBolOk').forEach(function(b){ b.addEventListener('click',function(ev){ ev.stopPropagation(); var nb=b.getAttribute('data-n'); kbQuem('fat',nb,function(){ b.disabled=true; b.textContent='Salvando…'; kbBolEmitido(nb); }); }); b.addEventListener('mousedown',function(ev){ ev.stopPropagation(); }); }); if($('kbBackup')) $('kbBackup').onclick=kbBackup; if($('kbLinks')) $('kbLinks').onclick=kbLinksModal; if($('kbRobo')) $('kbRobo').onclick=kbRoboModal; if($('kbRoboRodar')) $('kbRoboRodar').onclick=kbRbIniciar; if($('kbDifMail')) $('kbDifMail').onclick=function(){ kbDifalEmail(_calISO(new Date())); }; host.querySelectorAll('.kbBkAgora').forEach(function(x){ x.onclick=kbBackup; }); if($('kbLimpa')) $('kbLimpa').onclick=function(){ KB.f={}; KB.q=''; kbRender(); };
   host.querySelectorAll('.kbColRec').forEach(function(b){ b.onclick=function(ev){ ev.stopPropagation(); var c=b.getAttribute('data-c'); KB.colRec=KB.colRec||{}; KB.colRec[c]=!KB.colRec[c]; try{ localStorage.setItem('kb_col_rec',JSON.stringify(KB.colRec)); }catch(e){} kbRender(); }; });
   host.querySelectorAll('.kbDespBt').forEach(function(b){ b.addEventListener('click',function(ev){ ev.stopPropagation(); var nb=b.getAttribute('data-n'); kbQuem('desp',nb,function(){ kbDespEditar(nb); },true); }); b.addEventListener('mousedown',function(ev){ ev.stopPropagation(); }); });
   // arrastar e soltar
@@ -8536,6 +8537,72 @@ async function autoKbLer(){
   try{ kbMostrar('kanban'); }catch(e){}
   autoKbBarra(falhou?'<b>Não consegui publicar.</b> '+escapeHtml(txt):nada?'<b>Nada novo na pasta</b> ('+hr+'): a publicação já é igual ou mais nova que os arquivos. '+escapeHtml(txt):'<b>✓ Kanban atualizado para todos às '+hr+'.</b> Quem está com o painel aberto vê na próxima atualização (ou clicando em Atualizar dados).',falhou?'var(--danger)':nada?'var(--f-amber)':'var(--f-green)',nada||falhou?'📁 Trocar a pasta do robô':'');
   var tb=$('autoKbBtn'); if(tb) tb.onclick=async function(){ try{ var h=await window.showDirectoryPicker(); AUTO_DIR=h; try{ await idbSet('dirRobo:'+currentUserKey,h); }catch(e){} autoKbLer(); }catch(e){} }; }
+/* ===== Botão "Atualizar Kanban": o painel chama o robô deste computador pelo link robokanban: (o robô registra o link ao rodar/instalar)
+   e acompanha o andamento no robo-status.json que o robô grava na pasta "Arquivos atualizados até hoje"; no fim lê a pasta e publica. */
+var KB_RB={rodando:false,timer:null};
+function kbRbCaixa(html,cor,botoes){ var m=$('kbRbModal'); if(!m){ m=document.createElement('div'); m.id='kbRbModal'; m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99998;display:flex;align-items:center;justify-content:center;padding:20px'; document.body.appendChild(m); }
+  m.innerHTML='<div style="background:var(--surface);color:var(--ink);border:2px solid '+(cor||'var(--line)')+';border-radius:14px;width:min(94vw,560px);padding:22px 24px;box-shadow:0 14px 50px rgba(0,0,0,.5);font-size:15px;line-height:1.5">'
+    +'<div style="font-size:19px;font-weight:700;margin-bottom:10px">🤖 Robô do Kanban</div>'+html
+    +'<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap">'+(botoes||[]).map(function(b,i){ return '<button class="'+(b.ok?'apply-btn':'ubtn')+'" data-kbrb="'+i+'" style="padding:9px 16px;font-size:15px">'+b.t+'</button>'; }).join('')+'</div></div>';
+  m.style.display='flex'; (botoes||[]).forEach(function(b,i){ var e=m.querySelector('[data-kbrb="'+i+'"]'); if(e) e.onclick=b.f||kbRbFechar; }); }
+function kbRbFechar(){ var m=$('kbRbModal'); if(m) m.style.display='none'; if(KB_RB.timer){ clearInterval(KB_RB.timer); KB_RB.timer=null; } KB_RB.rodando=false; }
+function kbRbBarra(passo,total){ var pc=Math.round(100*Math.max(0,Math.min(passo,total))/total);
+  return '<div style="height:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:12px 0 4px"><div style="height:100%;width:'+pc+'%;background:var(--f-green);transition:width .6s"></div></div><div style="font-size:12px;color:var(--muted);text-align:right">'+pc+'%</div>'; }
+async function kbRbStatus(){ try{ var fh=await AUTO_DIR.getFileHandle('robo-status.json'); return JSON.parse(await (await fh.getFile()).text()); }catch(e){ return null; } }
+async function kbRbIniciar(){
+  if(KB_RB.rodando){ toast('O robô já está rodando.'); return; }
+  if(!/Windows/i.test(navigator.userAgent)){ kbRbCaixa('O robô só roda em computador com Windows e o Matriz instalado.','var(--danger)',[{t:'Fechar'}]); return; }
+  if(!window.showDirectoryPicker){ kbRbCaixa('Este navegador não lê pastas. Use o <b>Chrome</b> ou o Edge.','var(--danger)',[{t:'Fechar'}]); return; }
+  if(!ghToken()||!cryptoOn()){ kbRbCaixa('<b>Este computador não pode publicar</b> (falta o token do GitHub). Fale com o administrador.','var(--danger)',[{t:'Fechar'}]); return; }
+  var semCh=['ops','sistema'].filter(function(k){ return !(SESSION.slots&&SESSION.slots[k]); }); if(semCh.length){ kbRbCaixa('<b>Este login não tem chave para publicar</b> '+escapeHtml(semCh.map(slotLabel).join(', '))+'. Fale com o administrador.','var(--danger)',[{t:'Fechar'}]); return; }
+  if(!AUTO_DIR){ try{ AUTO_DIR=await idbGet('dirRobo:'+currentUserKey); }catch(e){} }
+  if(!AUTO_DIR){ var dr=null; try{ dr=REL_DIR||await idbGet('dirRel:'+currentUserKey); }catch(e){} if(dr&&dr.name===PASTA_NOVOS) AUTO_DIR=dr; }
+  var pm=''; try{ if(AUTO_DIR) pm=await AUTO_DIR.queryPermission({mode:'read'}); }catch(e){}
+  if(pm==='granted') return kbRbConferir();
+  var escolher=async function(){ var ok=false; try{ if(AUTO_DIR) ok=(await AUTO_DIR.requestPermission({mode:'read'}))==='granted';
+      if(!ok){ var h=await window.showDirectoryPicker(); AUTO_DIR=h; try{ await idbSet('dirRobo:'+currentUserKey,h); }catch(e){} ok=true; } }catch(e){}
+    if(ok) kbRbConferir(); };
+  kbRbCaixa(AUTO_DIR?'O navegador precisa de um clique para ler a pasta do robô <b>'+escapeHtml(AUTO_DIR.name)+'</b>. Na pergunta, escolha <b>Permitir em todas as visitas</b>.'
+    :'Só desta vez neste computador: mostre ao painel a pasta onde o robô salva os relatórios — <b>Documentos › RoboKanban › Arquivos atualizados até hoje</b> (no computador do Guilherme: <b>Painel Operacional › Arquivos atualizados até hoje</b>). Na pergunta do navegador, escolha <b>Permitir em todas as visitas</b>.',
+    null,[{t:'Ainda não tenho o robô',f:function(){ kbRbFechar(); kbRoboModal(); }},{t:AUTO_DIR?'📁 Liberar a pasta':'📁 Escolher a pasta',ok:true,f:escolher}]); }
+async function kbRbConferir(){
+  var st=await kbRbStatus();
+  if(!st){ kbRbCaixa('<b>Não encontrei o robô neste computador</b> (ou ele ainda é da versão antiga).<br><br>Se ainda não instalou: clique em <b>Instalar o robô</b>.<br>Se já instalou: clique uma vez no atalho <b>Atualizar Kanban</b> da área de trabalho — ele se atualiza e passa a atender este botão. Depois volte aqui.','var(--f-amber)',
+      [{t:'Instalar o robô',f:function(){ kbRbFechar(); kbRoboModal(); }},{t:'Tentar mesmo assim',f:kbRbPronto},{t:'Fechar'}]); return; }
+  kbRbPronto(); }
+function kbRbPronto(){
+  kbRbCaixa('<div style="color:var(--f-green);font-weight:700;margin-bottom:8px">✓ O robô está instalado neste computador.</div>'
+    +'Antes de começar:<ol style="margin:8px 0 0;padding-left:20px"><li>Deixe o <b>Matriz aberto</b>, logado, <b>maximizado</b>, na <b>tela inicial</b>, sem nada por cima.</li><li>Volte aqui e clique em <b>OK, pode começar</b>.</li><li>Não mexa no mouse nem no teclado por uns <b>2 minutos</b>. Eu vou te contando aqui o que está acontecendo.</li></ol>'
+    +'<div style="font-size:13px;color:var(--muted);margin-top:10px">Na primeira vez o Chrome pergunta se pode <b>abrir o Robô Kanban</b>: marque <b>Sempre permitir</b> e clique em <b>Abrir</b>.</div>',
+    null,[{t:'Cancelar'},{t:'OK, pode começar',ok:true,f:kbRbRodar}]); }
+function kbRbRodar(){
+  KB_RB.rodando=true; var t0=Date.now(), ult=null, avisouDemora=false;
+  kbRbCaixa('Chamando o robô…'+kbRbBarra(0,5),null,[{t:'Fechar esta caixa',f:kbRbFechar}]);
+  try{ location.href='robokanban:atualizar'; }catch(e){}
+  KB_RB.timer=setInterval(async function(){ if(!KB_RB.rodando) return; var st=await kbRbStatus();
+    if(st&&st.at>=t0-3000&&st.painel){
+      if(ult&&ult.at===st.at) return; ult=st;
+      if(st.erro){ clearInterval(KB_RB.timer); KB_RB.timer=null; KB_RB.rodando=false;
+        kbRbCaixa('<div style="color:var(--danger);font-weight:700;margin-bottom:6px">O robô parou.</div>'+escapeHtml(st.texto||'')+'<div style="font-size:13px;color:var(--muted);margin-top:10px">Nada foi apagado. Confira o Matriz (logado, maximizado, na tela inicial) e tente de novo. A foto da tela fica em robo-erro.png, na pasta do robô.</div>','var(--danger)',[{t:'Fechar'},{t:'Tentar de novo',ok:true,f:kbRbPronto}]); return; }
+      if(st.fim){ clearInterval(KB_RB.timer); KB_RB.timer=null; kbRbPublicar(); return; }
+      kbRbCaixa(escapeHtml(st.texto||'Trabalhando…')+kbRbBarra(st.passo||0,5)+'<div style="font-size:13px;color:var(--muted)">Não mexa no mouse nem no teclado.</div>',null,[{t:'Fechar esta caixa',f:kbRbFechar}]); return; }
+    if(!ult&&!avisouDemora&&Date.now()-t0>30000){ avisouDemora=true;
+      kbRbCaixa('<b>O robô ainda não começou.</b><br><br>• Se o Chrome perguntou se pode <b>abrir o Robô Kanban</b>, clique em <b>Abrir</b>.<br>• Se não perguntou nada, clique uma vez no atalho <b>Atualizar Kanban</b> da área de trabalho (ele passa a atender este botão) e tente de novo.','var(--f-amber)',[{t:'Fechar',f:kbRbFechar},{t:'Chamar de novo',ok:true,f:function(){ kbRbFechar(); kbRbRodar(); }}]); }
+    if(Date.now()-t0>6*60000){ kbRbFechar(); kbRbCaixa('O robô não terminou em 6 minutos. Confira o Matriz e o robô e tente de novo.','var(--danger)',[{t:'Fechar'}]); } },1000); }
+async function kbRbPublicar(){
+  kbRbCaixa('Os 3 relatórios estão salvos. Agora estou atualizando o Kanban para todos… <b>quase lá!</b>'+kbRbBarra(4.5,5),null,[]);
+  try{ openModule('expedicao'); if(EXP_ABA!=='kanban') expAbrir('kanban'); }catch(e){}
+  for(var i=0;i<240&&(PUB.loading||!PUB.fetchedAt);i++) await _autoKbEspera(500);
+  var t0=Date.now(); await relReadDir(AUTO_DIR);
+  var pend=function(){ return Object.keys(LOCAL).filter(function(k){ return !isMulti(k)&&!isSoma(k)&&LOCAL[k].at>=t0; }); };
+  await _autoKbEspera(2500);
+  for(var j=0;j<360&&pend().length&&!/Não consegui compartilhar|vale só no seu painel/.test(REL_NOTE||'');j++) await _autoKbEspera(500);
+  var txt=String(REL_NOTE||'').replace(/<br\s*\/?>|<\/div>/gi,' ').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim(), hr=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  var falhou=pend().length>0, nada=/Nada foi atualizado/.test(txt);
+  try{ kbMostrar('kanban'); }catch(e){} KB_RB.rodando=false;
+  if(falhou) kbRbCaixa('<div style="color:var(--danger);font-weight:700;margin-bottom:6px">Baixei os relatórios, mas não consegui publicar.</div>'+escapeHtml(txt),'var(--danger)',[{t:'Fechar'}]);
+  else if(nada) kbRbCaixa('<b>Nada novo para publicar</b> ('+hr+'): a publicação já é igual ou mais nova que os relatórios. '+escapeHtml(txt),'var(--f-amber)',[{t:'OK',ok:true}]);
+  else kbRbCaixa('<div style="color:var(--f-green);font-size:18px;font-weight:700">✓ Pronto! O Kanban está totalmente atualizado ('+hr+').</div>'+kbRbBarra(5,5)+'<div style="font-size:13px;color:var(--muted)">Publicado para todos: quem está com o painel aberto vê na próxima atualização.</div>','var(--f-green)',[{t:'OK',ok:true}]); }
 function startApp(user){ current=user; try{ if(AJ_LIGADA) ajInit(); else if($('ajBtn')) $('ajBtn').style.display='none'; }catch(e){} HOME_MSG_I=null; temaAplicar(temaDe(currentUserKey)); if(typeof SNAP_MODE!=='undefined'&&SNAP_MODE){ enterRelatorios(user); return; } showModules(); try{ ckSyncStart(); }catch(e){} try{ if(_kbKey()&&_temExpRel(current)){ setTimeout(kbMovCarregar,3000); clearInterval(window.__kbBkIv); window.__kbBkIv=setInterval(function(){ kbMovCarregar(); try{ sideRender(); }catch(e){} },36e5); } }catch(e){}  try{ if(AUTO_KB) setTimeout(autoKanban,800); }catch(e){} }
 (function(){
   var nb=document.getElementById('newUserBtn'); if(nb)nb.onclick=function(){ openUserForm(null); };

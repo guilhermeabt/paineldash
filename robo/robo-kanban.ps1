@@ -7,7 +7,7 @@
 # Instalação: baixe pelo botão "🤖 Robô do Kanban" no Kanban do painel (instalar-robo-kanban.cmd), que baixa este arquivo e roda -Instalar.
 # Em cada computador: -Mapear uma vez (você aponta com o mouse onde ficam os botões; fica salvo em pontos.json).
 # Atualiza sozinho: a cada execução confere no site se há versão nova deste arquivo.
-param([switch]$SemPerguntar, [switch]$Mapear, [switch]$Instalar, [switch]$JaAtualizado)
+param([switch]$SemPerguntar, [switch]$Mapear, [switch]$Instalar, [switch]$JaAtualizado, [switch]$DoPainel)   # -DoPainel: chamado pelo botão do painel (link robokanban:)
 $URL_ROBO = 'https://painel.dashuniformes.com.br/robo/robo-kanban.ps1'
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -71,9 +71,21 @@ $PASTA = Join-Path (Split-Path $PSScriptRoot -Parent) 'Arquivos atualizados até
 if (-not (Test-Path $PASTA)) { $PASTA = Join-Path $PSScriptRoot 'Arquivos atualizados até hoje'; New-Item -ItemType Directory -Force $PASTA | Out-Null }
 $PONTOS = Join-Path $PSScriptRoot 'pontos.json'
 $LOG = Join-Path $PSScriptRoot 'robo-kanban.log'
+# andamento para o painel: robo-status.json na pasta dos arquivos (o botão "Atualizar Kanban" do painel lê e mostra na caixinha)
+function Status($passo, $texto, [switch]$Fim, [switch]$Erro) {
+  try { $o = [ordered]@{ passo = $passo; texto = $texto; fim = [bool]$Fim; erro = [bool]$Erro; painel = [bool]$DoPainel; at = [DateTimeOffset]::Now.ToUnixTimeMilliseconds() }
+        [IO.File]::WriteAllText((Join-Path $PASTA 'robo-status.json'), ($o | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false)) } catch {} }
+# link robokanban: — deixa o painel chamar o robô (registrado a cada execução, só para este usuário do Windows)
+function RegistrarLink($arq) {
+  try { $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"; $k = 'HKCU:\Software\Classes\robokanban'
+    $cmd = "`"$ps`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File `"$arq`" -SemPerguntar -DoPainel"
+    if ((Get-ItemProperty -Path "$k\shell\open\command" -ErrorAction SilentlyContinue).'(default)' -ne $cmd) {
+      New-Item -Path "$k\shell\open\command" -Force | Out-Null
+      Set-ItemProperty -Path $k -Name '(default)' -Value 'URL:Robô Kanban'; Set-ItemProperty -Path $k -Name 'URL Protocol' -Value ''
+      Set-ItemProperty -Path "$k\shell\open\command" -Name '(default)' -Value $cmd } } catch {} }
 function Log($t) { $l = (Get-Date -Format 'dd/MM HH:mm:ss') + '  ' + $t; try { Add-Content -Path $LOG -Value $l -Encoding UTF8 } catch {}; Write-Host $l }
 # qualquer erro inesperado aparece numa mensagem (em vez de o robô sumir sem dizer nada)
-trap { $m = "$_"; Log "ERRO: $m"; [System.Windows.Forms.MessageBox]::Show("O robô deu erro:`n`n$m`n`nMande uma foto desta mensagem para o Guilherme.", 'Robô Kanban', 'OK', 'Error', 'Button1', 'DefaultDesktopOnly') | Out-Null; exit 1 }
+trap { $m = "$_"; Log "ERRO: $m"; Status 0 "deu erro: $m" -Erro; [System.Windows.Forms.MessageBox]::Show("O robô deu erro:`n`n$m`n`nMande uma foto desta mensagem para o Guilherme.", 'Robô Kanban', 'OK', 'Error', 'Button1', 'DefaultDesktopOnly') | Out-Null; exit 1 }
 
 # ---- instalação: Documentos\RoboKanban + atalhos na área de trabalho ----
 if ($Instalar) {
@@ -90,6 +102,7 @@ if ($Instalar) {
     $l = $ws.CreateShortcut((Join-Path $desk ($a[0] + '.lnk')))
     $l.TargetPath = $ps; $l.Arguments = "-NoProfile -ExecutionPolicy Bypass " + $a[1] + "-File `"$alvo`"" + $a[2]
     $l.WorkingDirectory = $dest; $l.IconLocation = $ico; $l.Save() }
+  RegistrarLink $alvo
   $jaMap = Test-Path (Join-Path $dest 'pontos.json')
   $r = [System.Windows.Forms.MessageBox]::Show("Robô instalado em $dest`n`nNa área de trabalho: 'Atualizar Kanban' e 'Robô Kanban - mapear'." + $(if ($jaMap) { "`n`nEste computador já foi mapeado antes. Quer mapear de novo?" } else { "`n`nAgora falta MAPEAR uma vez: abra o Matriz MAXIMIZADO, na tela inicial, e clique em OK." }), 'Robô Kanban', 'OKCancel', 'Information')
   if ($r -eq 'OK') { & $ps -NoProfile -ExecutionPolicy Bypass -File $alvo -Mapear }
@@ -103,18 +116,19 @@ if (-not $JaAtualizado -and -not $Mapear) {
     $novo = [IO.File]::ReadAllBytes($tmp); $atual = [IO.File]::ReadAllBytes($PSCommandPath)
     if ($novo.Length -gt 2000 -and [Text.Encoding]::UTF8.GetString($novo).Contains('URL_ROBO') -and -not [Linq.Enumerable]::SequenceEqual($novo, $atual)) {
       [IO.File]::WriteAllBytes($PSCommandPath, $novo); Log 'robô atualizado pelo site'
-      $ar = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-JaAtualizado'); if ($SemPerguntar) { $ar += '-SemPerguntar' }
+      $ar = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-JaAtualizado'); if ($SemPerguntar) { $ar += '-SemPerguntar' }; if ($DoPainel) { $ar += '-DoPainel' }
       Start-Process "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $ar -WindowStyle Minimized; exit 0 } }
   catch { Log ('sem atualização pelo site: ' + $_.Exception.Message) } }
 function Aviso($texto, $icone) { [System.Windows.Forms.MessageBox]::Show($texto, 'Robô Kanban', 'OK', $icone, 'Button1', 'DefaultDesktopOnly') | Out-Null }   # DefaultDesktopOnly = na frente de tudo
 function Falha($t) {
-  Log "PAROU: $t"
+  Log "PAROU: $t"; Status 0 $t -Erro
   try { $b = New-Object System.Drawing.Bitmap $TELA.Width, $TELA.Height; $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($TELA.X, $TELA.Y, 0, 0, $b.Size)
         $b.Save((Join-Path $PSScriptRoot 'robo-erro.png')); $g.Dispose(); $b.Dispose(); $t += "`n`n(foto da tela salva em robo-erro.png, na pasta do robô)" } catch {}
-  Aviso "O robô parou:`n`n$t`n`nNada foi apagado. Confira o Matriz e rode de novo." 'Warning'
+  if (-not $DoPainel) { Aviso "O robô parou:`n`n$t`n`nNada foi apagado. Confira o Matriz e rode de novo." 'Warning' }   # pelo painel, o aviso aparece lá
   exit 1 }
 
 # tela inteira (pixels de verdade); posições mapeadas numa referência de 1389 x 868
+RegistrarLink $PSCommandPath
 $TELA = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 function P($x, $y) { @([int]($TELA.X + $x / 1389 * $TELA.Width), [int]($TELA.Y + $y / 868 * $TELA.Height)) }
 $PT = @{
@@ -247,7 +261,7 @@ function Exportar($nomeArq) {
   if (-not (Test-Path $alvo) -or (Get-Item $alvo).LastWriteTime -le $antes) { Falha "o arquivo $nomeArq não foi gravado." }
   Log ("✓ $nomeArq salvo (" + [math]::Round((Get-Item $alvo).Length / 1KB) + ' KB)') }
 
-Log '--- início'
+Log '--- início'; Status 1 'Comecei! Baixando do Matriz o relatório 01 – OPs x Pedidos…'
 # 01 — Consulta OPs x Pedidos (20069), sem filtro
 Frente $inicio
 Clique $PT.listaConsultas
@@ -256,7 +270,7 @@ Clique $PT.linha20069 -Duplo
 $j = Esperar '^20069 - ' 20 'a tela 20069 – Consulta OPs x Pedidos'
 if (-not $j) { Falha 'abriu outra tela no lugar da 20069.' }
 Frente $j; Clique $PT.lupa; Start-Sleep -Seconds 10
-Exportar '01_Ops com pedidos.txt'
+Exportar '01_Ops com pedidos.txt'; Status 2 '01 salvo. Agora o 02 – Pedidos em aberto…'
 Frente $j; Clique $PT.sair; Start-Sleep -Seconds 2
 
 # 02 — Consulta de Pedidos Digitados (05002), Aprovação = Somente Aprovados (padrão da tela)
@@ -276,7 +290,7 @@ $j = Esperar '^05002 - ' 20 'a tela 05002 – Consulta de Pedidos Digitados'
 Frente $j; Start-Sleep -Seconds 1
 Clique $PT.aprovacao; Start-Sleep -Milliseconds 500; Teclas '{HOME}'; Teclas '{DOWN}'; Teclas '{ENTER}'   # Todos -> Somente Aprovados
 Clique $PT.lupa; Start-Sleep -Seconds 10
-Exportar '02_Pedidos em aberto.txt'
+Exportar '02_Pedidos em aberto.txt'; Status 3 '02 salvo. Agora o 03 – Pronta entrega. Já estou quase acabando…'
 
 # 03 — mesma tela, só os de pronta entrega: Opções Auxiliares › Pesquisa Personalizada › filtro "v.Pronta_Entrega = 1"
 function Controle($pai, $classe, $texto) { [RK]::Filhos($pai) | Where-Object { [RK]::IsWindowVisible($_) -and [RK]::Classe($_) -eq $classe -and ($null -eq $texto -or [RK]::Texto($_) -eq $texto) } }
@@ -319,6 +333,10 @@ Log "linhas: 02 = $n2, 03 = $n3"
 if ($n3 -ge $n2) { Falha "o 03 saiu igual ao 02 ($n3 linhas): o filtro de pronta entrega não pegou. Confira se o campo Pronta_Entrega ainda existe na Pesquisa Personalizada da 05002." }
 Frente $j; Clique $PT.sair; Start-Sleep -Seconds 1
 
+Status 4 'Os 3 relatórios estão salvos. Terminei no Matriz!' -Fim
+if ($DoPainel) { Log '--- arquivos baixados; o painel que chamou publica'
+  $nv = [RK]::Janelas(0) | Where-Object { $_.Value -match '^Painel Operacional' } | Select-Object -First 1; if ($nv) { try { Frente $nv -SemMax } catch {} }   # traz o navegador de volta para a frente
+  exit 0 }
 Log '--- arquivos baixados; abrindo o painel para publicar'
 # o painel (com ?auto=kanban) abre o Kanban, lê a pasta e publica o 01, o 02 e o 03 para todos; o resultado aparece numa faixa no alto da tela
 $URL_AUTO = 'https://painel.dashuniformes.com.br/?auto=kanban'
