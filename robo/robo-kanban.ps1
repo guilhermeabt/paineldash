@@ -113,11 +113,15 @@ if ($Vigia) {
 
 # ---- instalação: Documentos\RoboKanban + atalhos na área de trabalho ----
 if ($Instalar) {
-  $dest = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'RoboKanban'
-  New-Item -ItemType Directory -Force $dest | Out-Null
-  New-Item -ItemType Directory -Force (Join-Path $dest 'Arquivos atualizados até hoje') | Out-Null
-  $alvo = Join-Path $dest 'robo-kanban.ps1'
-  if ($PSCommandPath -ne $alvo) { Copy-Item $PSCommandPath $alvo -Force }
+  # instala em Documentos\RoboKanban; se o computador não deixar gravar lá (antivírus/OneDrive), usa a pasta do usuário (C:\Users\<nome>\RoboKanban)
+  $alvo = $null
+  foreach ($base in @([Environment]::GetFolderPath('MyDocuments'), $env:USERPROFILE)) {
+    try { $dest = Join-Path $base 'RoboKanban'; New-Item -ItemType Directory -Force $dest -ErrorAction Stop | Out-Null
+      $alvo = Join-Path $dest 'robo-kanban.ps1'
+      if ($PSCommandPath -ne $alvo) { Copy-Item $PSCommandPath $alvo -Force -ErrorAction Stop }
+      New-Item -ItemType Directory -Force (Join-Path $dest 'Arquivos atualizados até hoje') -ErrorAction Stop | Out-Null; break
+    } catch { Log ('não consegui instalar em ' + $dest + ': ' + $_.Exception.Message); $alvo = $null } }
+  if (-not $alvo) { [void][System.Windows.Forms.MessageBox]::Show("Não consegui gravar o robô nem em Documentos nem na pasta do usuário. O antivírus deste computador está bloqueando.`n`nMande uma foto desta mensagem para o Guilherme.", 'Robô Kanban', 'OK', 'Error'); exit 1 }
   try { Unblock-File $alvo } catch {}
   $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
   $ico = if (Test-Path 'C:\Sisfab_SQL\SisFab.exe') { 'C:\Sisfab_SQL\SisFab.exe,0' } else { "$ps,0" }
