@@ -123,6 +123,8 @@ $PT = @{
 if (Test-Path $PONTOS) { $pj = Get-Content $PONTOS -Raw -Encoding UTF8 | ConvertFrom-Json
   if (-not $Mapear -and (-not $pj.menuModulos -or -not $pj.filtroOk)) { Falha 'O mapeamento deste computador é antigo (agora o robô também baixa o 03 – Pronta entrega). Clique no atalho "Robô Kanban - mapear" e faça os 13 pontos de novo.' }
   foreach ($k in @($PT.Keys)) { if ($pj.$k) { $PT[$k] = @([int]($TELA.X + $pj.$k[0] * $TELA.Width), [int]($TELA.Y + $pj.$k[1] * $TELA.Height)) } } }
+# sem mapeamento neste computador: os pontos da janela de filtro (pronta entrega) não têm como ser adivinhados
+if (-not $Mapear -and -not (Test-Path $PONTOS)) { Falha 'Este computador ainda não foi mapeado. Clique no atalho "Robô Kanban - mapear" (13 pontos) e depois rode de novo.' }
 
 if ($Mapear) {
   $passos = @(
@@ -181,9 +183,10 @@ function Frente($j, [switch]$SemMax) { for ($n = 0; $n -lt 4; $n++) {
     if ([RK]::GetForegroundWindow() -eq $j.Key) { return } }
   Log ('aviso: não confirmei a janela da frente (' + $j.Value + ')') }
 
-function NaoE($s) { $s -match '^\d{5} - ' -or $s -match '^(Aviso|Erro|Atenção|Informa|Confirma|Salvar|Selecione)' -or $s -match 'Kanban|PowerShell|Chrome|Edge|Firefox' }
+function NaoE($s) { $s -match '\b\d{5} - ' -or $s -match '^(Aviso|Erro|Atenção|Informa|Confirma|Salvar|Selecione)' -or $s -match 'Kanban|PowerShell|Chrome|Edge|Firefox' }
 function AcharInicio {
-  $c = [RK]::Janelas(0) | Where-Object { $_.Value -match '^Matriz\b' -and -not (NaoE $_.Value) } | Select-Object -First 1
+  $c = [RK]::Janelas(0) | Where-Object { $_.Value -match '^Matriz - ' -and -not (NaoE $_.Value) } | Select-Object -First 1
+  if (-not $c) { $c = [RK]::Janelas(0) | Where-Object { $_.Value -match '^Matriz\b' -and -not (NaoE $_.Value) } | Select-Object -First 1 }
   if ($c) { return $c }
   foreach ($p in $procs) { $w = [RK]::Janelas([uint32]$p.Id) | Where-Object { -not (NaoE $_.Value) -and [RK]::Larg($_.Key) -gt 600 } | Select-Object -First 1; if ($w) { return $w } }
   return $null }
