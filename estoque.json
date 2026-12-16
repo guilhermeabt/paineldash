@@ -1217,6 +1217,20 @@
    "esvaziou": true,
    "desc": "BLUSA SCRUB AIR",
    "mudou": true
+  },
+  {
+   "id": "mxq1iu2x9hgu",
+   "ts": 1797420106185,
+   "by": "Mylena",
+   "user": "mylena",
+   "tipo": "saida",
+   "caixa": "H36",
+   "qtd": null,
+   "ref": "BLF1409",
+   "cor": "Preto",
+   "esvaziou": false,
+   "desc": "BLUSA SCRUB AIR",
+   "mudou": false
   }
  ]
 }
