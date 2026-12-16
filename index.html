@@ -12,7 +12,11 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Dash">
-<script>try{ if(localStorage.getItem('tema_ult')==='claro') document.documentElement.setAttribute('data-tema','claro'); }catch(e){}</script>
+<script>try{ if(localStorage.getItem('tema_ult')==='claro') document.documentElement.setAttribute('data-tema','claro'); }catch(e){}
+// barra do celular / app instalado com a cor do tema (claro ou escuro)
+try{ (function(){ var h=document.documentElement, m=document.querySelector('meta[name="theme-color"]'); if(!m) return;
+  var p=function(){ m.setAttribute('content',h.getAttribute('data-tema')==='claro'?'#f3f0ea':'#1c1a18'); }; p();
+  new MutationObserver(p).observe(h,{attributes:true,attributeFilter:['data-tema']}); })(); }catch(e){}</script>
 <style>
   :root{
     --bg:#1c1a18; --surface:#232120; --surface2:#2b2926; --elev:#33302c;
@@ -78,7 +82,7 @@
   .logout:hover{color:var(--ink);border-color:var(--muted)}
   nav{border-right:1px solid var(--line);background:var(--surface);padding:20px 12px;overflow-y:auto}
   nav .navlabel{font-size:12px;color:var(--muted);margin:14px 12px 12px;font-weight:700}
-  nav button{display:flex;align-items:center;gap:11px;width:100%;text-align:left;padding:12px 14px;margin-bottom:6px;background:transparent;border:none;border-left:2px solid transparent;border-radius:0 var(--r-sm) var(--r-sm) 0;color:var(--muted);font-size:13.5px;cursor:pointer;font-family:inherit;transition:all .12s}
+  nav button{display:flex;align-items:center;gap:11px;width:100%;text-align:left;padding:12px 14px;margin-bottom:6px;background:transparent;border:none;border-left:2px solid transparent;border-radius:0 var(--r-sm) var(--r-sm) 0;color:var(--muted);font-size:13.5px;cursor:pointer;font-family:inherit;transition:background .12s,color .12s,border-color .12s}
   nav button:hover{background:var(--surface2);color:var(--ink)}
   nav button.active{background:var(--elev);border-left-color:var(--ink);color:var(--ink);font-weight:600}
   nav button .ico{width:16px;height:16px;flex:0 0 auto;opacity:.8}
@@ -319,6 +323,13 @@ html[data-tema="claro"] img.logo-inv{filter:invert(1)}
 [contenteditable]:focus-visible{outline:2px solid var(--f-blue);outline-offset:2px}
 :focus:not(:focus-visible){outline:none}
 
+/* ===== Toque: dois toques rápidos (bipagem, tablet) não dão zoom */
+button,a,label,select,input,[role="button"]{touch-action:manipulation}
+/* ===== Modais e menu lateral: rolar dentro não arrasta a página de fundo */
+#sideNav,.expmodal,[style*="position:fixed"],[style*="position: fixed"]{overscroll-behavior:contain}
+/* ===== Títulos longos: quebra de linha equilibrada */
+h1,h2,h3{text-wrap:balance}
+
 /* ===== Kanban: cartão que acabou de chegar numa coluna */
 @keyframes kbChegou{0%{outline-color:var(--f-green);background-color:rgba(78,203,143,.16)}100%{outline-color:transparent}}
 .kbCard.kbChegou{outline:2px solid transparent;outline-offset:2px;animation:kbChegou 1.6s ease-out both}
@@ -432,7 +443,7 @@ html[data-tema="claro"] img.logo-inv{filter:invert(1)}
       <summary style="cursor:pointer">Configuração da publicação (token do GitHub)</summary>
       <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;max-width:560px">
         <div id="ghTokenState"></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="ghTokenInp" type="password" placeholder="cole o token aqui (github_pat_...)" autocomplete="off" style="flex:1;min-width:240px"><button id="ghTokenSave" class="ubtn">Salvar só neste navegador</button><button id="ghTokenDel" class="ubtn danger">Remover deste navegador</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="ghTokenInp" type="password" placeholder="cole o token aqui (github_pat_…)" autocomplete="off" style="flex:1;min-width:240px"><button id="ghTokenSave" class="ubtn">Salvar só neste navegador</button><button id="ghTokenDel" class="ubtn danger">Remover deste navegador</button></div>
         <div id="ghTokenPanel" style="display:none;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface2)">
           <div style="color:var(--ink);font-size:13px"><b>Guardar no painel para todos</b> — quem movimenta o estoque e quem usa a Produção (checklist compartilhado) passa a usar este token em qualquer computador, sem colar um por um. Ele fica criptografado; vale depois de <b>Publicar alterações</b>.</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="ghTokenPanelSave" class="ubtn">Guardar o token acima no painel</button><button id="ghTokenPanelDel" class="ubtn danger">Tirar o token do painel</button></div>
@@ -518,7 +529,7 @@ html[data-tema="claro"] img.logo-inv{filter:invert(1)}
   <header>
     <button class="navtoggle" id="navToggle" aria-label="Menu">☰</button>
     <div class="brand"><span class="logo-dash">Dash<sup>&reg;</sup></span><span class="subtag">Painel Operacional</span><span class="verstamp" id="verStamp" title="Versão do arquivo. Se duas pessoas veem números diferentes, estão em arquivos diferentes.">2026-09-14 · v16</span></div>
-    <div class="who"><span class="hello">Olá, <b id="whoName"></b></span> <button class="logout" id="cfgBtn" style="margin-right:6px" title="Configurações (aparência)" onclick="cfgAbrir()">⚙</button><button class="logout" id="toModules" style="margin-right:6px">Módulos</button><button class="logout" id="logoutBtn">Sair</button></div>
+    <div class="who"><span class="hello">Olá, <b id="whoName"></b></span> <button class="logout" id="cfgBtn" style="margin-right:6px" title="Configurações (aparência)" aria-label="Configurações (aparência)" onclick="cfgAbrir()">⚙</button><button class="logout" id="toModules" style="margin-right:6px">Módulos</button><button class="logout" id="logoutBtn">Sair</button></div>
   </header>
   <nav id="nav"></nav>
   <div class="navbackdrop" id="navBackdrop"></div>
@@ -535,7 +546,7 @@ html[data-tema="claro"] img.logo-inv{filter:invert(1)}
     <div class="expbtns"><button class="linkbtn" id="expCancel">Cancelar</button><button class="apply-btn" id="expGo">Exportar</button></div>
   </div></div>
 </div>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <div id="updProg" class="updprog"><div id="uptext"></div><div class="upbar"><div id="upfill"></div></div></div>
 <script>/*__INLINE_XLSX__*/
 /*! xlsx.js (C) 2013-present SheetJS -- http://sheetjs.com */
@@ -1465,7 +1476,7 @@ function renderBase(){
     (USERS_DIRTY&&isAdmin(current)?'<div style="color:var(--f-amber)">Há alterações de usuários/chaves ainda não publicadas — publique em Controle de Usuários.</div>':'')+
     (!cryptoOn()?'<div style="color:var(--f-amber)">A proteção dos dados ainda não foi ativada (Controle de Usuários).</div>':'')+'</div></div>'+
     '<div id="pubDataStatus" style="font-size:13px;min-height:16px"></div>'+
-    (ghToken()?'':'<div style="font-size:12px;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap;align-items:center">Token do GitHub (necessário para publicar): <input id="baseTokenInp" type="password" placeholder="cole o token aqui (github_pat_...)" autocomplete="off" style="flex:1;min-width:220px;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:6px 9px"><button class="linkbtn" id="baseTokenSave">Salvar token</button></div>')+
+    (ghToken()?'':'<div style="font-size:12px;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap;align-items:center">Token do GitHub (necessário para publicar): <input id="baseTokenInp" type="password" placeholder="cole o token aqui (github_pat_…)" autocomplete="off" style="flex:1;min-width:220px;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:6px 9px"><button class="linkbtn" id="baseTokenSave">Salvar token</button></div>')+
     '</div>';
   html+='<div class="update-bar">'+
     '<button class="apply-btn big" id="updateBtn">↻ Ler a pasta</button>'+
@@ -2042,7 +2053,7 @@ function estRenderMov(){
         +'<div style="font-size:12px;color:var(--muted);margin-top:4px">Marque só se não sobrou nenhuma peça dessa referência/cor na caixa — aí ela sai da base.</div>';
     }
     h+=((!ghToken()||EST_TOK_EDIT)
-      ?'<div style="font-size:12.5px;color:var(--f-amber);margin-top:14px">'+(ghToken()?'Cole o token novo do GitHub:':'Este aparelho ainda não tem a chave de gravação (token do GitHub). Cole aqui uma vez:')+' <div style="display:flex;gap:8px;margin-top:6px"><input id="emTok" type="password" placeholder="github_pat_..." style="'+inp+';font-size:14px"><button class="ubtn" id="emTokSave">Salvar</button>'+(ghToken()?'<button class="ubtn" id="emTokCancel">Cancelar</button>':'')+'</div></div>'
+      ?'<div style="font-size:12.5px;color:var(--f-amber);margin-top:14px">'+(ghToken()?'Cole o token novo do GitHub:':'Este aparelho ainda não tem a chave de gravação (token do GitHub). Cole aqui uma vez:')+' <div style="display:flex;gap:8px;margin-top:6px"><input id="emTok" type="password" placeholder="github_pat_…" style="'+inp+';font-size:14px"><button class="ubtn" id="emTokSave">Salvar</button>'+(ghToken()?'<button class="ubtn" id="emTokCancel">Cancelar</button>':'')+'</div></div>'
       :'<div style="font-size:12px;color:var(--muted);margin-top:14px">'+(GH_PANEL_TOKEN&&!GH_TOK_BAD[GH_PANEL_TOKEN]?'Token do GitHub guardado no painel pelo administrador':'Token do GitHub configurado neste aparelho')+' · <button class="linkbtn" id="emTokChg">trocar token</button></div>')
       +'<button id="emGo" style="width:100%;margin-top:16px;background:var(--f-green);border:none;color:#0c241a;font-weight:700;padding:14px;border-radius:10px;cursor:pointer;font-size:16px">Lançar '+(EST_TAB==='entrada'?'entrada':'saída')+'</button>'
       +'<div id="emSt" style="font-size:14px;margin-top:10px;min-height:16px"></div></details>';
@@ -5065,7 +5076,7 @@ function _calHolEditorHTML(){
   function li(k){ return '<li data-iso="'+k+'" style="display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid var(--line)">'
       +'<span style="color:var(--muted);font-variant-numeric:tabular-nums;min-width:110px">'+DS[new Date(k+'T00:00:00').getDay()]+' '+_calBRs(k)+'</span>'
       +'<span style="flex:1;color:var(--ink);font-size:12px">'+uEsc(hs[k])+'</span>'
-      +'<button class="calHolDel" data-iso="'+k+'" title="Remover" style="background:none;border:1px solid var(--line);color:var(--f-red,#e66);border-radius:6px;cursor:pointer;line-height:1;padding:2px 7px">&times;</button></li>'; }
+      +'<button class="calHolDel" data-iso="'+k+'" title="Remover" aria-label="Remover" style="background:none;border:1px solid var(--line);color:var(--f-red,#e66);border-radius:6px;cursor:pointer;line-height:1;padding:2px 7px">&times;</button></li>'; }
   var dash=keys.filter(function(k){ return _calEhDash(k,hs[k]); }), fer=keys.filter(function(k){ return dash.indexOf(k)<0; });
   var lista=function(ks,vazio){ return '<ul style="list-style:none;margin:4px 0 10px;padding:0;max-height:220px;overflow:auto">'+(ks.length?ks.map(li).join(''):'<li style="color:var(--muted);padding:4px 0;font-size:12px">'+vazio+'</li>')+'</ul>'; };
   var rows='<div style="display:flex;gap:18px;flex-wrap:wrap">'
@@ -5277,8 +5288,8 @@ function renderP2(){
     +'<div style="display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:14px;flex-wrap:wrap">'+tabs+'</div>'
     +'<p style="color:var(--muted);font-size:13px;margin:0 0 12px">'+(pon==='p1'?'Pedidos <b>pagos na Shopify que não entraram no Matriz</b>. Travaram na integração — precisam ser lançados no ERP.':'Pedidos pagos <b>no Matriz como NÃO APROVADO e ainda sem faturamento</b> — parados aguardando o PCP. Pedidos <b>100% pronta entrega</b> ficam de fora (vão direto para a expedição); os <b>mistos</b> continuam.')+'</p>'
     +(pon==='p2'?'<div style="'+card+'"><div style="font-weight:600;color:var(--ink);margin-bottom:8px">Situação no PCP</div><div style="display:flex;gap:12px;flex-wrap:wrap">'
-      +'<div style="flex:1;min-width:240px"><div style="font-size:13px;color:var(--ink);margin-bottom:4px">● Na fila do PCP</div><textarea id="p2Fila" rows="3" placeholder="Cole os números: #2438, 2401, 905922..." style="'+inp+';width:100%;box-sizing:border-box;resize:vertical">'+uEsc(_gjGet('p2_fila',''))+'</textarea></div>'
-      +'<div style="flex:1;min-width:240px"><div style="font-size:13px;color:var(--ink);margin-bottom:4px">● No bordado</div><textarea id="p2Bord" rows="3" placeholder="Pedidos que já estão no bordado..." style="'+inp+';width:100%;box-sizing:border-box;resize:vertical">'+uEsc(_gjGet('p2_bordado',''))+'</textarea></div></div>'
+      +'<div style="flex:1;min-width:240px"><div style="font-size:13px;color:var(--ink);margin-bottom:4px">● Na fila do PCP</div><textarea id="p2Fila" rows="3" placeholder="Cole os números: #2438, 2401, 905922…" style="'+inp+';width:100%;box-sizing:border-box;resize:vertical">'+uEsc(_gjGet('p2_fila',''))+'</textarea></div>'
+      +'<div style="flex:1;min-width:240px"><div style="font-size:13px;color:var(--ink);margin-bottom:4px">● No bordado</div><textarea id="p2Bord" rows="3" placeholder="Pedidos que já estão no bordado…" style="'+inp+';width:100%;box-sizing:border-box;resize:vertical">'+uEsc(_gjGet('p2_bordado',''))+'</textarea></div></div>'
       +'<div style="color:var(--muted);font-size:12px;margin-top:4px">Aceita nº da Shopify (#2438) ou do Matriz. Separe por vírgula, espaço ou linha.</div>'
       +'<div style="display:flex;gap:22px;flex-wrap:wrap;margin-top:10px;font-size:14px;color:var(--ink)"><div><b style="color:var(--f-green);font-size:18px">'+n.fila+'</b> na fila do PCP</div><div><b style="color:#b07cff;font-size:18px">'+n.bordado+'</b> no bordado</div><div><b style="color:var(--f-amber);font-size:18px">'+n.sem+'</b> sem status</div><div><b style="font-size:18px">'+C.todos.length+'</b> parados · '+_brl(C.todos.reduce(function(s,o){return s+o.total;},0))+'</div>'
       +(C.pe.length?'<div style="color:var(--muted)">'+C.pe.length+' de pronta entrega fora da lista</div>':'')+'</div></div>'
@@ -6080,7 +6091,7 @@ function renderGestConc(){
         :'<label class="ubtn" style="cursor:pointer;background:var(--f-green);color:#0c241a;border:none;font-weight:600">⬆ Substituir pelo arquivo novo<input type="file" id="gestFileSub" data-slot="nao_aprovados" accept=".txt,.xls,.xlsx,.csv" style="display:none"></label><label class="ubtn" style="cursor:pointer">＋ Somar ao que já tem<input type="file" id="gestFileSom" data-slot="nao_aprovados" accept=".txt,.xls,.xlsx,.csv" style="display:none"></label>')
       +'<span id="gestSt" style="font-size:12.5px"></span></div><div id="gestProg"></div></div>'
     +'<div style="'+card+'"><div style="font-weight:600;color:var(--ink);margin-bottom:6px">2. Na fila da Gestão</div>'
-      +'<textarea id="gestFila" rows="3" placeholder="Cole os números dos pedidos: 905922, 860372..." style="'+inp+';width:100%;box-sizing:border-box;resize:vertical">'+uEsc(_gjGet('gest_fila',''))+'</textarea>'
+      +'<textarea id="gestFila" rows="3" placeholder="Cole os números dos pedidos: 905922, 860372…" style="'+inp+';width:100%;box-sizing:border-box;resize:vertical">'+uEsc(_gjGet('gest_fila',''))+'</textarea>'
       +'<div style="color:var(--muted);font-size:12px;margin-top:4px">Nº do pedido (Matriz). Separe por vírgula, espaço ou linha.</div>'
       +'<div style="display:flex;gap:22px;margin-top:10px;font-size:14px;color:var(--ink)"><div><b id="gestNFila" style="color:var(--f-green);font-size:18px">'+nFila+'</b> na fila da gestão</div><div><b style="font-size:18px">'+todas.length+'</b> total na gestão</div></div></div>'
     +'<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">'
@@ -6150,7 +6161,7 @@ function gestEmail(k){ var L=(GEST_GR[k]||[]).filter(function(o){ return !o.fila
     +'<div style="font-size:12.5px;color:var(--muted);margin-bottom:4px">Assunto</div>'
     +'<div style="display:flex;gap:8px;margin-bottom:12px"><input id="gmAssunto" value="'+uEsc(assunto)+'" style="flex:1;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 10px;font-size:14px"><button class="ubtn" id="gmCopAss">Copiar assunto</button></div>'
     +'<div style="font-size:12.5px;color:var(--muted);margin-bottom:4px">Mensagem (dá para editar aqui antes de copiar)</div>'
-    +'<div id="gmCorpo" contenteditable="true" style="background:#fff;border-radius:10px;padding:16px 18px;max-height:56vh;overflow:auto;outline:none">'+_gestEmailHtml(k,L)+'</div>'
+    +'<div id="gmCorpo" contenteditable="true" style="background:#fff;border-radius:10px;padding:16px 18px;max-height:56vh;overflow:auto">'+_gestEmailHtml(k,L)+'</div>'
     +'<div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap"><button class="ubtn btnOk" id="gmCopiar">📋 Copiar e-mail</button><span id="gmSt" style="font-size:13px;color:var(--muted)">Depois, no Gmail: Escrever → cole o assunto e a mensagem (Ctrl+V).</span></div></div>';
   document.body.appendChild(ov);
   var fechar=function(){ ov.remove(); document.removeEventListener('keydown',esc); }, esc=function(ev){ if(ev.key==='Escape') fechar(); };
@@ -6235,9 +6246,9 @@ function sideRender(){
   var item=function(k){ return '<button type="button" class="sideItem'+(SIDE.ativo===k?' on':'')+'" data-k="'+k+'">'+(SIDE_ICO[k]||'')+'<span>'+(k==='inicio'?'Início':SIDE_NOME[k]||(MODMETA[k]&&MODMETA[k].name)||k)+'</span><span class="sideAl">'+alerta(k)+'</span></button>'
     +(SIDE.ativo===k&&SIDE_SUB[k]?'<div class="sideSub" data-sub="'+k+'"></div>':''); };
   var nm=(current&&current.name)||currentUserKey||'', ini=nm.split(/\s+/).map(function(x){ return x.charAt(0); }).join('').slice(0,2).toUpperCase()||'?';
-  sb.innerHTML='<div class="sideBrand"><span class="logo-dash">Dash<sup>&reg;</sup></span><button type="button" class="sideRec" title="Recolher o menu (mais espaço para o painel)">«</button></div>'
+  sb.innerHTML='<div class="sideBrand"><span class="logo-dash">Dash<sup>&reg;</sup></span><button type="button" class="sideRec" title="Recolher o menu (mais espaço para o painel)" aria-label="Recolher o menu (mais espaço para o painel)">«</button></div>'
     +'<div class="sideList">'+item('inicio')+lista.map(item).join('')+'</div>'
-    +'<div class="sideFoot">'+(temCfg?item('usuarios'):'')+'<button type="button" class="sideAtu" title="Busca os dados que alguém acabou de publicar, sem sair do painel">'+atuTexto()+'</button><div class="sideUser"><span class="sideAv">'+uEsc(ini)+'</span><span class="sideNm">'+uEsc(nm)+'</span><button type="button" class="sideCfg" title="Configurações (aparência clara ou escura)">⚙</button><button type="button" class="sideSair" title="Sair do painel">Sair</button></div></div>';
+    +'<div class="sideFoot">'+(temCfg?item('usuarios'):'')+'<button type="button" class="sideAtu" title="Busca os dados que alguém acabou de publicar, sem sair do painel">'+atuTexto()+'</button><div class="sideUser"><span class="sideAv">'+uEsc(ini)+'</span><span class="sideNm">'+uEsc(nm)+'</span><button type="button" class="sideCfg" title="Configurações (aparência clara ou escura)" aria-label="Configurações (aparência clara ou escura)">⚙</button><button type="button" class="sideSair" title="Sair do painel">Sair</button></div></div>';
   var slot=sb.querySelector('.sideSub'); if(slot){ var sub=$(SIDE_SUB[SIDE.ativo]); if(sub) slot.appendChild(sub); }
   sb.querySelectorAll('.sideItem').forEach(function(b){ b.onclick=function(){ var k=b.getAttribute('data-k'); sideClose(); if(k==='inicio') showModules(); else openModule(k); }; });
   if(slot) slot.addEventListener('click',function(e){ if(e.target.closest('button')) setTimeout(sideClose,50); });
@@ -7975,7 +7986,7 @@ function kbDifalEmail(iso){ var old=$('difMailBox'); if(old) old.remove(); if(_c
     +'<div style="font-size:12.5px;color:var(--muted);margin-bottom:4px">Assunto</div>'
     +'<div style="display:flex;gap:8px;margin-bottom:12px"><input id="dmAssunto" value="'+uEsc(assunto)+'" style="flex:1;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 10px;font-size:14px"><button class="ubtn" id="dmCopAss">Copiar assunto</button></div>'
     +'<div style="font-size:12.5px;color:var(--muted);margin-bottom:4px">Mensagem (dá para editar aqui antes de copiar)</div>'
-    +'<div id="dmCorpo" contenteditable="true" style="background:#fff;border-radius:10px;padding:16px 18px;max-height:56vh;overflow:auto;outline:none">'+_kbDifalHtml(L,iso)+'</div>'
+    +'<div id="dmCorpo" contenteditable="true" style="background:#fff;border-radius:10px;padding:16px 18px;max-height:56vh;overflow:auto">'+_kbDifalHtml(L,iso)+'</div>'
     +(L.length?'<div style="font-size:12px;color:var(--muted);margin-top:6px">Pedidos: '+L.map(function(o){ return '#'+uEsc(o.n)+(o.cli?' '+uEsc(o.cli):''); }).join(' · ')+'</div>':'')
     +'<div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap"><button class="ubtn btnOk" id="dmCopiar">📋 Copiar e-mail</button><span id="dmSt" style="font-size:13px;color:var(--muted)">Depois, no Gmail: Escrever → para a Ana do financeiro → cole o assunto e a mensagem (Ctrl+V).</span></div></div>';
   document.body.appendChild(ov);
@@ -8002,8 +8013,8 @@ function kbQuem(area,n,cb,forcar){ if(!kbPodeMover()){ cb(); return; }
   var desenha=function(){ var L=kbPessoas();
     z.innerHTML='<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;max-width:460px;width:100%;padding:18px 20px">'
       +'<div style="font-size:12px;color:var(--muted)">Pedido #'+uEsc(n)+'</div><div style="font-size:19px;font-weight:650;color:var(--ink);margin-bottom:12px">Quem está fazendo '+nomeA+'?</div>'
-      +'<div style="display:flex;flex-direction:column;gap:8px">'+L.map(function(p){ if(editar) return '<div style="display:flex;gap:6px"><input class="kbQi" data-p="'+uEsc(p)+'" value="'+uEsc(p)+'" style="flex:1;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:10px 12px;font-size:15px"><button class="ubtn kbQx" data-p="'+uEsc(p)+'" title="Tirar da lista" style="padding:8px 12px;color:var(--danger)">✕</button></div>';
-        return '<div style="display:flex;gap:6px"><button class="ubtn kbQp" data-p="'+uEsc(p)+'" style="flex:1;text-align:left;padding:11px 14px;font-size:15px;'+(p===ult?'border-color:var(--f-green);':'')+'">'+uEsc(p)+(p===ult?' <span style="color:var(--muted);font-size:12px">· última vez</span>':'')+'</button>'+(editar?'<button class="ubtn kbQx" data-p="'+uEsc(p)+'" title="Tirar da lista" style="padding:8px 12px;color:var(--danger)">✕</button>':'')+'</div>'; }).join('')+'</div>'
+      +'<div style="display:flex;flex-direction:column;gap:8px">'+L.map(function(p){ if(editar) return '<div style="display:flex;gap:6px"><input class="kbQi" data-p="'+uEsc(p)+'" value="'+uEsc(p)+'" style="flex:1;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:10px 12px;font-size:15px"><button class="ubtn kbQx" data-p="'+uEsc(p)+'" title="Tirar da lista" aria-label="Tirar da lista" style="padding:8px 12px;color:var(--danger)">✕</button></div>';
+        return '<div style="display:flex;gap:6px"><button class="ubtn kbQp" data-p="'+uEsc(p)+'" style="flex:1;text-align:left;padding:11px 14px;font-size:15px;'+(p===ult?'border-color:var(--f-green);':'')+'">'+uEsc(p)+(p===ult?' <span style="color:var(--muted);font-size:12px">· última vez</span>':'')+'</button>'+(editar?'<button class="ubtn kbQx" data-p="'+uEsc(p)+'" title="Tirar da lista" aria-label="Tirar da lista" style="padding:8px 12px;color:var(--danger)">✕</button>':'')+'</div>'; }).join('')+'</div>'
       +'<div style="display:flex;gap:8px;margin-top:12px"><input id="kbQnovo" placeholder="Outra pessoa (nome)" style="flex:1;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 10px;font-size:14px"><button class="ubtn" id="kbQadd" style="padding:8px 12px">+ Incluir</button></div>'
       +'<div style="display:flex;gap:10px;margin-top:12px;align-items:center"><button class="ubtn" id="kbQcanc" style="padding:8px 14px">Cancelar</button><button class="linkbtn" id="kbQed" style="margin-left:auto;font-size:12.5px">'+(editar?'✓ Salvar nomes':'Editar a lista')+'</button></div>'
       +(editar?'<div style="font-size:12px;color:var(--muted);margin-top:8px">Corrija o nome no campo e clique em <b>Salvar nomes</b>. O ✕ tira a pessoa da lista.</div>':'')
@@ -8174,7 +8185,7 @@ function verRender(){ var o=$('verApp'); if(!o) return; var tv=VER_MODO.modo==='
     +'<select id="verRep" style="'+sel+'"><option value="">Vendedor: todos</option>'+reps.map(function(r){ return '<option'+(F.rep===r?' selected':'')+'>'+uEsc(r)+'</option>'; }).join('')+'</select>'
     +'<select id="verCol" style="'+sel+'"><option value="">Situação: todas</option>'+cols.map(function(c){ return '<option value="'+c[0]+'"'+(F.col===c[0]?' selected':'')+'>'+c[1]+'</option>'; }).join('')+'</select>'
     +'<label style="display:flex;gap:6px;align-items:center;font-size:13.5px"><input type="checkbox" id="verAtr"'+(F.atr?' checked':'')+'> Só atrasados</label>'
-    +'<span style="display:flex;gap:6px;align-items:center;font-size:13.5px">Enviado de <input type="date" id="verSde" value="'+uEsc(F.sde||'')+'" style="'+sel+';padding:6px 8px"> até <input type="date" id="verSate" value="'+uEsc(F.sate||'')+'" style="'+sel+';padding:6px 8px">'+((F.sde||F.sate)?'<button class="ubtn" id="verSx" title="Tirar o filtro de data de envio" style="padding:6px 9px;font-size:12px">✕</button>':'')+'</span></div>';
+    +'<span style="display:flex;gap:6px;align-items:center;font-size:13.5px">Enviado de <input type="date" id="verSde" value="'+uEsc(F.sde||'')+'" style="'+sel+';padding:6px 8px"> até <input type="date" id="verSate" value="'+uEsc(F.sate||'')+'" style="'+sel+';padding:6px 8px">'+((F.sde||F.sate)?'<button class="ubtn" id="verSx" title="Tirar o filtro de data de envio" aria-label="Tirar o filtro de data de envio" style="padding:6px 9px;font-size:12px">✕</button>':'')+'</span></div>';
   var on=Object.keys(d.online||{}).filter(function(k){ return Date.now()-d.online[k]<15*60000; });
   var tira=tv?'<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;padding:12px 26px;border-bottom:1px solid var(--line);font-size:15px">'
       +'<div><span style="color:var(--muted)">On-line agora:</span> '+(on.length?on.map(function(n){ return '<b style="color:#4ecb8f">● '+uEsc(n)+'</b>'; }).join(' '):'<span style="color:var(--muted)">ninguém com o Kanban aberto</span>')+'</div>'
@@ -8188,15 +8199,15 @@ function verRender(){ var o=$('verApp'); if(!o) return; var tv=VER_MODO.modo==='
       +ag.map(function(a){ return '<span style="font-size:12.5px;background:rgba(245,165,36,.12);border:1px solid rgba(245,165,36,.5);border-radius:7px;padding:3px 8px">'+(a.area==='fat'?'🧾':'📦')+' <b>'+uEsc(a.pessoa)+'</b> #'+uEsc(a.n)+' <span style="color:var(--muted)">'+mm2(Date.now()-a.ts)+'</span></span>'; }).join('')+'</span>'
       +'<span style="font-size:14px;color:var(--muted)">'+dds+'</span><b style="font-size:26px;font-variant-numeric:tabular-nums">'+hm(Date.now())+'</b>'
       +'<span style="font-size:11.5px;color:var(--muted);line-height:1.2;text-align:right">dados<br><b style="color:var(--ink)">'+(d.ts?hm(d.ts):'—')+'</b></span>'
-      +'<button class="ubtn" id="verAtu" title="Atualizar agora" style="padding:5px 9px;font-size:14px"'+(VER.buscando?' disabled':'')+'>'+(VER.buscando?'⏳':'↻')+'</button>'
-      +'<button class="ubtn" id="verFull" title="Tela cheia" style="padding:5px 9px;font-size:14px">⛶</button></div>'
+      +'<button class="ubtn" id="verAtu" title="Atualizar agora" aria-label="Atualizar agora" style="padding:5px 9px;font-size:14px"'+(VER.buscando?' disabled':'')+'>'+(VER.buscando?'⏳':'↻')+'</button>'
+      +'<button class="ubtn" id="verFull" title="Tela cheia" aria-label="Tela cheia" style="padding:5px 9px;font-size:14px">⛶</button></div>'
       +'<div style="display:flex;align-items:center;gap:10px;flex-wrap:nowrap;white-space:nowrap;padding:0 20px 7px;border-bottom:1px solid var(--line);overflow:hidden"><span style="font-size:12px;color:var(--muted)">Filtros:</span>'
       +(function(){ var A=d.ped.filter(function(p){ return p.f!=='env'; }), A2=A.filter(function(p){ return p.f!=='ret'; }), cnt={atr:A2.filter(function(p){ var e=dt(p.ent); return e&&e<hoje; }).length, prz:A2.filter(function(p){ var e=dt(p.ent); return e&&e>=hoje&&e-hoje<=3*864e5; }).length, pe:A.filter(function(p){ return p.pe; }).length, prd:A.filter(function(p){ return !p.pe; }).length, semNf:A.filter(function(p){ return !p.nf; }).length};
         var ch=function(k,t,cor){ var on=!!F[k]; return '<button class="verChip" data-k="'+k+'" style="cursor:pointer;font-family:inherit;font-size:12.5px;font-weight:600;border-radius:999px;padding:4px 10px;border:1px solid '+(on?cor:'var(--line)')+';background:'+(on?cor+'33':'transparent')+';color:'+(on?'var(--ink)':'var(--muted)')+'">'+t+' <b style="color:'+cor+'">'+cnt[k]+'</b></button>'; };
         var algum=F.atr||F.prd||F.pe||F.semNf;
         return '<span style="display:flex;gap:5px;align-items:center;flex-shrink:0">'+ch('atr','⚠ Atrasados','#e5484d')+ch('prd','🏭 Produção','#a58cf0')+ch('pe','⚡ Pronta entrega','#5aa0d0')+ch('semNf','🧾 Sem NF','#d99a52')
-          +(algum?'<button class="verChip" data-k="_limpa" title="Tirar os filtros" style="cursor:pointer;font-family:inherit;font-size:12px;border-radius:999px;padding:4px 8px;border:1px solid var(--line);background:transparent;color:var(--muted)">✕</button>':'')+'</span>'; })()
-      +'<span style="flex:1"></span><span style="display:flex;gap:4px;align-items:center"><input id="verQ" type="search" placeholder="🔎 Buscar" value="'+uEsc(F.q)+'" style="'+sel+';width:170px;font-size:13px;padding:5px 9px">'+(F.q?'<button class="ubtn" id="verQx" title="Limpar" style="padding:4px 8px;font-size:12px">✕</button>':'')+'</span>'
+          +(algum?'<button class="verChip" data-k="_limpa" title="Tirar os filtros" aria-label="Tirar os filtros" style="cursor:pointer;font-family:inherit;font-size:12px;border-radius:999px;padding:4px 8px;border:1px solid var(--line);background:transparent;color:var(--muted)">✕</button>':'')+'</span>'; })()
+      +'<span style="flex:1"></span><span style="display:flex;gap:4px;align-items:center"><input id="verQ" type="search" placeholder="🔎 Buscar" value="'+uEsc(F.q)+'" style="'+sel+';width:170px;font-size:13px;padding:5px 9px">'+(F.q?'<button class="ubtn" id="verQx" title="Limpar" aria-label="Limpar" style="padding:4px 8px;font-size:12px">✕</button>':'')+'</span>'
       +'</div>';
     tira=''; }
   var tot='';
@@ -9226,7 +9237,7 @@ var AJ_LIGADA=false; // ajuda do painel desligada por enquanto (o código fica; 
    Aqui o painel abre o Kanban, lê a pasta da pessoa (a mesma do "Atualizar pela pasta") e publica para todos o que estiver mais novo que a publicação. */
 var AUTO_DIR=null, AUTO_KB=(function(){ try{ return new URLSearchParams(location.search).get('auto')==='kanban'; }catch(e){ return false; } })();
 function autoKbBarra(html,cor,botao){ var b=$('autoKbBar'); if(!b){ b=document.createElement('div'); b.id='autoKbBar'; b.style.cssText='position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:99999;background:var(--surface2,#222);color:var(--ink,#fff);border:2px solid var(--line,#555);border-radius:12px;padding:12px 16px;font-size:15px;line-height:1.45;width:min(92vw,720px);box-shadow:0 8px 30px rgba(0,0,0,.35)'; document.body.appendChild(b); }
-  b.style.borderColor=cor||'var(--line,#555)'; b.innerHTML='<div style="display:flex;gap:12px;align-items:center"><div style="flex:1">🤖 '+html+'</div>'+(botao?'<button class="apply-btn" id="autoKbBtn" style="padding:8px 14px;font-size:15px;white-space:nowrap">'+botao+'</button>':'')+'<button id="autoKbX" style="background:none;border:0;color:inherit;font-size:18px;cursor:pointer" title="Fechar">✕</button></div>';
+  b.style.borderColor=cor||'var(--line,#555)'; b.innerHTML='<div style="display:flex;gap:12px;align-items:center"><div style="flex:1">🤖 '+html+'</div>'+(botao?'<button class="apply-btn" id="autoKbBtn" style="padding:8px 14px;font-size:15px;white-space:nowrap">'+botao+'</button>':'')+'<button id="autoKbX" style="background:none;border:0;color:inherit;font-size:18px;cursor:pointer" title="Fechar" aria-label="Fechar">✕</button></div>';
   $('autoKbX').onclick=function(){ b.remove(); }; return $('autoKbBtn'); }
 function _autoKbEspera(ms){ return new Promise(function(ok){ setTimeout(ok,ms); }); }
 async function autoKanban(){
