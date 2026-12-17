@@ -4333,69 +4333,6 @@ function exportComprasPdfXlsx(){ var R=computeComprasPdf(); ensureXLSX(function(
     var s2=[['Referência','Cor','Tamanho','Falta comprar']]; Object.keys(R.falta).sort().forEach(function(k){ var p=k.split('|'); s2.push([p[0],p[1],p[2],R.falta[k]]); });
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(s1),'OPs comprado pronto'); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(s2),'Falta comprar');
     XLSX.writeFile(wb,'Compras.xlsx'); }, function(){ alert('O leitor de Excel não carregou. Confira a internet e tente de novo.'); }); }
-// ---------- Estoque mínimo dos comprados prontos (17/12/2026). Regra completa em "Estoque mínimo\Regras de estoque mínimo.md" (fora do repositório) ----------
-// Cobertura de 99% no prazo do fornecedor, base de 24 meses, sem os pedidos fora da curva. Grade PP..EXGG.
-// m = mínimo (ano todo) · a = ponto de pedido de 1º/abr a 15/mai (inverno, só lã) · w = meta de inverno (compra até o início de fevereiro, só lã)
-var EM_TAMS=['PP','P','M','G','GG','EG','EGG','EXGG'];
-var EM_MIN={
-  'CAF0001|AZ007':{p:35,m:[2,3,4,4,2,3,2,2],a:[2,3,6,5,3,3,2,2],w:[3,7,12,10,6,6,2,2]},
-  'CAF0001|CZ013':{p:35,m:[2,2,2,2,2,2,2,2],a:[2,3,3,3,2,2,2,2],w:[2,6,6,7,3,2,3,2]},
-  'CAF0001|PT001':{p:35,m:[2,2,4,4,2,2,2,2],a:[2,2,5,5,2,3,2,2],w:[3,5,11,11,3,5,4,3]},
-  'CAM0001|PT001':{p:35,m:[0,2,2,2,2,2,0,2],a:[0,2,2,2,3,2,0,2],w:[0,2,5,5,7,2,0,2]},
-  'SNM0001|AZ007':{p:35,m:[0,3,7,4,4,2,2,2],a:[0,3,10,5,5,2,2,2],w:[0,6,21,10,10,4,2,2]},
-  'SNM0001|CZ013':{p:35,m:[2,2,3,4,3,2,0,0],a:[2,3,4,5,5,2,0,0],w:[2,4,7,11,10,4,0,0]},
-  'SNM0001|PT001':{p:35,m:[2,2,3,4,3,3,2,2],a:[2,3,4,6,4,3,2,2],w:[2,5,8,12,8,7,2,4]},
-  'SNF0001|AZ007':{p:35,m:[2,4,5,5,2,2,2,2],a:[2,6,6,6,2,2,2,2],w:[4,12,14,13,3,3,2,2]},
-  'SNF0001|CZ013':{p:35,m:[2,4,5,4,2,2,2,2],a:[2,5,7,5,3,3,2,2],w:[2,11,14,10,6,4,2,2]},
-  'SNF0001|PT001':{p:35,m:[2,5,5,3,2,2,2,0],a:[3,6,7,4,3,2,2,0],w:[5,13,16,7,4,2,2,0]},
-  'CAF0011|PT001':{p:35,m:[2,0,2,2,2,2,2,2],a:[2,0,2,2,2,2,2,2],w:[2,0,4,4,3,2,2,2]},
-  'CMM0318|AZ007':{p:20,m:[1,2,10,9,6,3,1,2]},
-  'CMM0318|BR001':{p:20,m:[0,2,4,3,3,2,1,0]},
-  'CMM0318|CZ007':{p:20,m:[0,2,10,6,6,2,2,1]},
-  'CMM0318|PT001':{p:20,m:[1,2,7,6,4,3,2,1]},
-  'BLF0077|AZ007':{p:20,m:[2,5,5,6,2,2,2,1]},
-  'BLF0077|BR001':{p:20,m:[2,3,6,3,2,1,0,0]},
-  'BLF0077|CZ007':{p:20,m:[2,4,3,3,3,0,0,1]},
-  'BLF0077|PT001':{p:20,m:[2,3,3,2,2,1,1,1]},
-  'BLU0001|BR001':{p:5,m:[3,12,22,13,6,7,2,0]},
-  'BLU0001|PT001':{p:5,m:[1,6,11,11,8,1,2,0]}
-};
-function _emBase(ref){ ref=String(ref||''); return /^PE/.test(ref)&&!EM_MIN[ref.split('|')[0]]?ref.slice(2):ref; }
-function emRegua(d){ d=d||new Date(); var m=d.getMonth()+1, dd=d.getDate(); return (m===4||(m===5&&dd<=15))?'a':'m'; }
-function emCompraInverno(d){ d=d||new Date(); var m=d.getMonth()+1; return m===1||(m===2&&d.getDate()<=10); }
-function emGrade(k,reg){ var e=EM_MIN[k]; if(!e) return null; return (reg==='a'&&e.a)?e.a:e.m; }
-// soma o estoque do próprio código, da versão PE (site) e dos códigos do mesmo produto físico
-function _emTem(pool,ref,cor,t){ var rs=refEquiv(ref); if(rs.indexOf('PE'+ref)<0) rs=rs.concat(['PE'+ref]); var s=0; rs.forEach(function(r){ s+=pool[r+'|'+cor+'|'+t]||0; }); return s; }
-// pedido grande (regra de 17/12/2026): algum tamanho da OP pede tanto quanto o mínimo daquele tamanho ou mais (zera o mínimo)
-function emPedidoGrande(o){ var hits=[], reg=emRegua(); (o.cores||[]).forEach(function(c){ var g=emGrade(_emBase(o.ref)+'|'+c.cor,reg); if(!g) return;
-  c.tams.forEach(function(t){ var i=EM_TAMS.indexOf(t), mn=i>=0?g[i]:0; if(mn>0&&c.lin[t].nec>=mn) hits.push(c.cor+' '+t+' ('+c.lin[t].nec+' ≥ mín. '+mn+')'); }); }); return hits; }
-// R.pool = estoque que sobra depois de separar as OPs da programação; est = estoque cheio (antes das OPs)
-function computeEstMin(R){ var est=window.__PROG_ESTOQUE||{}, antes={}, reg=emRegua(), inv=emCompraInverno(), out=[], winv=[];
-  Object.keys(est).forEach(function(k){ Object.keys(est[k]).forEach(function(t){ antes[k+'|'+t]=(antes[k+'|'+t]||0)+est[k][t]; }); });
-  Object.keys(EM_MIN).forEach(function(k){ var p=k.split('|'), ref=p[0], cor=p[1], e=EM_MIN[k], g=emGrade(k,reg), lin={}, rep=0, ja=false, wr=0, wl={};
-    EM_TAMS.forEach(function(t,i){ var mn=g[i], dep=_emTem(R.pool||{},ref,cor,t), ant=_emTem(antes,ref,cor,t), r=Math.max(0,mn-dep);
-      lin[t]={min:mn,ant:ant,dep:dep,rep:r}; rep+=r; if(mn>ant) ja=true;
-      if(inv&&e.w){ var x=Math.max(0,e.w[i]-dep); wl[t]={meta:e.w[i],dep:dep,rep:x}; wr+=x; } });
-    if(rep>0) out.push({ref:ref,cor:cor,prazo:e.p,lin:lin,rep:rep,ja:ja});
-    if(wr>0) winv.push({ref:ref,cor:cor,lin:wl,rep:wr}); });
-  return {reg:reg,itens:out,inverno:winv,inv:inv}; }
-function emHTML(R){ var M=computeEstMin(R), VERM='#e5484d', tot=M.itens.reduce(function(s,x){ return s+x.rep; },0);
-  var th='padding:4px 7px;text-align:right;font-weight:600;color:var(--muted);border-bottom:1px solid var(--line)', td='padding:4px 7px;text-align:right;border-bottom:1px solid var(--line)';
-  var grade=function(it,rows){ var cols=EM_TAMS.filter(function(t){ return rows.some(function(r){ return it.lin[t][r[1]]; }); });
-    return '<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:12.5px;min-width:300px"><tr><th style="'+th+';text-align:left">Tamanho</th>'+cols.map(function(t){ return '<th style="'+th+'">'+t+'</th>'; }).join('')+'<th style="'+th+'">Total</th></tr>'
-      +rows.map(function(r){ var s=0; return '<tr><td style="'+td+';text-align:left;color:var(--muted)">'+r[0]+'</td>'+cols.map(function(t){ var v=it.lin[t][r[1]]; s+=v; return '<td style="'+td+';color:'+(v?r[2]:'var(--muted)')+(r[3]&&v?';font-weight:700':'')+'">'+(v||'—')+'</td>'; }).join('')+'<td style="'+td+';font-weight:600">'+(s||'—')+'</td></tr>'; }).join('')+'</table></div>'; };
-  var h='<h3 style="color:var(--ink);font-weight:600;margin:22px 0 6px;font-size:16px">Estoque mínimo</h3>'
-    +'<p style="color:var(--muted);margin:0 0 10px;font-size:13px">Estoque que sobra depois de separar as OPs desta programação × estoque mínimo dos comprados prontos. Régua de hoje: <b style="color:var(--ink)">'+(M.reg==='a'?'inverno (1º/abr a 15/mai, 1,3 × o mínimo na lã)':'mínimo do ano')+'</b>.</p>';
-  if(!M.itens.length) h+='<div style="border:1px solid var(--line);border-radius:10px;padding:10px 14px;color:var(--f-green);font-size:13.5px">✓ Todas as cores com mínimo estão acima do mínimo, mesmo depois das OPs.</div>';
-  else{ h+='<div style="border:1px solid rgba(229,72,77,.5);border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13.5px;color:'+VERM+'"><b>'+M.itens.length+' cor'+(M.itens.length>1?'es':'')+' abaixo do mínimo</b> · repor '+tot.toLocaleString('pt-BR')+' peças</div>';
-    M.itens.forEach(function(it){ h+='<div style="background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:8px">'
-      +'<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:4px"><b style="color:var(--ink)">'+uEsc(it.ref)+' · '+uEsc(it.cor)+'</b><span style="color:var(--muted);font-size:12.5px">prazo '+it.prazo+' dias úteis</span>'
-      +'<span style="margin-left:auto;font-size:12px;font-weight:600;padding:2px 10px;border-radius:20px;color:'+VERM+';background:rgba(229,72,77,.12)">'+(it.ja?'Já estava abaixo antes das OPs':'Fica abaixo por causa das OPs')+'</span></div>'
-      +grade(it,[['Mínimo','min','var(--ink)'],['Estoque hoje','ant','var(--ink)'],['Depois das OPs','dep','var(--f-green)'],['Repor','rep',VERM,1]])+'</div>'; }); }
-  if(M.inv&&M.inverno.length){ var ti=M.inverno.reduce(function(s,x){ return s+x.rep; },0);
-    h+='<h3 style="color:var(--ink);font-weight:600;margin:18px 0 6px;font-size:15px">❄️ Compra de inverno (lã) — fazer até o início de fevereiro</h3><p style="color:var(--muted);margin:0 0 8px;font-size:13px">Para chegar em 1º de abril com a meta de inverno (2,5 × o mínimo). Faltam '+ti.toLocaleString('pt-BR')+' peças.</p>';
-    M.inverno.forEach(function(it){ h+='<div style="background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:8px"><b style="color:var(--ink)">'+uEsc(it.ref)+' · '+uEsc(it.cor)+'</b>'+grade(it,[['Meta','meta','var(--ink)'],['Depois das OPs','dep','var(--f-green)'],['Comprar','rep',VERM,1]])+'</div>'; }); }
-  return h; }
 function cpAbas(on){ var nv=lcNovidades().map(function(x){ return x.r.id; }).filter(function(v,i,a){ return a.indexOf(v)===i; }).length, ab=[['inputs','Inputs'],['lista','Lista de compras'+(nv&&on!=='lista'?' <span style="background:var(--accent);color:#fff;border-radius:20px;padding:1px 8px;font-size:11.5px;margin-left:4px">'+nv+' novidade'+(nv>1?'s':'')+'</span>':'')]];
   return '<div style="display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 14px">'+ab.map(function(a){ var at=a[0]===on;
     return '<button class="cpAba" data-aba="'+a[0]+'" style="padding:8px 16px;border:none;border-bottom:3px solid '+(at?'var(--accent)':'transparent')+';background:none;cursor:pointer;font-size:14px;font-weight:'+(at?'700':'500')+';color:'+(at?'var(--ink)':'var(--muted)')+'">'+a[1]+'</button>'; }).join('')+'</div>'; }
@@ -4439,9 +4376,8 @@ function renderCompras(){
         +'<div style="background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:92px"><div style="font-size:11px;color:var(--muted)">Falta comprar</div><div style="font-size:20px;font-weight:700;color:'+(T.falta?VERM:'var(--f-green)')+'">'+nf(T.falta)+'</div></div>'
         +(temEst&&T.est>0?'<button id="cpExped" class="ubtn btnOk" style="align-self:center;margin-left:auto">📦 Pedir separação à expedição</button>':'')+'<button id="cpXlsx" class="ubtn" style="align-self:center;'+(temEst&&T.est>0?'':'margin-left:auto')+'">⬇ Baixar Excel</button></div>';
       var th='padding:5px 8px;text-align:right;font-weight:600;color:var(--muted);border-bottom:1px solid var(--line)', td='padding:5px 8px;text-align:right;border-bottom:1px solid var(--line)';
-      R.ops.forEach(function(o){ var ok=!o.tot.falta, pg=emPedidoGrande(o);
+      R.ops.forEach(function(o){ var ok=!o.tot.falta;
         h+='<div style="background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px">'
-          +(pg.length?'<div style="font-size:12.5px;color:#b8860b;background:rgba(224,150,45,.12);border-radius:8px;padding:4px 10px;margin-bottom:6px">⚠️ <b>Pedido grande</b>: zera o estoque mínimo ('+uEsc(pg.join(', '))+'). Pela regra, compra à parte, exclusiva para este cliente.</div>':'')
           +'<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px"><b style="color:var(--ink);font-size:15px">OP '+uEsc(o.op)+'</b><span style="color:var(--ink)">'+uEsc(o.ref)+' · '+uEsc(o.desc)+'</span>'
           +'<span style="color:var(--muted);font-size:12.5px">Pedido '+uEsc(o.pedidos.join(', ')||'—')+(o.prev?' · entrega '+uEsc(o.prev.slice(0,5)):'')+'</span>'
           +'<span style="margin-left:auto;font-size:12.5px;font-weight:600;padding:2px 10px;border-radius:20px;'+(ok?'color:var(--f-green);background:rgba(61,190,120,.12)':'color:'+VERM+';background:rgba(229,72,77,.12)')+'">'+(o.semGrade?'Sem grade':ok?'Tudo no estoque':(o.tot.falta===1?'Falta 1 peça':'Faltam '+nf(o.tot.falta)+' peças'))+'</span></div>';
@@ -4459,7 +4395,6 @@ function renderCompras(){
       if(p2ok) h+='<div id="cpProp">'+lcPropostasHTML(R)+'</div>';
     }
     if(p2ok) h+='<div id="cpAtende">'+lcAtendeHTML(R)+'</div>';
-    if(p2ok) h+='<div id="cpEstMin">'+emHTML(R)+'</div>';
   }
   host.innerHTML=h+'</div>'; cpAbasBind(); if(ops.length&&!semGr&&p2ok) lcPropostasBind(R);
   var b=$('cpXlsx'); if(b) b.onclick=exportComprasPdfXlsx; var bx=$('cpExped'); if(bx) bx.onclick=cpExpedicao;
