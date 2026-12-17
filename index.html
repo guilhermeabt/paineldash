@@ -2667,6 +2667,8 @@ function _userSlotList(u){
   // Programação (Compras e Faltando tecido): as listas compartilhadas usam a chave do Kanban (controle) — quem tem Programação precisa dela (Micheli, 15/12/2026)
   if(m.indexOf('producao')>=0&&l.indexOf('controle')<0) l.push('controle');
   // Programação › OPs paradas (17/12/2026): lê o 01 · Ops com Pedidos e o 10 · OPs em aberto publicados
+  // Compras › Pedido ao fornecedor (17/12/2026): lê o 18 · Estoque Pronta Entrega publicado
+  if(m.indexOf('producao')>=0&&l.indexOf('estoque_pe')<0) l.push('estoque_pe');
   if(m.indexOf('producao')>=0) ['ops','ops_aberto'].forEach(function(k){ if(l.indexOf(k)<0) l.push(k); });
   return l;
 }
@@ -4333,7 +4335,140 @@ function exportComprasPdfXlsx(){ var R=computeComprasPdf(); ensureXLSX(function(
     var s2=[['Referência','Cor','Tamanho','Falta comprar']]; Object.keys(R.falta).sort().forEach(function(k){ var p=k.split('|'); s2.push([p[0],p[1],p[2],R.falta[k]]); });
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(s1),'OPs comprado pronto'); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(s2),'Falta comprar');
     XLSX.writeFile(wb,'Compras.xlsx'); }, function(){ alert('O leitor de Excel não carregou. Confira a internet e tente de novo.'); }); }
-function cpAbas(on){ var nv=lcNovidades().map(function(x){ return x.r.id; }).filter(function(v,i,a){ return a.indexOf(v)===i; }).length, ab=[['inputs','Inputs'],['lista','Lista de compras'+(nv&&on!=='lista'?' <span style="background:var(--accent);color:#fff;border-radius:20px;padding:1px 8px;font-size:11.5px;margin-left:4px">'+nv+' novidade'+(nv>1?'s':'')+'</span>':'')]];
+// ---------- Compras › Pedido ao fornecedor (17/12/2026): a aba da Micheli ----------
+// Sugere o que a Micheli pede a cada fornecedor: o que está em aberto na Lista de compras + a reposição do estoque mínimo.
+// Pedido grande (algum tamanho da linha pede o mínimo daquele tamanho ou mais, ou seja, zera o mínimo) sai em pedido à parte, exclusivo do cliente.
+// Regra completa em "Estoque mínimo\Regras de estoque mínimo.md" (fora do repositório).
+// m = mínimo do ano · a = ponto de pedido de 1º/abr a 15/mai (só lã) · w = meta de inverno, compra de 1º/jan a 10/fev (só lã)
+var EM_TAMS=['PP','P','M','G','GG','EG','EGG','EXGG'];
+var EM_MIN={
+  'CAF0001|AZ007':{m:[2,3,4,4,2,3,2,2],a:[2,3,6,5,3,3,2,2],w:[3,7,12,10,6,6,2,2]},
+  'CAF0001|CZ013':{m:[2,2,2,2,2,2,2,2],a:[2,3,3,3,2,2,2,2],w:[2,6,6,7,3,2,3,2]},
+  'CAF0001|PT001':{m:[2,2,4,4,2,2,2,2],a:[2,2,5,5,2,3,2,2],w:[3,5,11,11,3,5,4,3]},
+  'CAM0001|PT001':{m:[0,2,2,2,2,2,0,2],a:[0,2,2,2,3,2,0,2],w:[0,2,5,5,7,2,0,2]},
+  'SNM0001|AZ007':{m:[0,3,7,4,4,2,2,2],a:[0,3,10,5,5,2,2,2],w:[0,6,21,10,10,4,2,2]},
+  'SNM0001|CZ013':{m:[2,2,3,4,3,2,0,0],a:[2,3,4,5,5,2,0,0],w:[2,4,7,11,10,4,0,0]},
+  'SNM0001|PT001':{m:[2,2,3,4,3,3,2,2],a:[2,3,4,6,4,3,2,2],w:[2,5,8,12,8,7,2,4]},
+  'SNF0001|AZ007':{m:[2,4,5,5,2,2,2,2],a:[2,6,6,6,2,2,2,2],w:[4,12,14,13,3,3,2,2]},
+  'SNF0001|CZ013':{m:[2,4,5,4,2,2,2,2],a:[2,5,7,5,3,3,2,2],w:[2,11,14,10,6,4,2,2]},
+  'SNF0001|PT001':{m:[2,5,5,3,2,2,2,0],a:[3,6,7,4,3,2,2,0],w:[5,13,16,7,4,2,2,0]},
+  'CAF0011|PT001':{m:[2,0,2,2,2,2,2,2],a:[2,0,2,2,2,2,2,2],w:[2,0,4,4,3,2,2,2]},
+  'CMM0318|AZ007':{m:[1,2,10,9,6,3,1,2]},
+  'CMM0318|BR001':{m:[0,2,4,3,3,2,1,0]},
+  'CMM0318|CZ007':{m:[0,2,10,6,6,2,2,1]},
+  'CMM0318|PT001':{m:[1,2,7,6,4,3,2,1]},
+  'BLF0077|AZ007':{m:[2,5,5,6,2,2,2,1]},
+  'BLF0077|BR001':{m:[2,3,6,3,2,1,0,0]},
+  'BLF0077|CZ007':{m:[2,4,3,3,3,0,0,1]},
+  'BLF0077|PT001':{m:[2,3,3,2,2,1,1,1]},
+  'BLU0001|BR001':{m:[3,12,22,13,6,7,2,0]},
+  'BLU0001|PT001':{m:[1,6,11,11,8,1,2,0]}
+};
+var PF_FORN=[
+  {id:'la',nome:'Suéter e cardigan (lã)',prazo:35,lote:2,refs:['CAF0001','CAM0001','SNM0001','SNF0001','CAF0011','CAF0008','SNF0011']},
+  {id:'polo',nome:'Polos',prazo:20,lote:1,refs:['CMM0318','BLF0077']},
+  {id:'blu',nome:'Camiseta algodão egípcio',prazo:5,lote:1,refs:['BLU0001','BLM0021','BLF1324']}];
+var PF={st:'',est:null,ts:0,fonte:'',erro:''};
+// código base do produto: sem o PE do site e, na camiseta de algodão egípcio, sempre BLU0001
+function pfRef(ref){ ref=String(ref||'').trim().toUpperCase(); if(/^PE/.test(ref)) ref=ref.slice(2); return ['BLM0021','BLF1324'].indexOf(ref)>=0?'BLU0001':ref; }
+function pfForn(ref){ var b=pfRef(ref); for(var i=0;i<PF_FORN.length;i++) if(PF_FORN[i].refs.indexOf(b)>=0) return PF_FORN[i]; return null; }
+function pfCor(c){ var m=/^\s*([A-Z]{2}\d{3})/i.exec(String(c||'')); return m?m[1].toUpperCase():String(c||'').trim().toUpperCase(); }
+// régua do dia: w = compra de inverno (1º/jan a 10/fev), a = inverno (1º/abr a 15/mai), 0 = sem reposição (16/mai a 31/jul), m = mínimo. Só a lã tem calendário.
+function pfRegua(forn,d){ if(!forn||forn.id!=='la') return 'm'; d=d||new Date(); var m=d.getMonth()+1, dd=d.getDate();
+  if(m===1||(m===2&&dd<=10)) return 'w'; if(m===4||(m===5&&dd<=15)) return 'a'; if((m===5&&dd>15)||m===6||m===7) return '0'; return 'm'; }
+var PF_REGUA_TXT={m:'estoque mínimo',a:'inverno: 1,3 × o mínimo (1º/abr a 15/mai)',w:'compra de inverno: meta de 2,5 × o mínimo (até 10/fev)','0':'sem reposição até o fim de julho (só a Lista de compras)'};
+function pfAlvo(key,reg){ var e=EM_MIN[key]; if(!e||reg==='0') return null; return (reg==='a'&&e.a)?e.a:(reg==='w'&&e.w)?e.w:e.m; }
+// "3 TAM P - 2 TAM M" (formato das linhas aprovadas) ou "P 3, M 2" / "P: 3"
+function pfQtd(s){ s=String(s||'').toUpperCase(); var q={}, ok=false, re=/(\d+)\s*(?:P[ÇC]S?\.?|PE[ÇC]AS?)?\s*(?:-\s*)?(?:TAM(?:ANHO)?\.?\s*)(EXGG|EGG|EG|GG|PP|G|M|P)\b/g, x;
+  while((x=re.exec(s))){ q[x[2]]=(q[x[2]]||0)+(+x[1]); ok=true; }
+  if(!ok){ re=/\b(EXGG|EGG|EG|GG|PP|G|M|P)\s*[:=\-]?\s*(\d+)\b/g; while((x=re.exec(s))){ q[x[1]]=(q[x[1]]||0)+(+x[2]); ok=true; } }
+  return ok?q:null; }
+function pfFeito(r){ var f=String(r.feito||'').trim(); return !!f&&!/^n(ão|ao|o)?\b/i.test(f); }
+// estoque: o 18 publicado na Base de Dados (vale para todos os logins); sem ele, o 18 que subiram neste computador na aba Inputs
+async function pfCarregar(){ if(PF.st==='lendo') return; PF.st='lendo'; PF.erro='';
+  try{ var man=await fetchManifest(), k='estoque_pe', e=man&&man.slots&&man.slots[k];
+    if(e&&SESSION&&SESSION.slots&&SESSION.slots[k]){ var key=b64d(SESSION.slots[k]), meta=await decJSON(key,e.m), est={}, ts=0;
+      for(var j=0;j<meta.files.length;j++){ var f=meta.files[j], ct=await getEncBlob(f.p), fl=new File([await decBytes(key,f.iv,ct)],f.n,{type:f.t||'',lastModified:f.lm||0});
+        try{ var fx=(await txtsDoMatriz([fl],k))[0]; if(fx) fl=fx; }catch(x){}
+        var r=parseEstoque(await _oppAoa(fl)); Object.keys(r).forEach(function(c){ est[c]=r[c]; }); ts=Math.max(ts,f.lm||0); }
+      if(Object.keys(est).length){ PF.est=est; PF.ts=ts; PF.fonte='pub'; } } }
+  catch(x){ PF.erro=(x&&x.message)||String(x); }
+  if(!PF.est){ loadProgExtra(); var le=window.__PROG_ESTOQUE; if(le&&Object.keys(le).length){ PF.est=le; PF.ts=+(localStorage.getItem('prog_estoque_dt')||0); PF.fonte='local'; } }
+  PF.st='ok'; if(window.__CP_ABA==='forn'&&prodActive==='compras') renderCompras(); }
+function pfEstoque(est,ref,cor,t){ var s=0; refEquiv(ref).concat(['PE'+ref]).filter(function(r,i,a){ return a.indexOf(r)===i; }).forEach(function(r){ var g=est[r+'|'+cor]; if(g&&g[t]) s+=g[t]; }); return s; }
+function computePedidoForn(){ var rows=(LC.g&&LC.g.rows)||[], est=PF.est||{}, F={}, outros=[], jaPed=[], semTam=[];
+  PF_FORN.forEach(function(f){ F[f.id]={f:f,reg:pfRegua(f),norm:{},orig:{},excl:[],linhas:0}; });
+  var temFalta={};
+  rows.forEach(function(r){ if(lcResolvido(r)||!r.ref) return; var f=pfForn(r.ref);
+    if(!f){ outros.push(r); return; } if(pfFeito(r)){ jaPed.push(r); return; }
+    var q=pfQtd(r.qtd); if(!q){ semTam.push(r); return; }
+    var G=F[f.id], ref=pfRef(r.ref), cor=pfCor(r.cor), key=ref+'|'+cor, alvo=(EM_MIN[key]||{}).m, motivo=[];
+    Object.keys(q).forEach(function(t){ var i=EM_TAMS.indexOf(t), mn=alvo&&i>=0?alvo[i]:0; if(mn>0&&q[t]>=mn) motivo.push(t+' '+q[t]+' ≥ mínimo '+mn); });
+    G.linhas++;
+    if(motivo.length){ G.excl.push({r:r,ref:ref,cor:cor,q:q,motivo:motivo}); return; }
+    var n=G.norm[key]||(G.norm[key]={ref:ref,cor:cor,desc:String(r.cor||''),q:{},op:{},min:{}});
+    Object.keys(q).forEach(function(t){ temFalta[key+'|'+t]=1; n.q[t]=(n.q[t]||0)+q[t]; n.op[t]=(n.op[t]||0)+q[t]; }); });
+  // reposição do mínimo: alvo − estoque; tamanho que já falta para alguma OP conta com estoque livre zero (todo o estoque dele vai para as OPs)
+  Object.keys(EM_MIN).forEach(function(key){ var p=key.split('|'), f=pfForn(p[0]); if(!f) return; var G=F[f.id], alvo=pfAlvo(key,G.reg); if(!alvo) return;
+    EM_TAMS.forEach(function(t,i){ if(!alvo[i]) return; var tem=temFalta[key+'|'+t]?0:pfEstoque(est,p[0],p[1],t), rep=Math.max(0,alvo[i]-tem); if(!rep) return;
+      var n=G.norm[key]||(G.norm[key]={ref:p[0],cor:p[1],desc:'',q:{},op:{},min:{}}); n.q[t]=(n.q[t]||0)+rep; n.min[t]=rep; n.est=n.est||{}; n.est[t]=tem; n.alvo=alvo; }); });
+  // lote do fornecedor (lã: de 2 em 2)
+  PF_FORN.forEach(function(f){ if(f.lote<2) return; var G=F[f.id], up=function(q){ Object.keys(q).forEach(function(t){ q[t]=Math.ceil(q[t]/f.lote)*f.lote; }); };
+    Object.keys(G.norm).forEach(function(k){ up(G.norm[k].q); }); G.excl.forEach(function(x){ x.qp={}; Object.keys(x.q).forEach(function(t){ x.qp[t]=x.q[t]; }); up(x.qp); }); });
+  PF_FORN.forEach(function(f){ F[f.id].excl.forEach(function(x){ if(!x.qp) x.qp=x.q; }); });
+  return {F:F,outros:outros,jaPed:jaPed,semTam:semTam}; }
+function _pfSoma(q){ var s=0; Object.keys(q||{}).forEach(function(t){ s+=q[t]; }); return s; }
+function _pfTams(q){ return EM_TAMS.filter(function(t){ return q[t]; }).concat(Object.keys(q).filter(function(t){ return EM_TAMS.indexOf(t)<0&&q[t]; })); }
+function pfTexto(G,tipo,x){ var f=G.f, L=[];
+  if(tipo==='norm'){ L.push('Pedido de compra — '+f.nome); Object.keys(G.norm).sort().forEach(function(k){ var n=G.norm[k]; if(!_pfSoma(n.q)) return;
+      L.push(n.ref+' '+n.cor+': '+_pfTams(n.q).map(function(t){ return t+' '+n.q[t]; }).join(', ')+' (total '+_pfSoma(n.q)+')'); }); }
+  else{ L.push('Pedido exclusivo — '+f.nome+' — cliente '+(x.r.cliente||'—')+(x.r.pedido?' · pedido '+x.r.pedido:'')+(x.r.op?' · OP '+x.r.op:''));
+    L.push(x.ref+' '+x.cor+': '+_pfTams(x.qp).map(function(t){ return t+' '+x.qp[t]; }).join(', ')+' (total '+_pfSoma(x.qp)+')'); }
+  return L.join('\n'); }
+function renderPedidoForn(host){
+  if(!PF.st) pfCarregar();
+  var VERM='#e5484d', nf=function(n){ return (n||0).toLocaleString('pt-BR'); };
+  var th='padding:5px 8px;text-align:right;font-weight:600;color:var(--muted);border-bottom:1px solid var(--line);font-size:12px', td='padding:5px 8px;text-align:right;border-bottom:1px solid var(--line);font-size:13px';
+  var h='<div style="max-width:1000px"><h2 class="pgTit">Compras</h2>'+cpAbas('forn')
+    +'<p style="color:var(--muted);margin:0 0 12px;font-size:13px">Sugestão do que a Micheli pede a cada fornecedor: o que está em aberto na <b>Lista de compras</b> mais a reposição do <b>estoque mínimo</b>. Pedido grande de cliente sai à parte.</p>';
+  var aviso=!_kbKey()?'Este computador não tem a chave do painel para abrir a Lista de compras.':!LC.lido?'Carregando a Lista de compras…':LC.erro?'Não consegui abrir a Lista de compras ('+uEsc(LC.erro)+').':'';
+  if(aviso){ host.innerHTML=h+'<div style="color:var(--f-amber);font-size:13px">'+aviso+'</div></div>'; cpAbasBind(); return; }
+  if(PF.st!=='ok'){ host.innerHTML=h+'<div style="color:var(--muted);font-size:13px">Lendo o estoque (18)…</div></div>'; cpAbasBind(); return; }
+  var dd=function(t){ var d=new Date(t); return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2); };
+  h+='<div style="background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:13px;color:var(--muted);line-height:1.6">'
+    +'<b style="color:var(--ink)">Estoque:</b> '+(PF.est?(PF.fonte==='pub'?'18 publicado na Base de Dados':'18 subido neste computador')+(PF.ts?' em '+dd(PF.ts):''):'<span style="color:var(--f-amber)">sem o 18 — a reposição do mínimo não foi calculada. Publique o 18 na Base de Dados.</span>')
+    +'<br><b style="color:var(--ink)">Atenção:</b> peças do estoque que já vão para OPs da programação, e ainda não foram separadas, contam como estoque.</div>';
+  var R=computePedidoForn(), algum=false;
+  PF_FORN.forEach(function(f){ var G=R.F[f.id], ks=Object.keys(G.norm).filter(function(k){ return _pfSoma(G.norm[k].q); }).sort(), totN=0;
+    ks.forEach(function(k){ totN+=_pfSoma(G.norm[k].q); });
+    if(!ks.length&&!G.excl.length) { h+='<div style="border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:10px;font-size:13.5px"><b style="color:var(--ink)">'+uEsc(f.nome)+'</b> <span style="color:var(--f-green)">· nada a pedir agora</span><span style="color:var(--muted);font-size:12.5px"> · régua: '+PF_REGUA_TXT[G.reg]+'</span></div>'; return; }
+    algum=true;
+    h+='<div style="background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px">'
+      +'<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><b style="color:var(--ink);font-size:16px">'+uEsc(f.nome)+'</b><span style="color:var(--muted);font-size:12.5px">prazo '+f.prazo+' dias úteis'+(f.lote>1?' · produz de '+f.lote+' em '+f.lote:'')+' · régua: '+PF_REGUA_TXT[G.reg]+'</span></div>';
+    if(ks.length){ var cols=EM_TAMS.filter(function(t){ return ks.some(function(k){ return G.norm[k].q[t]; }); });
+      h+='<div style="display:flex;align-items:center;gap:10px;margin:12px 0 6px"><b style="color:var(--ink)">1. Pedido normal</b><span style="color:var(--muted);font-size:12.5px">Lista de compras + estoque mínimo · '+nf(totN)+' peças</span><button class="ubtn pfCopia" data-f="'+f.id+'" data-t="norm" style="margin-left:auto;padding:5px 10px">Copiar pedido</button></div>'
+        +'<div style="overflow-x:auto"><table style="border-collapse:collapse;min-width:420px"><tr><th style="'+th+';text-align:left">Ref. · cor</th>'+cols.map(function(t){ return '<th style="'+th+'">'+t+'</th>'; }).join('')+'<th style="'+th+'">Total</th><th style="'+th+';text-align:left">De onde vem</th></tr>'
+        +ks.map(function(k){ var n=G.norm[k], op=_pfSoma(n.op), mn=_pfSoma(n.min), tot=_pfSoma(n.q), ex=tot-op-mn;
+          return '<tr><td style="'+td+';text-align:left;font-weight:600;white-space:nowrap">'+uEsc(n.ref)+' · '+uEsc(n.cor)+'</td>'+cols.map(function(t){ var v=n.q[t]||0; return '<td style="'+td+';color:'+(v?'var(--ink)':'var(--muted)')+'">'+(v||'—')+'</td>'; }).join('')
+            +'<td style="'+td+';font-weight:700">'+tot+'</td><td style="'+td+';text-align:left;color:var(--muted);font-size:12px;white-space:nowrap">'+[op?op+' Lista de compras':'',mn?mn+' mínimo':'',ex>0?ex+' lote':''].filter(Boolean).join(' · ')+'</td></tr>'; }).join('')+'</table></div>'; }
+    if(G.excl.length){ h+='<div style="margin:14px 0 6px"><b style="color:#b8860b">2. Pedidos exclusivos — pedido grande ('+G.excl.length+')</b><div style="color:var(--muted);font-size:12.5px">Cada um zera o estoque mínimo de algum tamanho. Faça um pedido à parte para atender só esse cliente; não entra no pedido normal.</div></div>';
+      G.excl.forEach(function(x,i){ var ts=_pfTams(x.qp);
+        h+='<div style="border:1px solid rgba(224,150,45,.45);border-radius:10px;padding:8px 12px;margin-bottom:6px;background:rgba(224,150,45,.06)">'
+          +'<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><b style="color:var(--ink)">'+uEsc(x.r.cliente||'Cliente não informado')+'</b><span style="color:var(--muted);font-size:12.5px">Pedido '+uEsc(x.r.pedido||'—')+' · OP '+uEsc(x.r.op||'—')+'</span><button class="ubtn pfCopia" data-f="'+f.id+'" data-t="excl" data-i="'+i+'" style="margin-left:auto;padding:4px 10px">Copiar pedido</button></div>'
+          +'<div style="font-size:13px;color:var(--ink);margin-top:3px">'+uEsc(x.ref)+' · '+uEsc(x.cor)+': '+ts.map(function(t){ return t+' <b>'+x.qp[t]+'</b>'; }).join(' · ')+' · total <b>'+_pfSoma(x.qp)+'</b></div>'
+          +'<div style="font-size:12px;color:var(--muted)">Por quê: '+uEsc(x.motivo.join(', '))+(_pfSoma(x.qp)>_pfSoma(x.q)?' · arredondado para o lote de '+f.lote:'')+'</div></div>'; }); }
+    h+='</div>'; });
+  if(!algum) h+='<div style="padding:14px;border:1px dashed var(--line);border-radius:12px;color:var(--f-green);font-size:13.5px;margin-bottom:12px">✓ Nenhum pedido a fazer para esses fornecedores agora.</div>';
+  var lst=function(tit,sub,L){ if(!L.length) return ''; return '<details style="margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px"><summary style="cursor:pointer;color:var(--ink);font-size:13.5px"><b>'+tit+'</b> <span style="color:var(--muted)">('+L.length+')</span></summary><div style="font-size:12.5px;color:var(--muted);margin:6px 0">'+sub+'</div>'
+    +L.map(function(r){ return '<div style="font-size:12.5px;padding:3px 0;border-top:1px solid var(--line);color:var(--ink)">'+uEsc(r.ref||'')+' · '+uEsc(r.cor||'')+' · '+uEsc(r.qtd||'')+' <span style="color:var(--muted)">· '+uEsc(r.cliente||'')+(r.pedido?' · pedido '+uEsc(r.pedido):'')+(r.op?' · OP '+uEsc(r.op):'')+'</span></div>'; }).join('')+'</details>'; };
+  h+=lst('Já pedidos ao fornecedor','Linhas da Lista de compras com “pedido feito” preenchido. Não entram de novo.',R.jaPed)
+    +lst('Tamanhos que não consegui ler','Linhas dos fornecedores acima em que não entendi as quantidades. Confira e some à mão.',R.semTam)
+    +lst('Outros itens da Lista de compras','Referências de fornecedores que ainda não estão nesta calculadora: pedir como hoje.',R.outros);
+  host.innerHTML=h+'</div>'; cpAbasBind();
+  document.querySelectorAll('.pfCopia').forEach(function(b){ b.onclick=function(){ var G=R.F[b.getAttribute('data-f')], t=b.getAttribute('data-t'), x=t==='excl'?G.excl[+b.getAttribute('data-i')]:null, txt=pfTexto(G,t,x);
+    var ok=function(){ var o=b.textContent; b.textContent='✓ Copiado'; setTimeout(function(){ b.textContent=o; },1500); };
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok,function(){ prompt('Copie o pedido:',txt); }); else prompt('Copie o pedido:',txt); }; }); }
+function cpAbas(on){ var nv=lcNovidades().map(function(x){ return x.r.id; }).filter(function(v,i,a){ return a.indexOf(v)===i; }).length, ab=[['inputs','Inputs'],['lista','Lista de compras'+(nv&&on!=='lista'?' <span style="background:var(--accent);color:#fff;border-radius:20px;padding:1px 8px;font-size:11.5px;margin-left:4px">'+nv+' novidade'+(nv>1?'s':'')+'</span>':'')],['forn','Pedido ao fornecedor']];
   return '<div style="display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 14px">'+ab.map(function(a){ var at=a[0]===on;
     return '<button class="cpAba" data-aba="'+a[0]+'" style="padding:8px 16px;border:none;border-bottom:3px solid '+(at?'var(--accent)':'transparent')+';background:none;cursor:pointer;font-size:14px;font-weight:'+(at?'700':'500')+';color:'+(at?'var(--ink)':'var(--muted)')+'">'+a[1]+'</button>'; }).join('')+'</div>'; }
 function cpAbasBind(){ document.querySelectorAll('.cpAba').forEach(function(b){ b.onclick=function(){ window.__CP_ABA=b.getAttribute('data-aba'); try{ sessionStorage.setItem('cp_aba',window.__CP_ABA); }catch(e){} renderCompras(); }; }); }
@@ -4343,6 +4478,7 @@ function renderCompras(){
   if(!window.__CP_ABA){ try{ window.__CP_ABA=sessionStorage.getItem('cp_aba')||'inputs'; }catch(e){ window.__CP_ABA='inputs'; } }
   lcCarregar(false);
   if(window.__CP_ABA==='lista'){ renderListaCompras(host); return; }
+  if(window.__CP_ABA==='forn'){ renderPedidoForn(host); return; }
   var ops=window.__PROG_OPS||[], est=window.__PROG_ESTOQUE||{}, temEst=Object.keys(est).length>0, dtE=+(localStorage.getItem('prog_estoque_dt')||0);
   var nf=function(n){ return (n||0).toLocaleString('pt-BR'); }, VERM='#e5484d';
   var dd=function(t){ var d=new Date(t); return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+' às '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); };
