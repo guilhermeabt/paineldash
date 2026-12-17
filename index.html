@@ -171,6 +171,8 @@ try{ (function(){ var h=document.documentElement, m=document.querySelector('meta
   .frow:last-child{border-bottom:none}
   .frow .fl{flex:1 1 220px;min-width:160px}
   .frow .fl i{color:var(--muted);font-style:normal;font-size:11px}
+  .cpNome{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:6px;vertical-align:-5px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;padding:0}
+  .cpNome:hover{color:var(--ink);border-color:var(--muted)} .cpNome.ok{color:var(--f-green);border-color:var(--f-green)}
   .frow .fx{font-size:12px;flex:0 0 auto}
   .frow .fx.ok{color:var(--f-green)}
   .frow .fx.old{color:var(--f-amber)}
@@ -1271,7 +1273,9 @@ async function consConsolidar(h,files){ if(!h||!h.requestPermission) return {fei
   return {feito:resumo.length>0}; }
 
 /* De quanto em quanto tempo cada arquivo precisa ser atualizado (1 = todo dia útil, 7 = toda semana, 30 = todo mês) */
-var SLOT_FREQ={ops:1,sistema:1,pronta:1,controle:1,aprovados:1,nao_aprovados:1,faturamento_mes:1,shopify:1,ops_aberto:1,clientes:7,vendas:7,entrada:7,datas_ops:7,pilotos:7,controle_compras:7,estoque_pe:7,transito_pe:7,produtos_pe:30,pe_lista:30};
+var SLOT_FREQ={ops:1,sistema:1,pronta:1,aprovados:1,nao_aprovados:1,faturamento_mes:1,shopify:1,ops_aberto:1,clientes:7,vendas:7,entrada:7,datas_ops:7,pilotos:7,controle_compras:7,estoque_pe:7,produtos_pe:30,pe_lista:30};
+// 04 · Controle de liberação de pedidos não é mais atualizado (17/12/2026): some da lista da Base de Dados e dos avisos; os dados já publicados continuam valendo como histórico
+var SLOT_OCULTO={controle:1,transito_pe:1}; // Pedidos em trânsito (pronta entrega) também saiu da lista (17/12/2026)
 var SLOT_FREQ_TXT={1:'todo dia útil',7:'toda semana',30:'todo mês'};
 function slotFresh(k){ var f=SLOT_FREQ[k], ult=Math.max(slotNewest(k)||0,(PUB.pubLm&&PUB.pubLm[k])||0);
   // relatórios juntados por mês: vale quando o arquivo chegou (o último dado pode ser mais velho — ex.: 07 só lista OPs até a última cadastrada, 12 só pedidos já aprovados)
@@ -1308,9 +1312,13 @@ function panelStatus(pk){
   const fresh = old.length? ('\u26a0 arquivos antigos: '+old.join(', ')) : 'todos os arquivos são de hoje';
   return (applied[pk]===sig(pk))? {st:'atualizado', txt:'Atualizado · '+fresh} : {st:'pronto', txt:'Pronto para atualizar · '+fresh};
 }
+document.addEventListener('click',function(e){ var b=e.target.closest&&e.target.closest('.cpNome'); if(!b) return; e.preventDefault(); var v=b.getAttribute('data-cpnome')||'';
+  var ok=function(){ b.classList.add('ok'); b.title='Copiado: '+v; setTimeout(function(){ b.classList.remove('ok'); b.title='Copiar o nome do arquivo: '+v; },1500); };
+  var velho=function(){ var t=document.createElement('textarea'); t.value=v; t.setAttribute('readonly',''); t.style.cssText='position:fixed;left:-9999px;top:0'; document.body.appendChild(t); t.select(); var r=false; try{ r=document.execCommand('copy'); }catch(x){} t.remove(); if(r) ok(); else { try{ prompt('Copie o nome do arquivo:',v); }catch(x){} } };
+  (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(v):Promise.reject()).then(ok,velho); });
 function panelFileRows(pk){
   const req=reqOf(pk);
-  const pslots=SLOTS.filter(s=>s.panels.indexOf(pk)>-1 && visibleSlots(current).some(v=>v.key===s.key));
+  const pslots=SLOTS.filter(s=>s.panels.indexOf(pk)>-1 && !SLOT_OCULTO[s.key] && visibleSlots(current).some(v=>v.key===s.key));
   let rows='';
   pslots.forEach(s=>{
     const a=filesArr(s.key); const has=a.length>0; const newest=slotNewest(s.key); const multi=isMulti(s.key);
@@ -1334,16 +1342,20 @@ function panelFileRows(pk){
     if(ca&&ca.orig&&ca.orig.length){ var oTxt=ca.orig.some(function(n){ return /\.txt$/i.test(n); });
       nomeTxt='<div class="fname" title="'+escapeHtml(nomes.join(' · '))+'">Último recebido: <b>'+escapeHtml(ca.orig.join(', '))+'</b>'+(oTxt?' (.txt do Matriz)':'')+' em '+fmtTs(ca.origTs)+' — guardado por mês ('+nomes.length+' arquivo'+(nomes.length===1?'':'s')+')</div>'; }
     else if(APPMODE==='base'&&CONS[s.key]&&CONS[s.key].data&&nomes.length) nomeTxt='<div class="fname" title="'+escapeHtml(nomes.join(' · '))+'">Guardado por mês: '+escapeHtml(nomes[nomes.length-1])+(nomes.length>1?' +'+(nomes.length-1):'')+' — o .txt do Matriz que você salva em Arquivos atualizados até hoje é juntado aqui</div>';
+    // botão de copiar o nome do arquivo (17/12/2026): nome sem a extensão e sem "(convertido)"; sem arquivo, usa o rótulo do slot
+    var cpBase=(ca&&ca.orig&&ca.orig.length)?ca.orig[0]:(nomes.length?nomes[0]:''); cpBase=String(cpBase).replace(/\s*\(convertido\)\s*$/i,'').replace(/\.[a-z0-9]{2,4}$/i,'');
+    if(!cpBase) cpBase=String(s.label).replace(/\s*·\s*/,'_').replace(/\s*\/\s*/g,' - ').replace(/[\\:*?"<>|]/g,'');
+    var cpBtn='<button type="button" class="cpNome" data-cpnome="'+escapeHtml(cpBase)+'" title="Copiar o nome do arquivo: '+escapeHtml(cpBase)+'" aria-label="Copiar o nome do arquivo"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>';
     if(APPMODE==='base') stat+=slotPubTag(s.key);
     if(APPMODE==='rel'){ // arquivo próprio: substitui o publicado só neste painel
       const loc=LOCAL[s.key];
       stat+=loc?'<span class="fx" style="margin-left:6px;color:#6ea8ff">seu arquivo · '+fmtTs(loc.at)+'</span>':(has?'<span class="fx" style="margin-left:6px;color:var(--muted)">publicado</span>':'');
-      rows+='<div class="frow '+cls+'"><span class="fl">'+s.label+(isReq?'':' <i>(opcional)</i>')+nomeTxt+frescor+somaTxt+'</span>'+stat+
+      rows+='<div class="frow '+cls+'"><span class="fl">'+s.label+(isReq?'':' <i>(opcional)</i>')+cpBtn+nomeTxt+frescor+somaTxt+'</span>'+stat+
         '<span class="fact"><label class="miniup">'+(has?'trocar':'subir')+'<input type="file"'+(multi?' multiple':'')+' accept="'+s.accept+',.zip" data-lslot="'+s.key+'"></label>'+
         (loc?'<span class="rm" data-lrev="'+s.key+'" title="Voltar a usar o arquivo publicado">voltar ao publicado</span>':'')+'</span></div>';
       return;
     }
-    rows+='<div class="frow '+cls+'"><span class="fl">'+s.label+(isReq?'':' <i>(opcional)</i>')+nomeTxt+avisoDup+frescor+(consTxt||somaTxt||comoTxt)+'</span>'+stat+
+    rows+='<div class="frow '+cls+'"><span class="fl">'+s.label+(isReq?'':' <i>(opcional)</i>')+cpBtn+nomeTxt+avisoDup+frescor+(consTxt||somaTxt||comoTxt)+'</span>'+stat+
       '<span class="fact"><label class="miniup">'+(has?(multi?'+ arquivo':'trocar'):'subir')+'<input type="file"'+(multi?' multiple':'')+' accept="'+s.accept+'" data-slot="'+s.key+'"></label>'+
       (has?(multi?'<span class="rm" data-clearslot="'+s.key+'">limpar</span>':'<span class="rm" data-rm="'+s.key+'">remover</span>'):'')+'</span></div>';
   });
@@ -6783,7 +6795,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
   var atrOnde=function(){ var c={producao:0,pronto:0,emb:0}; atrasadosTodos.forEach(function(x){ c[x._mov?x._mov.para:x._o]++; }); return [['producao','em produção'],['pronto','prontos'],['emb','em embalagem']].filter(function(z){ return c[z[0]]; }).map(function(z){ return c[z[0]]+' '+z[1]; }).join(' · ')||'nenhum'; };
   var estaSem=A.filter(function(x){ return !x.inv&&x.prev&&x.prev>=hoje&&x.prev<=fimEsta; }), hojeIso=hoje.getTime(), envHoje=V.filter(function(x){ return x.d&&x.d.getTime()>=hojeIso; });
   if(Object.keys(KB.fat||{}).some(function(k){ return kbNfUlt(KB.fat[k].nf); })){ kbF09Ler(); if(!KB.itensLido&&!KB._itRq){ KB._itRq=1; kbItensLer().then(function(){ kbRender(); }); } }
-  var kbAvisos=function(soN){ var bk=kbBkStatus(), bolN=Object.keys(KB.fat||{}).filter(function(k){ return kbBolAtrasado(KB.fat[k]); }).length, confN=kbIncLista().length, invL=prod.filter(function(x){ return x.inv; }), audA=Object.keys(KB.fat||{}).filter(function(k){ return kbAudSit(k).st==='atraso'; }), audD=Object.keys(KB.fat||{}).filter(function(k){ return kbAudSit(k).st==='div'; }), arqA=slotsAtrasados(['ops','sistema','pronta','controle','aprovados','nao_aprovados','faturamento_mes','clientes','vendas'].filter(function(k){ return (SESSION&&SESSION.slots&&SESSION.slots[k])||filesArr(k).length; })), cliF=(CLI.st==='ok'&&KB.itensLido)?[].concat(pront,emb).filter(function(x){ var c=String(((KB.fat||{})[x.n]||{}).cod||(KB.codCli||{})[x.n]||'').replace(/\D/g,'').replace(/^0+/,''); return c&&!CLI.map[c]; }):[];
+  var kbAvisos=function(soN){ var bk=kbBkStatus(), bolN=Object.keys(KB.fat||{}).filter(function(k){ return kbBolAtrasado(KB.fat[k]); }).length, confN=kbIncLista().length, invL=prod.filter(function(x){ return x.inv; }), audA=Object.keys(KB.fat||{}).filter(function(k){ return kbAudSit(k).st==='atraso'; }), audD=Object.keys(KB.fat||{}).filter(function(k){ return kbAudSit(k).st==='div'; }), arqA=slotsAtrasados(['ops','sistema','pronta','aprovados','nao_aprovados','faturamento_mes','clientes','vendas'].filter(function(k){ return (SESSION&&SESSION.slots&&SESSION.slots[k])||filesArr(k).length; })), cliF=(CLI.st==='ok'&&KB.itensLido)?[].concat(pront,emb).filter(function(x){ var c=String(((KB.fat||{})[x.n]||{}).cod||(KB.codCli||{})[x.n]||'').replace(/\D/g,'').replace(/^0+/,''); return c&&!CLI.map[c]; }):[];
     var chip=function(t,c){ return '<span style="font-size:12.5px;font-weight:600;color:'+c+';border:1px solid '+c+'55;background:'+c+'14;border-radius:999px;padding:2px 10px;white-space:nowrap">'+t+'</span>'; };
     var salL=dest.env.filter(function(x){ return x._saldo; }), agV=Object.keys(KB.fat||{}).filter(function(k){ var a=kbAgenda(k); return a&&a.venc; }), agP=Object.keys(KB.fat||{}).filter(function(k){ var a=kbAgenda(k); return a&&!a.venc; });
     var urg=(agV.length?1:0)+(bk.atraso?1:0)+(bolN?1:0)+(confN?1:0)+0+(audA.length?1:0)+(audD.length?1:0)+(cliF.length?1:0)+(arqA.length?1:0);
