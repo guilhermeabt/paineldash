@@ -252,6 +252,12 @@ body.hasSide{padding-left:232px;transition:padding-left .2s ease}
 #sideNav .sideItem.on{background:var(--rail-on);color:var(--rail-on-ink)}
 #sideNav .sideItem svg{width:17px;height:17px;flex:0 0 auto;opacity:.85}
 #sideNav .sideItem .sideAl{margin-left:auto}
+#sideNav .favStar{margin-left:auto;float:right;padding:0 2px 0 6px;font-size:14px;line-height:1;color:var(--muted);opacity:.35;cursor:pointer;flex:0 0 auto}
+#sideNav .sideItem .sideAl+.favStar{margin-left:4px}
+#sideNav button:hover>.favStar{opacity:.8}#sideNav .favStar:hover{color:#f5b301;opacity:1}
+#sideNav .favStar.on{color:#f5b301;opacity:1}
+#homeFav .favGrade{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}@media (max-width:760px){#homeFav .favGrade{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#homeFav .favCard:hover{border-color:var(--muted)}#homeFav .favIco svg{width:24px;height:24px}
 #sideNav .sideSub{padding:2px 0 6px 18px}
 #sideNav .sideSub > *{position:static!important;transform:none!important;width:auto!important;box-shadow:none!important;border:none!important;background:none!important;padding:0!important;margin:0!important;display:flex!important;flex-direction:column!important;gap:1px!important;overflow:visible!important;height:auto!important}
 #sideNav .sideSub button{display:flex!important;align-items:center;gap:8px;width:100%!important;padding:6px 10px!important;margin:0!important;border:none!important;border-left:none!important;border-radius:var(--r-sm)!important;background:none!important;color:var(--rail-sub)!important;font-size:12.8px!important;font-weight:500!important;text-align:left}
@@ -1161,7 +1167,7 @@ function renderNav(){
   const lbl=document.createElement('div'); lbl.className='navlabel'; lbl.textContent='Painéis'; nav.appendChild(lbl);
   allowedPanels(current).forEach(pk=>{
     const st=panelState[pk]||'incompleto';
-    const btn=document.createElement('button');
+    const btn=document.createElement('button'); btn.setAttribute('data-pk',pk);
     btn.className=(activeView==='panel:'+pk?'active':'');
     btn.innerHTML='<span class="pico">'+(PANEL_ICONS[pk]||'')+'</span><span class="nm">'+ (PANELCFG[pk]?PANELCFG[pk].name:PANELS[pk].name) +'</span><span class="farol '+st+'" title="'+statTxt(st)+'"></span>';
     btn.onclick=()=>openPanel(pk); nav.appendChild(btn);
@@ -4368,7 +4374,7 @@ var PF_FORN=[
   {id:'la',nome:'Suéter e cardigan (lã)',prazo:35,lote:2,refs:['CAF0001','CAM0001','SNM0001','SNF0001','CAF0011','CAF0008','SNF0011']},
   {id:'polo',nome:'Polos',prazo:20,lote:1,refs:['CMM0318','BLF0077']},
   {id:'blu',nome:'Camiseta algodão egípcio',prazo:5,lote:1,refs:['BLU0001','BLM0021','BLF1324']}];
-var PF={st:'',est:null,ts:0,fonte:'',erro:''};
+var PF={st:'',est:null,ts:0,fonte:'',erro:'',motivo:'',lidoEm:0};
 // código base do produto: sem o PE do site e, na camiseta de algodão egípcio, sempre BLU0001
 function pfRef(ref){ ref=String(ref||'').trim().toUpperCase(); if(/^PE/.test(ref)) ref=ref.slice(2); return ['BLM0021','BLF1324'].indexOf(ref)>=0?'BLU0001':ref; }
 function pfForn(ref){ var b=pfRef(ref); for(var i=0;i<PF_FORN.length;i++) if(PF_FORN[i].refs.indexOf(b)>=0) return PF_FORN[i]; return null; }
@@ -4385,13 +4391,14 @@ function pfQtd(s){ s=String(s||'').toUpperCase(); var q={}, ok=false, re=/(\d+)\
   return ok?q:null; }
 function pfFeito(r){ var f=String(r.feito||'').trim(); return !!f&&!/^n(ão|ao|o)?\b/i.test(f); }
 // estoque: o 18 publicado na Base de Dados (vale para todos os logins); sem ele, o 18 que subiram neste computador na aba Inputs
-async function pfCarregar(){ if(PF.st==='lendo') return; PF.st='lendo'; PF.erro='';
+async function pfCarregar(){ if(PF.st==='lendo') return; PF.st='lendo'; PF.erro=''; PF.motivo=''; PF.est=null; PF.lidoEm=Date.now();
   try{ var man=await fetchManifest(), k='estoque_pe', e=man&&man.slots&&man.slots[k];
+    PF.motivo=!e?'sempub':!(SESSION&&SESSION.slots&&SESSION.slots[k])?'semchave':'';
     if(e&&SESSION&&SESSION.slots&&SESSION.slots[k]){ var key=b64d(SESSION.slots[k]), meta=await decJSON(key,e.m), est={}, ts=0;
       for(var j=0;j<meta.files.length;j++){ var f=meta.files[j], ct=await getEncBlob(f.p), fl=new File([await decBytes(key,f.iv,ct)],f.n,{type:f.t||'',lastModified:f.lm||0});
         try{ var fx=(await txtsDoMatriz([fl],k))[0]; if(fx) fl=fx; }catch(x){}
         var r=parseEstoque(await _oppAoa(fl)); Object.keys(r).forEach(function(c){ est[c]=r[c]; }); ts=Math.max(ts,f.lm||0); }
-      if(Object.keys(est).length){ PF.est=est; PF.ts=ts; PF.fonte='pub'; } } }
+      if(Object.keys(est).length){ PF.est=est; PF.ts=ts; PF.fonte='pub'; } else PF.motivo='ilegivel'; } }
   catch(x){ PF.erro=(x&&x.message)||String(x); }
   if(!PF.est){ loadProgExtra(); var le=window.__PROG_ESTOQUE; if(le&&Object.keys(le).length){ PF.est=le; PF.ts=+(localStorage.getItem('prog_estoque_dt')||0); PF.fonte='local'; } }
   PF.st='ok'; if(window.__CP_ABA==='forn'&&prodActive==='compras') renderCompras(); }
@@ -4409,7 +4416,7 @@ function computePedidoForn(){ var rows=(LC.g&&LC.g.rows)||[], est=PF.est||{}, F=
     var n=G.norm[key]||(G.norm[key]={ref:ref,cor:cor,desc:String(r.cor||''),q:{},op:{},min:{}});
     Object.keys(q).forEach(function(t){ temFalta[key+'|'+t]=1; n.q[t]=(n.q[t]||0)+q[t]; n.op[t]=(n.op[t]||0)+q[t]; }); });
   // reposição do mínimo: alvo − estoque; tamanho que já falta para alguma OP conta com estoque livre zero (todo o estoque dele vai para as OPs)
-  Object.keys(EM_MIN).forEach(function(key){ var p=key.split('|'), f=pfForn(p[0]); if(!f) return; var G=F[f.id], alvo=pfAlvo(key,G.reg); if(!alvo) return;
+  if(PF.est) Object.keys(EM_MIN).forEach(function(key){ var p=key.split('|'), f=pfForn(p[0]); if(!f) return; var G=F[f.id], alvo=pfAlvo(key,G.reg); if(!alvo) return;
     EM_TAMS.forEach(function(t,i){ if(!alvo[i]) return; var tem=temFalta[key+'|'+t]?0:pfEstoque(est,p[0],p[1],t), rep=Math.max(0,alvo[i]-tem); if(!rep) return;
       var n=G.norm[key]||(G.norm[key]={ref:p[0],cor:p[1],desc:'',q:{},op:{},min:{}}); n.q[t]=(n.q[t]||0)+rep; n.min[t]=rep; n.est=n.est||{}; n.est[t]=tem; n.alvo=alvo; }); });
   // lote do fornecedor (lã: de 2 em 2)
@@ -4425,23 +4432,56 @@ function pfTexto(G,tipo,x){ var f=G.f, L=[];
   else{ L.push('Pedido exclusivo — '+f.nome+' — cliente '+(x.r.cliente||'—')+(x.r.pedido?' · pedido '+x.r.pedido:'')+(x.r.op?' · OP '+x.r.op:''));
     L.push(x.ref+' '+x.cor+': '+_pfTams(x.qp).map(function(t){ return t+' '+x.qp[t]; }).join(', ')+' (total '+_pfSoma(x.qp)+')'); }
   return L.join('\n'); }
+// versão de impressão (17/12/2026): a Micheli imprime para ir riscando e anotando
+function pfImprimirInner(){ var R=computePedidoForn(), e=_e0, st=ckLoad(), ops=(loadProgOps(),window.__PROG_OPS||[]);
+  var nums=ops.map(function(o){ return parseInt(o.op,10); }).filter(function(n){ return !isNaN(n); }), faixa=nums.length?' (OPs '+Math.min.apply(null,nums)+' a '+Math.max.apply(null,nums)+')':'';
+  var ini=st.date?_calBRs(st.date):'';
+  var dd=function(t){ var d=new Date(t); return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'/'+d.getFullYear(); };
+  var nf=function(n){ return (n||0).toLocaleString('pt-BR'); }, cx='<span style="display:inline-block;width:11px;height:11px;border:1.5px solid #333;border-radius:2px"></span>';
+  var h='<h1 style="font-size:19px">Relatório de pedidos ao fornecedor</h1>'
+    +'<p class="sub" style="font-size:11.5px;color:#222">'+(ini?'Com base no PDF da programação que começou em <b>'+ini+'</b>'+faixa:'Com base no PDF da última programação'+faixa+' (sem a data de início no checklist)')+'</p>'
+    +'<p class="sub">Lista de compras + estoque mínimo · estoque: '+(PF.est?'18 de '+(PF.ts?dd(PF.ts):'—'):'<b class="warn">sem o 18 — reposição do mínimo não calculada</b>')+' · gerado em '+_dstamp()+'</p>';
+  var resumo=[], corpo='', gN=0, gE=0;
+  PF_FORN.forEach(function(f){ var G=R.F[f.id], ks=Object.keys(G.norm).filter(function(k){ return _pfSoma(G.norm[k].q); }).sort(), tN=0, tE=0;
+    ks.forEach(function(k){ tN+=_pfSoma(G.norm[k].q); }); G.excl.forEach(function(x){ tE+=_pfSoma(x.qp); }); gN+=tN; gE+=tE;
+    resumo.push('<tr><td><b>'+e(f.nome)+'</b></td><td style="text-align:right">'+nf(tN)+'</td><td style="text-align:right">'+(G.excl.length?nf(tE)+' ('+G.excl.length+(G.excl.length>1?' pedidos':' pedido')+')':'—')+'</td><td style="text-align:right"><b>'+nf(tN+tE)+'</b></td></tr>');
+    corpo+='<h2 style="font-size:14px;margin-top:16px">'+e(f.nome)+' <span style="font-weight:normal;color:#555;font-size:10.5px">· prazo '+f.prazo+' dias úteis'+(f.lote>1?' · de '+f.lote+' em '+f.lote:'')+' · '+PF_REGUA_TXT[G.reg]+'</span></h2>';
+    if(!ks.length&&!G.excl.length){ corpo+='<p class="ok">Nada a pedir agora.</p>'; return; }
+    if(ks.length){ var cols=EM_TAMS.filter(function(t){ return ks.some(function(k){ return G.norm[k].q[t]; }); });
+      corpo+='<p style="margin:6px 0 2px;font-weight:bold;font-size:11.5px">'+cx+' Pedido normal (Lista de compras + estoque mínimo) · '+nf(tN)+' peças</p>'
+        +'<table><tr><th style="width:18px"></th><th>Ref. · cor</th>'+cols.map(function(t){ return '<th style="text-align:center">'+t+'</th>'; }).join('')+'<th style="text-align:center">Total</th><th>De onde vem</th><th style="width:22%">Anotações</th></tr>'
+        +ks.map(function(k){ var n=G.norm[k], op=_pfSoma(n.op), mn=_pfSoma(n.min), tot=_pfSoma(n.q), ex=tot-op-mn;
+          return '<tr><td style="text-align:center">'+cx+'</td><td style="white-space:nowrap"><b>'+e(n.ref)+'</b> · '+e(n.cor)+'</td>'+cols.map(function(t){ return '<td style="text-align:center;font-size:12px">'+(n.q[t]||'')+'</td>'; }).join('')
+            +'<td style="text-align:center;font-size:12px"><b>'+tot+'</b></td><td style="font-size:9.5px;color:#444">'+[op?op+' Lista':'',mn?mn+' mínimo':'',ex>0?ex+' lote':''].filter(Boolean).join(' · ')+'</td><td></td></tr>'; }).join('')
+        +'<tr><td></td><td><b>Total</b></td>'+cols.map(function(t){ var s=0; ks.forEach(function(k){ s+=G.norm[k].q[t]||0; }); return '<td style="text-align:center"><b>'+(s||'')+'</b></td>'; }).join('')+'<td style="text-align:center"><b>'+nf(tN)+'</b></td><td></td><td></td></tr></table>'; }
+    if(G.excl.length){ corpo+='<p style="margin:10px 0 2px;font-weight:bold;font-size:11.5px" class="warn">Pedidos exclusivos — pedido grande (um pedido à parte para cada cliente)</p>'
+        +'<table><tr><th style="width:18px"></th><th>Cliente</th><th>Pedido · OP</th><th>Ref. · cor e grade</th><th style="text-align:center">Total</th><th style="width:22%">Anotações</th></tr>'
+        +G.excl.map(function(x){ return '<tr><td style="text-align:center">'+cx+'</td><td><b>'+e(x.r.cliente||'—')+'</b></td><td>'+e(x.r.pedido||'—')+' · '+e(x.r.op||'—')+'</td><td><b>'+e(x.ref)+'</b> · '+e(x.cor)+': '+_pfTams(x.qp).map(function(t){ return t+' '+x.qp[t]; }).join(', ')+'<div style="font-size:9px;color:#555">'+e(x.motivo.join(', '))+'</div></td><td style="text-align:center"><b>'+_pfSoma(x.qp)+'</b></td><td></td></tr>'; }).join('')+'</table>'; } });
+  h+='<table style="width:auto;min-width:60%;margin:8px 0 4px;font-size:12px"><tr><th>Fornecedor</th><th style="text-align:right">Pedido normal</th><th style="text-align:right">Pedidos exclusivos</th><th style="text-align:right">Total de peças</th></tr>'+resumo.join('')+'<tr><th>Total geral</th><th style="text-align:right">'+nf(gN)+'</th><th style="text-align:right">'+(gE?nf(gE):'—')+'</th><th style="text-align:right">'+nf(gN+gE)+'</th></tr></table>'+corpo;
+  var lst=function(tit,sub,L){ if(!L.length) return ''; return '<h2 style="font-size:14px;margin-top:16px">'+tit+' <span style="font-weight:normal;color:#555;font-size:10.5px">· '+sub+'</span></h2><table><tr><th style="width:18px"></th><th>Ref. · cor</th><th>Quantidade</th><th>Cliente · pedido · OP</th><th style="width:22%">Anotações</th></tr>'
+    +L.map(function(r){ return '<tr><td style="text-align:center">'+cx+'</td><td><b>'+e(r.ref||'')+'</b> · '+e(r.cor||'')+'</td><td>'+e(r.qtd||'')+'</td><td>'+e(r.cliente||'')+(r.pedido?' · '+e(r.pedido):'')+(r.op?' · OP '+e(r.op):'')+'</td><td></td></tr>'; }).join('')+'</table>'; };
+  h+=lst('Outros itens da Lista de compras','fornecedores fora desta calculadora: pedir como hoje',R.outros)
+    +lst('Conferir à mão','não entendi os tamanhos destas linhas',R.semTam);
+  return h; }
+function pfImprimir(){ if(!LC.lido){ alert('Espere a Lista de compras carregar.'); return; } _openPrint(_prDoc('Pedidos ao fornecedor — Dash', pfImprimirInner(), false).replace('@page{margin:12mm}','@page{margin:12mm;size:A4 portrait}')); }
 function renderPedidoForn(host){
-  if(!PF.st) pfCarregar();
+  if(!PF.st||(PF.st==='ok'&&!PF.est&&Date.now()-PF.lidoEm>30000)) pfCarregar();
   var VERM='#e5484d', nf=function(n){ return (n||0).toLocaleString('pt-BR'); };
   var th='padding:5px 8px;text-align:right;font-weight:600;color:var(--muted);border-bottom:1px solid var(--line);font-size:12px', td='padding:5px 8px;text-align:right;border-bottom:1px solid var(--line);font-size:13px';
   var h='<div style="max-width:1000px"><h2 class="pgTit">Compras</h2>'+cpAbas('forn')
     +'<p style="color:var(--muted);margin:0 0 12px;font-size:13px">Sugestão do que a Micheli pede a cada fornecedor: o que está em aberto na <b>Lista de compras</b> mais a reposição do <b>estoque mínimo</b>. Pedido grande de cliente sai à parte.</p>';
+  h+='<button id="pfPrint" type="button" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 18px;margin:0 0 14px;border-radius:12px;border:1px solid var(--accent);background:rgba(76,141,255,.10);color:var(--ink);cursor:pointer"><span style="font-size:26px">&#128424;</span><span><b style="font-size:17px">Versão de impressão</b><br><span style="color:var(--muted);font-size:13px">Clique aqui para imprimir os pedidos e ir riscando e anotando no papel</span></span></button>';
   var aviso=!_kbKey()?'Este computador não tem a chave do painel para abrir a Lista de compras.':!LC.lido?'Carregando a Lista de compras…':LC.erro?'Não consegui abrir a Lista de compras ('+uEsc(LC.erro)+').':'';
   if(aviso){ host.innerHTML=h+'<div style="color:var(--f-amber);font-size:13px">'+aviso+'</div></div>'; cpAbasBind(); return; }
   if(PF.st!=='ok'){ host.innerHTML=h+'<div style="color:var(--muted);font-size:13px">Lendo o estoque (18)…</div></div>'; cpAbasBind(); return; }
   var dd=function(t){ var d=new Date(t); return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2); };
   h+='<div style="background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:13px;color:var(--muted);line-height:1.6">'
-    +'<b style="color:var(--ink)">Estoque:</b> '+(PF.est?(PF.fonte==='pub'?'18 publicado na Base de Dados':'18 subido neste computador')+(PF.ts?' em '+dd(PF.ts):''):'<span style="color:var(--f-amber)">sem o 18 — a reposição do mínimo não foi calculada. Publique o 18 na Base de Dados.</span>')
+    +'<b style="color:var(--ink)">Estoque:</b> '+(PF.est?(PF.fonte==='pub'?'18 publicado na Base de Dados':'18 subido neste computador')+(PF.ts?' em '+dd(PF.ts):''):'<span style="color:var(--f-amber)">sem o 18, então a reposição do estoque mínimo <b>não foi calculada</b> (abaixo, só a Lista de compras). '+(PF.motivo==='semchave'?'Seu login ainda não tem a chave do 18: feche o painel (ou o app) e abra de novo; se continuar, peça ao Guilherme para publicar as alterações em Usuários.':PF.motivo==='sempub'?'O 18 · Estoque Pronta Entrega não está publicado na Base de Dados.':PF.erro?'Não consegui ler o 18 publicado ('+uEsc(PF.erro)+').':'Não reconheci o 18 publicado; confira o arquivo na Base de Dados.')+'</span> <button class="ubtn" id="pfRele" style="padding:3px 10px;margin-left:4px">Ler de novo</button>')
     +'<br><b style="color:var(--ink)">Atenção:</b> peças do estoque que já vão para OPs da programação, e ainda não foram separadas, contam como estoque.</div>';
   var R=computePedidoForn(), algum=false;
   PF_FORN.forEach(function(f){ var G=R.F[f.id], ks=Object.keys(G.norm).filter(function(k){ return _pfSoma(G.norm[k].q); }).sort(), totN=0;
     ks.forEach(function(k){ totN+=_pfSoma(G.norm[k].q); });
-    if(!ks.length&&!G.excl.length) { h+='<div style="border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:10px;font-size:13.5px"><b style="color:var(--ink)">'+uEsc(f.nome)+'</b> <span style="color:var(--f-green)">· nada a pedir agora</span><span style="color:var(--muted);font-size:12.5px"> · régua: '+PF_REGUA_TXT[G.reg]+'</span></div>'; return; }
+    if(!ks.length&&!G.excl.length) { h+='<div style="border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:10px;font-size:13.5px"><b style="color:var(--ink)">'+uEsc(f.nome)+'</b> <span style="color:var(--f-green)">· '+(PF.est?'nada a pedir agora':'nada na Lista de compras')+'</span><span style="color:var(--muted);font-size:12.5px"> · régua: '+PF_REGUA_TXT[G.reg]+'</span></div>'; return; }
     algum=true;
     h+='<div style="background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px">'
       +'<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><b style="color:var(--ink);font-size:16px">'+uEsc(f.nome)+'</b><span style="color:var(--muted);font-size:12.5px">prazo '+f.prazo+' dias úteis'+(f.lote>1?' · produz de '+f.lote+' em '+f.lote:'')+' · régua: '+PF_REGUA_TXT[G.reg]+'</span></div>';
@@ -4465,6 +4505,8 @@ function renderPedidoForn(host){
     +lst('Tamanhos que não consegui ler','Linhas dos fornecedores acima em que não entendi as quantidades. Confira e some à mão.',R.semTam)
     +lst('Outros itens da Lista de compras','Referências de fornecedores que ainda não estão nesta calculadora: pedir como hoje.',R.outros);
   host.innerHTML=h+'</div>'; cpAbasBind();
+  var pp=document.getElementById('pfPrint'); if(pp) pp.onclick=pfImprimir;
+  var rl=document.getElementById('pfRele'); if(rl) rl.onclick=function(){ rl.disabled=true; rl.textContent='Lendo…'; PF.st=''; renderCompras(); };
   document.querySelectorAll('.pfCopia').forEach(function(b){ b.onclick=function(){ var G=R.F[b.getAttribute('data-f')], t=b.getAttribute('data-t'), x=t==='excl'?G.excl[+b.getAttribute('data-i')]:null, txt=pfTexto(G,t,x);
     var ok=function(){ var o=b.textContent; b.textContent='✓ Copiado'; setTimeout(function(){ b.textContent=o; },1500); };
     if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok,function(){ prompt('Copie o pedido:',txt); }); else prompt('Copie o pedido:',txt); }; }); }
@@ -6531,7 +6573,59 @@ function sideRender(){
   sb.querySelector('.sideRec').onclick=function(){ sideRecolher(true); };
   sb.querySelector('.sideCfg').onclick=function(){ sideClose(); cfgAbrir(); };
   sb.querySelector('.sideSair').onclick=function(){ sideClose(); var lb=$('logoutBtn'); if(lb) lb.click(); };
+  favDecorar(); favObservar();
 }
+/* Favoritos (17/12/2026): estrelinha em cada item do menu da esquerda; até 4 páginas fixadas no Início, por pessoa (fica neste aparelho) */
+var FAV_MAX=4, FAV_OBS=null;
+function favKey(){ return 'fav_paginas_'+(currentUserKey||''); }
+function favLer(){ try{ var a=JSON.parse(localStorage.getItem(favKey())); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
+function favGravar(a){ try{ localStorage.setItem(favKey(),JSON.stringify(a.slice(0,FAV_MAX))); }catch(e){} }
+// todas as páginas que este login pode abrir: módulos e as páginas internas de cada um
+function favCatalogo(){ var C={}, mods=current?navModules(current):[], um=current?userModules(current):[];
+  var nomeMod=function(k){ return SIDE_NOME[k]||(MODMETA[k]&&MODMETA[k].name)||k; };
+  mods.forEach(function(k){ C['m:'+k]={nome:nomeMod(k),grupo:'Módulo',ico:SIDE_ICO[k]||'',abrir:function(){ openModule(k); }}; });
+  if(mods.indexOf('producao')>=0) PRODSCREENS.forEach(function(s){ C['p:'+s[0]]={nome:s[1],grupo:'Programação',ico:s[2],abrir:function(){ prodActive=s[0]; openModule('producao'); }}; });
+  if(mods.indexOf('gestao')>=0) GESTSCREENS.forEach(function(s){ C['g:'+s[0]]={nome:s[1],grupo:'Gestão',ico:s[2],abrir:function(){ gestActive=s[0]; openModule('gestao'); }}; });
+  if(mods.indexOf('expedicao')>=0){ var ex=[];
+    if(_temExpRel(current)){ ex.push(['kanban','Kanban de pedidos']); ex.push(['hist','Histórico de movimentações']); ex.push(['rel','Relatório de expedição']); ex.push(['imp','Impressões']); if(canLocalUp(current)||isAdmin(current)) ex.push(['dados','Dados do relatório']); }
+    if(um.indexOf('estoque')>=0) ex.push(['estoque','Localização do estoque']);
+    ex.forEach(function(x){ C['e:'+x[0]]={nome:x[1],grupo:'Expedição',ico:SIDE_ICO.expedicao,abrir:function(){ EXP_ABA=x[0]; openModule('expedicao'); }}; }); }
+  if(mods.indexOf('relatorios')>=0) allowedPanels(current).forEach(function(pk){ C['r:'+pk]={nome:panelName(pk),grupo:'Relatórios',ico:PANEL_ICONS[pk]||SIDE_ICO.relatorios,abrir:function(){ favAbrirPainel(pk); }}; });
+  return C; }
+// Relatórios: espera os dados publicados chegarem e abre o painel escolhido
+function favAbrirPainel(pk){ openModule('relatorios'); var n=0, t=setInterval(function(){ n++;
+    if(APPMODE!=='rel'||n>240){ clearInterval(t); return; }
+    if(!PUB.loading&&Object.keys(FILES).length){ clearInterval(t); try{ openPanel(pk); renderNav(); }catch(e){} } },250); }
+function favAbrir(id){ var c=favCatalogo()[id]; if(c) c.abrir(); }
+function favAlternar(id){ var a=favLer(), i=a.indexOf(id);
+  if(i>=0) a.splice(i,1);
+  else { if(a.length>=FAV_MAX){ alert('Você já tem '+FAV_MAX+' favoritos. Tire a estrela de um deles para colocar este.'); return; } a.push(id); }
+  favGravar(a); favDecorar(); if($('modules')&&$('modules').style.display!=='none') homeRender(); }
+function _favId(b){ if(b.classList.contains('sideItem')){ var k=b.getAttribute('data-k'); return k&&k!=='inicio'?'m:'+k:null; }
+  if(b.classList.contains('prodnavbtn')) return 'p:'+b.getAttribute('data-s');
+  if(b.classList.contains('gestnavbtn')) return 'g:'+b.getAttribute('data-s');
+  if(b.hasAttribute('data-a')&&b.closest('#expNav')) return 'e:'+b.getAttribute('data-a');
+  if(b.hasAttribute('data-pk')&&b.closest('#nav')) return 'r:'+b.getAttribute('data-pk');
+  return null; }
+function favDecorar(){ var sb=$('sideNav'); if(!sb) return; var F=favLer(), C=favCatalogo();
+  sb.querySelectorAll('button.sideItem,button.prodnavbtn,button.gestnavbtn,#expNav button[data-a],#nav button[data-pk]').forEach(function(b){ var id=_favId(b); if(!id||!C[id]) return;
+    var s=b.querySelector(':scope > .favStar');
+    if(!s){ s=document.createElement('span'); s.className='favStar'; s.setAttribute('role','button');
+      s.addEventListener('click',function(e){ e.stopPropagation(); e.preventDefault(); favAlternar(id); }); b.appendChild(s); }
+    var on=F.indexOf(id)>=0, tx=on?'★':'☆', ti=on?'Tirar dos favoritos do Início':'Colocar nos favoritos do Início';
+    if(s.textContent!==tx) s.textContent=tx; if(s.classList.contains('on')!==on) s.classList.toggle('on',on); if(s.title!==ti) s.title=ti; }); }
+function favObservar(){ var sb=$('sideNav'); if(!sb||FAV_OBS||!window.MutationObserver) return; FAV_OBS=new MutationObserver(function(){ favDecorar(); }); FAV_OBS.observe(sb,{childList:true,subtree:true}); }
+function favHomeHTML(){ var F=favLer(), C=favCatalogo(), L=F.filter(function(id){ return C[id]; }), h='';
+  h+='<div id="homeFav" style="max-width:900px;margin:6px 0 4px"><div style="display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;margin:0 0 10px"><b style="font-size:17px;color:var(--ink);white-space:nowrap">⭐ Suas páginas favoritas</b><span style="color:var(--muted);font-size:12.5px">Toque na estrelinha ☆ ao lado de qualquer item do menu da esquerda para fixar aqui (até '+FAV_MAX+').</span></div>'
+    +'<div class="favGrade">';
+  L.forEach(function(id){ var c=C[id];
+    h+='<button type="button" class="favCard" data-id="'+uEsc(id)+'" style="position:relative;text-align:left;background:var(--surface2);border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px;cursor:pointer;color:var(--ink);display:flex;flex-direction:column;gap:8px;min-height:104px">'
+      +'<span class="favIco" style="font-size:24px;line-height:1;color:var(--f-blue)">'+c.ico+'</span><span style="font-size:15.5px;font-weight:650">'+uEsc(c.nome)+'</span><span style="font-size:12px;color:var(--muted)">'+uEsc(c.grupo)+'</span>'
+      +'<span class="favTira" title="Tirar dos favoritos" style="position:absolute;top:8px;right:10px;color:#f5b301;font-size:16px">★</span></button>'; });
+  for(var i=L.length;i<FAV_MAX;i++) h+='<div style="border:1.5px dashed var(--line);border-radius:14px;min-height:104px;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;color:var(--muted);font-size:12.5px">☆ Escolha uma página no menu</div>';
+  return h+'</div></div>'; }
+function favHomeBind(){ document.querySelectorAll('#homeFav .favCard').forEach(function(b){ var id=b.getAttribute('data-id');
+    b.onclick=function(e){ if(e.target.closest('.favTira')){ favAlternar(id); return; } favAbrir(id); }; }); }
 /* Início: boas-vindas + uma mensagem leve do dia. Muda a cada login (e no botão "Quero uma mensagem nova"); nunca repete a anterior. */
 var HOME_MSGS=["Hoje é dia de fazer acontecer. Se não der, pelo menos faz o café acontecer.", "Pedido atrasado é igual linha embolada: com calma e paciência, sai tudo.", "Você não é lento, você é criterioso. Agora vai, criterioso, que tem pedido esperando.", "Respira fundo. Nenhuma planilha resistiu a alguém determinado (e com café).", "Seja como uma boa costura: firme, reta e sem deixar ponta solta.", "O segredo do sucesso é começar. O segundo segredo é não abrir o WhatsApp logo depois.", "Hoje você vai brilhar mais que botão de jaleco novo.", "Se a vida te der retalho, faça um uniforme estiloso.", "Lembrete: você já resolveu problemas piores do que esse. Inclusive impressora travada.", "Grandes conquistas começam com um clique. Esse aqui conta.", "A meta de hoje: deixar a coluna de Enviados mais cheia que a geladeira na sexta.", "Erro é só a vida pedindo uma segunda versão. Salva como v2 e segue.", "Trabalhe em silêncio e deixe o pedido enviado fazer barulho.", "Hoje o dia está mais organizado que caixa da sala grande, fila A.", "Você é a peça que faltava no pedido. Sem você, era envio parcial.", "Calma: até o Excel trava às vezes, e ninguém demite o Excel.", "Produtividade é fazer muito. Sabedoria é fazer o que importa primeiro.", "Coragem! A segunda-feira passa, a sexta-feira chega e o pedido sai.", "Seu potencial é tamanho EXGG. Não aceite caber em P.", "Hoje é um ótimo dia para riscar coisas da lista. Com caneta, de preferência, que dá mais prazer.", "Não deixe para amanhã o que você pode arrastar para Enviados hoje.", "A persistência é a linha que costura sonho com resultado.", "Se ninguém te elogiou hoje: que trabalho incrível o seu! Pronto, agora alguém elogiou.", "Foco, força e uma pausa estratégica para o cafezinho.", "Você não precisa ser perfeito, só precisa ser melhor que a impressora de etiquetas.", "Cada pedido entregue é um cliente sorrindo de uniforme novo. Bonito, né?", "O universo conspira a favor de quem preenche a planilha certinho.", "Problemas são como nós na linha: ficam piores se você puxar com raiva.", "Seja a pessoa que você queria encontrar na expedição numa sexta às 17h.", "Hoje não é só mais um dia. É mais um dia com você nele, e isso já melhora tudo.", "Mantenha a calma e confira o tamanho antes de embalar.", "Sorria: amanhã esse problema vai virar história para contar no almoço.", "Uma tarefa de cada vez. Nem a máquina de costura faz dois pontos ao mesmo tempo.", "Se o plano A não funcionar, o alfabeto ainda tem 25 letras.", "Você é tipo DIFAL diário: dá trabalho, mas ninguém vive sem.", "Quem planta organização colhe pedido no prazo.", "Tá difícil? Ótimo sinal: coisa fácil não dá orgulho depois.", "A melhor hora para começar foi às 8h. A segunda melhor é agora.", "Seu trabalho veste gente que cuida de gente. Isso é bonito demais.", "Hoje o cafezinho é por conta da sua força de vontade.", "Não é bagunça, é um sistema que só você entende. Mas vamos colocar no Kanban, por via das dúvidas.", "Pequenos progressos todo dia viram grandes resultados. Igual barra de progresso de download.", "Que o seu dia tenha menos urgências e mais 'já está pronto'.", "Você não erra, você descobre jeitos novos que não funcionam.", "Bota a playlist boa e vamos que vamos.", "Gentileza também é produtividade: o colega ajudado hoje te salva amanhã.", "O pedido não vai se embalar sozinho... ainda. Enquanto isso, conta com você.", "Quando bater o cansaço, lembra: sexta-feira está mais perto do que ontem.", "Hoje é dia de ser a solução, não a reunião sobre o problema.", "Tudo certo como dois e dois são cinco? Confere de novo, só por garantia.", "Você é mais forte que segunda-feira sem café. E isso diz muito.", "Grandes equipes são como uniforme bem feito: cada costura segura a outra.", "Desafio do dia: zero pedido para investigar. Topa?", "A organização de hoje é o sossego de amanhã.", "Vai dar certo. E se não der, a gente arruma, que é pra isso que existe a gente.", "Seja tipo fita adesiva de expedição: resolve tudo e ainda fecha a caixa.", "Não conte os dias, faça os dias contarem. E conte os pedidos também, que o chefe pergunta.", "Ninguém nasce sabendo. Mas você está aprendendo rapidinho, hein?", "Que hoje os boletos sejam emitidos e não pagos por você.", "Missão do dia: sair daqui melhor do que entrou. Vale até só de humor."];
 var HOME_MSG_I=null;
@@ -6545,8 +6639,8 @@ function homeRender(){ var el=$('homeHello'); if(!el||!current) return; var h=ne
     +'<h1 style="margin:4px 0 10px;font-size:30px;font-weight:700;color:var(--ink)">Boas-vindas, '+uEsc(nome.charAt(0).toUpperCase()+nome.slice(1))+'!</h1>'
     +'<div id="homeMsg" style="background:var(--surface2);border:1px solid var(--line);border-radius:16px;padding:26px 28px;margin-bottom:12px;max-width:900px">'
       +'<div style="display:flex;gap:16px;align-items:flex-start"><span style="font-size:36px;line-height:1">✨</span><div style="flex:1;font-size:clamp(22px,3.2vw,32px);font-weight:600;line-height:1.35;color:var(--ink)">'+uEsc(HOME_MSGS[HOME_MSG_I])+'</div></div>'
-      +'<div style="margin-top:18px;text-align:right"><button type="button" class="ubtn" id="homeMsgBtn" style="padding:9px 16px;font-size:14px;white-space:nowrap">🎲 Quero uma mensagem nova</button></div></div>';
-  var b=$('homeMsgBtn'); if(b) b.onclick=function(){ homeMsgNova(); homeRender(); }; }
+      +'<div style="margin-top:18px;text-align:right"><button type="button" class="ubtn" id="homeMsgBtn" style="padding:9px 16px;font-size:14px;white-space:nowrap">🎲 Quero uma mensagem nova</button></div></div>'+favHomeHTML();
+  var b=$('homeMsgBtn'); if(b) b.onclick=function(){ homeMsgNova(); homeRender(); }; favHomeBind(); }
 (function(){ var bg=$('sideBurger'); if(bg) bg.onclick=function(){ document.body.classList.toggle('sideOpen'); };
   var bk=$('sideBack'); if(bk) bk.onclick=sideClose; }());
 
