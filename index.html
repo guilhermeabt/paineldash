@@ -2666,6 +2666,8 @@ function _userSlotList(u){
   if(m.indexOf('relatorios')>=0&&(u.panels==='*'||(u.panels||[]).indexOf('expedicao')>=0)&&l.indexOf('vendas')<0) l.push('vendas');
   // Programação (Compras e Faltando tecido): as listas compartilhadas usam a chave do Kanban (controle) — quem tem Programação precisa dela (Micheli, 15/12/2026)
   if(m.indexOf('producao')>=0&&l.indexOf('controle')<0) l.push('controle');
+  // Programação › OPs paradas (17/12/2026): lê o 01 · Ops com Pedidos e o 10 · OPs em aberto publicados
+  if(m.indexOf('producao')>=0) ['ops','ops_aberto'].forEach(function(k){ if(l.indexOf(k)<0) l.push(k); });
   return l;
 }
 async function loadPanelToken(){ GH_PANEL_TOKEN=''; GH_PANEL_INFO=null;
@@ -3043,7 +3045,8 @@ var PRODSCREENS=[
  ['previsao','Previsão de entrega','&#128197;'],
  ['parados','Conciliação','&#129534;'],
  ['compras','Compras','&#128722;'],
- ['tecido','Faltando tecido','&#129525;']
+ ['tecido','Faltando tecido','&#129525;'],
+ ['opsparadas','OPs paradas','&#9208;&#65039;']
 ];
 var prodActive=null;
 /* ===== MÓDULO ORÇAMENTO 2027 (só administrador) =====
@@ -3252,6 +3255,7 @@ function openProd(key){
   if(key==='datas'){ renderDatas(); return; }
   if(key==='compras'){ renderCompras(); return; }
   if(key==='tecido'){ renderTecido(); return; }
+  if(key==='opsparadas'){ renderOpsParadas(); return; }
   if(key==='ficha'){ renderFicha(); return; }
   var s=null; for(var i=0;i<PRODSCREENS.length;i++){ if(PRODSCREENS[i][0]===key){s=PRODSCREENS[i];break;} }
   if(!s)s=PRODSCREENS[0];
@@ -4662,6 +4666,129 @@ function renderListaCompras(host){
   var fi=$('lcFile'); if(fi) fi.onchange=function(e){ var fl=e.target.files&&e.target.files[0]; if(fl) lcImportar(fl); };
   var av=$('lcAvisar'); if(av) av.onclick=lcAvisar; var pc=$('lcPedir'); if(pc) pc.onclick=lcPedirCompra; var cb=$('lcCobrar'); if(cb) cb.onclick=lcCobrar;
 }
+// ===== OPs paradas (17/12/2026): as telas "Compras e Aguardando Tecido" e "Conferência Compras / Tecido" do painel Produção (Relatórios) também na Programação.
+// Lê os arquivos publicados na Base de Dados: 01 · Ops com Pedidos (fase, pedido, cliente, ref/cor, peças, previsão de entrega) e 10 · OPs em aberto (início e prev. encerramento).
+// A conferência compara a fase no Matriz com a Lista de compras e o Faltando tecido do painel, que substituíram a planilha CONTROLE DE COMPRAS (06).
+var OPP={st:'',erro:'',ops:null,ab:null,ts:{},falta:[],q:'',pil:true,esp:0};
+var OPP_ARQ=[['ops','01_Ops com pedidos'],['ops_aberto','10_Ops em Aberto']];
+var OPP_PARK=[{k:'compras',t:'Compras',re:/compra/i,lista:'Lista de compras'},{k:'tecido',t:'Aguardando Tecido',re:/tecid/i,lista:'Faltando tecido'}];
+function _oppData(v){ if(v instanceof Date&&!isNaN(v)){ var d=new Date(v.getTime()+432e5); return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'/'+d.getFullYear(); }
+  var m=/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(String(v==null?'':v).trim()); if(!m) return ''; var y=+m[3]; if(y<100) y+=2000; return ('0'+m[1]).slice(-2)+'/'+('0'+m[2]).slice(-2)+'/'+y; }
+function _oppOrd(dt){ var m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dt||''); return m?m[3]+m[2]+m[1]:''; }
+function _oppNum(v){ if(typeof v==='number') return v; var s=String(v==null?'':v).trim().replace(/\./g,'').replace(',','.'); var n=parseFloat(s); return isNaN(n)?0:n; }
+function _oppCod(v){ return String(v==null?'':v).trim().replace(/\.0+$/,''); }
+async function _oppAoa(f){ await new Promise(function(ok,ko){ ensureXLSX(ok,ko); });
+  var wb=/\.csv$/i.test(f.name)?XLSX.read(new TextDecoder('utf-8').decode(await f.arrayBuffer()),{type:'string',raw:true}):XLSX.read(new Uint8Array(await f.arrayBuffer()),{type:'array',cellDates:true});
+  return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''}); }
+function _oppHdr(A,need){ for(var i=0;i<Math.min(A.length,10);i++){ var r=(A[i]||[]).map(function(c){ return norm(String(c==null?'':c).trim()); }); if(need.every(function(n){ return r.indexOf(n)>=0; })) return {i:i,r:r}; } return null; }
+// 01 · Ops com Pedidos: uma entrada por OP (pedidos, fases, itens, peças, cliente, lote, previsão de entrega do pedido = Dt Entrega1)
+function _oppLe01(A,M){ var h=_oppHdr(A,['op','pedido','descr fase']); if(!h) return false; var c=function(n){ return h.r.indexOf(n); };
+  var iO=c('op'),iP=c('pedido'),iR=c('referencia'),iD=c('desc cor'),iF=c('descr fase'),iQ=c('qtd total'),iE=c('dt entrega1'),iC=c('nome cliente'),iL=c('descricao lote');
+  A.slice(h.i+1).forEach(function(r){ var op=_oppCod(r[iO]); if(!/^\d+$/.test(op)) return; var o=M[op]||(M[op]={op:op,peds:[],it:[],fases:[],qtd:0,cli:'',lote:'',ent:'',parked:null});
+    var ped=_oppCod(r[iP]), fase=String(r[iF]||'').trim().replace(/\s+/g,' '), ref=iR>=0?String(r[iR]||'').trim():'', cor=iD>=0?String(r[iD]||'').trim():'', e=iE>=0?_oppData(r[iE]):'';
+    if(ped&&o.peds.indexOf(ped)<0) o.peds.push(ped); if(fase&&o.fases.indexOf(fase)<0) o.fases.push(fase);
+    var rc=[ref,cor].filter(Boolean).join(' · '); if(rc&&o.it.indexOf(rc)<0) o.it.push(rc);
+    o.qtd+=iQ>=0?_oppNum(r[iQ]):0; if(!o.cli&&iC>=0) o.cli=String(r[iC]||'').trim(); if(!o.lote&&iL>=0) o.lote=String(r[iL]||'').trim();
+    if(e&&(!o.ent||_oppOrd(e)<_oppOrd(o.ent))) o.ent=e;
+    OPP_PARK.forEach(function(p){ if(p.re.test(fase)) o.parked=p.k; }); });
+  return true; }
+// 10 · OPs em aberto: início da produção e previsão de encerramento por OP
+function _oppLe10(A,M){ var h=_oppHdr(A,['op']); if(!h) return false; var c=function(n){ return h.r.indexOf(n); };
+  var iO=c('op'),iI=c('inicio da producao'),iP=c('prev. encerramento'); if(iI<0&&iP<0) return false;
+  A.slice(h.i+1).forEach(function(r){ var op=_oppCod(r[iO]); if(!/^\d+$/.test(op)) return; M[op]={ini:iI>=0?_oppData(r[iI]):'',prev:iP>=0?_oppData(r[iP]):''}; });
+  return true; }
+async function oppCarregar(){ if(OPP.st==='lendo') return; OPP.st='lendo'; OPP.erro='';
+  try{ var man=await fetchManifest(); if(!man||!man.slots) throw new Error('não achei a publicação da Base de Dados');
+    var ops={}, ab={}, ts={}, falta=[];
+    for(var i=0;i<OPP_ARQ.length;i++){ var k=OPP_ARQ[i][0], e=man.slots[k];
+      if(!e||!(SESSION&&SESSION.slots&&SESSION.slots[k])){ falta.push(k); continue; }
+      var key=b64d(SESSION.slots[k]), meta=await decJSON(key,e.m), ok=false;
+      for(var j=0;j<meta.files.length;j++){ var f=meta.files[j], ct=await getEncBlob(f.p), fl=new File([await decBytes(key,f.iv,ct)],f.n,{type:f.t||'',lastModified:f.lm||0});
+        try{ var fx=(await txtsDoMatriz([fl],k))[0]; if(fx) fl=fx; }catch(x){}
+        var A=await _oppAoa(fl); if(k==='ops'?_oppLe01(A,ops):_oppLe10(A,ab)) ok=true; }
+      if(!ok){ falta.push(k); continue; }
+      ts[k]=Math.max.apply(null,meta.files.map(function(f){ return f.lm||0; }).concat([0])); if(ts[k]&&PUB.pubLm&&!PUB.pubLm[k]) PUB.pubLm[k]=ts[k]; }
+    OPP.ops=falta.indexOf('ops')<0?ops:null; OPP.ab=ab; OPP.ts=ts; OPP.falta=falta; OPP.st='ok'; }
+  catch(e){ OPP.st='erro'; OPP.erro=(e&&e.message)||String(e); }
+  if(prodActive==='opsparadas') renderOpsParadas(); }
+// listas do painel (só linhas em aberto): OP → cliente, pedido e retorno
+function _oppLista(g,k){ var M={}; ((g&&g.rows)||[]).forEach(function(r){ if(lcResolvido(r)) return;
+  var ret=k==='compras'?[r.feito?'Pedido feito: '+r.feito:'',r.fat?'Faturado: '+r.fat:'',r.prazo?'Prazo: '+r.prazo:'',r.obsPcp||'',r.obs||''].filter(Boolean).join(' · ')
+    :[r.ret||'',r.pc?'Pedido de compras: '+r.pc:'',r.obs||''].filter(Boolean).join(' · ');
+  (String(r.op||'').match(/\d{4,6}/g)||[]).forEach(function(op){ if(!M[op]) M[op]={cli:r.cliente||'',ped:r.pedido||'',ret:ret}; }); }); return M; }
+function _oppTab(cab,linhas){ var th='text-align:left;padding:8px 10px;font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid var(--line);white-space:nowrap';
+  return '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr>'+cab.map(function(c){ return '<th style="'+th+(c[1]?';text-align:right':'')+'">'+c[0]+'</th>'; }).join('')+'</tr></thead><tbody>'+linhas.join('')+'</tbody></table></div>'; }
+function _oppTd(v,x){ return '<td style="padding:8px 10px;font-size:13.5px;color:var(--ink);border-bottom:1px solid var(--line);vertical-align:top'+(x||'')+'">'+v+'</td>'; }
+function _oppAtivas(){ var L=[]; Object.keys(OPP.ops||{}).forEach(function(op){ var o=OPP.ops[op]; if(OPP.pil&&/piloto/i.test(o.lote)) return; L.push(o); }); return L; }
+function _oppParadoHTML(p,L){ var ops=L.filter(function(o){ return o.parked===p.k; }), q=norm(OPP.q||'').trim();
+  if(q) ops=ops.filter(function(o){ return norm(o.op+' '+o.peds.join(' ')+' '+o.it.join(' ')+' '+o.cli).indexOf(q)>=0; });
+  ops.sort(function(a,b){ return b.qtd-a.qtd; }); var pcs=ops.reduce(function(a,o){ return a+o.qtd; },0);
+  var h='<div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:18px;background:var(--surface)"><div style="display:flex;gap:16px;align-items:baseline;flex-wrap:wrap;padding:12px 16px;background:rgba(229,72,77,.08);border-bottom:1px solid var(--line)"><b style="font-size:17px;color:var(--ink)">'+p.t+'</b><span style="color:var(--muted);font-size:13px"><b style="color:var(--ink)">'+ops.length+'</b> OPs</span><span style="color:var(--muted);font-size:13px"><b style="color:var(--ink)">'+Math.round(pcs).toLocaleString('pt-BR')+'</b> pçs</span>'+(ops.length?'<span style="color:#e5484d;font-size:13px">■ '+ops.length+' travada'+(ops.length===1?'':'s')+'</span>':'')+'</div>';
+  if(!ops.length) return h+'<div style="padding:14px 16px;color:var(--muted)">'+(q?'Nenhuma OP com esse filtro.':'Nenhuma OP nesta fase.')+'</div></div>';
+  var lin=ops.map(function(o){ var a=(OPP.ab||{})[o.op]||{};
+    return '<tr>'+_oppTd('<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#e5484d;margin-right:7px"></span>OP '+escapeHtml(o.op),';white-space:nowrap')+_oppTd(o.peds.slice(0,3).map(escapeHtml).join(', ')+(o.peds.length>3?'…':''))
+      +_oppTd(escapeHtml(o.cli||'—'))+_oppTd(escapeHtml(o.it.slice(0,3).join(' | ')||'—'))+_oppTd(a.ini||'—',';white-space:nowrap')+_oppTd(a.prev||'—',';white-space:nowrap')+_oppTd(o.ent||'—',';white-space:nowrap')+_oppTd(Math.round(o.qtd).toLocaleString('pt-BR'),';text-align:right')+'</tr>'; });
+  return h+_oppTab([['OP'],['Pedido'],['Cliente'],['Ref · Cor'],['Início'],['Prev. encerr.'],['Prev. entrega'],['Peças',1]],lin)+'</div>'; }
+function _oppConfDados(p,L,lista){ var por={}; L.forEach(function(o){ por[o.op]=o; }); var plan=_oppLista(lista,p.k), divA=[], fora=[], divB=[];
+  Object.keys(plan).forEach(function(op){ var o=por[op]; if(!o) fora.push(op); else if(!o.fases.some(function(f){ return p.re.test(f); })) divA.push(op); });
+  L.forEach(function(o){ if(o.fases.some(function(f){ return p.re.test(f); })&&!plan[o.op]) divB.push(o.op); });
+  return {por:por,plan:plan,divA:divA,divB:divB,fora:fora}; }
+function _oppRefs(o){ return o.it.map(function(x){ return x.split(' · ')[0]; }).filter(function(v,i,a){ return a.indexOf(v)===i; }).slice(0,3).join(', '); }
+function _oppConf(p,L,lista){ var D=_oppConfDados(p,L,lista), por=D.por, plan=D.plan, divA=D.divA, divB=D.divB, fora=D.fora;
+  var sub=function(t){ return '<div style="font-size:13px;font-weight:600;color:var(--ink);margin:14px 0 6px">'+t+'</div>'; }, bx=function(t){ return '<div style="border:1px solid var(--line);border-radius:10px;overflow:hidden">'+t+'</div>'; };
+  var h='<div style="flex:1 1 440px;min-width:0;border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--surface)"><div style="font-size:16px;font-weight:600;color:var(--ink);margin-bottom:4px">Aguardando '+(p.k==='compras'?'Compras':'Tecido')+' <span style="font-weight:400;color:var(--muted);font-size:13px">× '+p.lista+'</span></div>'
+    +'<div style="font-size:13px;color:var(--muted)"><b style="color:'+(divA.length?'#e5484d':'var(--muted)')+'">'+divA.length+'</b> na lista mas em outra fase no Matriz · <b style="color:'+(divB.length?'#e5484d':'var(--muted)')+'">'+divB.length+'</b> no Matriz mas fora da lista · <b>'+fora.length+'</b> na lista e já fora de produção</div>';
+  if(divA.length) h+=sub('Na lista, mas o Matriz mostra em outra fase:')+bx(_oppTab([['OP'],['Cliente'],['Está no Matriz em'],['Retorno (lista)'],['Prev. entrega']],divA.map(function(op){ var o=por[op], i=plan[op];
+    return '<tr>'+_oppTd('<b>'+escapeHtml(op)+'</b>')+_oppTd(escapeHtml(i.cli||o.cli||'—'))+_oppTd('<span style="color:#f5a524">'+escapeHtml(o.fases.join(', ')||'—')+'</span>')+_oppTd(escapeHtml(i.ret||'—'))+_oppTd(o.ent||'—',';white-space:nowrap')+'</tr>'; })));
+  if(divB.length) h+=sub('No Matriz nesta fase, mas fora da lista:')+bx(_oppTab([['OP'],['Cliente'],['Pedido'],['Referências'],['Prev. entrega']],divB.map(function(op){ var o=por[op];
+    return '<tr>'+_oppTd('<b>'+escapeHtml(op)+'</b>')+_oppTd(escapeHtml(o.cli||'—'))+_oppTd(o.peds.slice(0,3).map(escapeHtml).join(', '))+_oppTd(escapeHtml(_oppRefs(o)||'—'))+_oppTd(o.ent||'—',';white-space:nowrap')+'</tr>'; })));
+  if(fora.length) h+='<details style="margin-top:10px"><summary style="cursor:pointer;color:var(--muted);font-size:13px">'+fora.length+' na lista e já fora de produção (ver quais)</summary><div style="margin-top:6px">'+bx(_oppTab([['OP'],['Pedido'],['Cliente'],['Retorno']],fora.map(function(op){ var i=plan[op];
+    return '<tr>'+_oppTd('<b>'+escapeHtml(op)+'</b>')+_oppTd(escapeHtml(i.ped||'—'))+_oppTd(escapeHtml(i.cli||'—'))+_oppTd(escapeHtml(i.ret||'—'))+'</tr>'; })))+'</div></details>';
+  if(!divA.length&&!divB.length) h+='<div style="color:var(--f-green);font-size:13px;padding:8px 0 0">✓ Lista e Matriz batendo'+(fora.length?' (fora as '+fora.length+' já fora de produção)':'')+'.</div>';
+  return h+'</div>'; }
+function _oppArqHTML(){ var ic='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+  var lin=OPP_ARQ.map(function(a){ var sem=OPP.falta.indexOf(a[0])>=0&&OPP.st==='ok';
+    return '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="font-size:14px;color:var(--ink)">'+escapeHtml(slotLabel(a[0]))+' <button type="button" class="cpNome" data-cpnome="'+escapeHtml(a[1])+'" title="Copiar o nome do arquivo: '+escapeHtml(a[1])+'" aria-label="Copiar o nome do arquivo">'+ic+'</button>'
+      +' <span style="color:var(--muted);font-size:12.5px">— '+(a[0]==='ops'?'fase, pedido, cliente, ref/cor, peças e previsão de entrega':'início da produção e previsão de encerramento')+'</span></div>'
+      +(sem?'<div style="font-size:11.5px;font-weight:600;color:#e5484d">⚠ Este login não recebe este arquivo (o administrador publica as alterações em Usuários)</div>':slotFreshTxt(a[0]))+'</div>'; }).join('');
+  lin+='<div style="padding:8px 0;font-size:14px;color:var(--ink)">Lista de compras e Faltando tecido <span style="color:var(--muted);font-size:12.5px">— preenchidas aqui na Programação (abas Compras e Faltando tecido); só as linhas em aberto entram na conferência</span></div>';
+  return '<details'+(OPP.falta.length||slotsAtrasados(['ops','ops_aberto']).length?' open':'')+' style="margin:0 0 16px;border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--surface)"><summary style="cursor:pointer;font-size:14px;font-weight:600;color:var(--ink)">Arquivos que atualizam estas tabelas '+(slotsAtrasados(['ops','ops_aberto']).length?'<span style="color:#e5484d">· ⚠ desatualizado</span>':'<span style="color:var(--f-green);font-weight:400">· em dia</span>')+'</summary>'
+    +'<div style="font-size:12.5px;color:var(--muted);margin:6px 0 2px">Os dois relatórios do Matriz sobem na <b>Base de Dados</b> (pasta Arquivos atualizados até hoje) e são publicados para todos.</div>'+lin+'</details>'; }
+function renderOpsParadas(){ var host=$('prodContent'); if(!host) return;
+  if(!OPP.st) oppCarregar(); lcCarregar(); tcCarregar();
+  var h='<div style="max-width:1400px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2 class="pgTit" style="flex:1">OPs paradas</h2><button class="ubtn" id="oppAtu" style="padding:7px 12px">↻ Atualizar</button><button class="ubtn" id="oppPrint" style="padding:7px 12px"'+(OPP.st==='ok'&&OPP.ops?'':' disabled')+'>🖨 Imprimir / PDF</button></div>'
+    +'<p style="color:var(--muted);font-size:13px;margin:0 0 12px">OPs paradas aguardando compras ou tecido no Matriz, e a conferência com a Lista de compras e o Faltando tecido do painel.</p>'+_oppArqHTML();
+  if(OPP.st==='lendo'||!OPP.st){ host.innerHTML=h+'<div style="color:var(--muted);padding:20px 0">Lendo os arquivos publicados…</div></div>'; wire(); return; }
+  if(OPP.st==='erro'){ host.innerHTML=h+'<div style="color:#e5484d;padding:12px 0">Não consegui ler os arquivos: '+escapeHtml(OPP.erro)+'. Clique em Atualizar.</div></div>'; wire(); return; }
+  if(!OPP.ops){ host.innerHTML=h+'<div style="color:#f5a524;padding:12px 0">Sem o 01 · Ops com Pedidos publicado para este login, as tabelas não aparecem.</div></div>'; wire(); return; }
+  var L=_oppAtivas();
+  h+='<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:14px"><input id="oppQ" type="search" placeholder="Filtrar por OP, pedido ou referência…" value="'+escapeHtml(OPP.q)+'" style="background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:9px 12px;font-size:14px;width:300px;max-width:100%">'
+    +'<label style="display:flex;gap:7px;align-items:center;font-size:14px;color:var(--ink);cursor:pointer"><input type="checkbox" id="oppPil"'+(OPP.pil?' checked':'')+'> Excluir lote PILOTO</label></div>'
+    +'<div style="display:flex;align-items:center;gap:10px;margin:0 0 10px"><span style="font-size:12px;font-weight:700;letter-spacing:.6px;color:#4ecb8f;background:rgba(78,203,143,.12);border:1px solid rgba(78,203,143,.4);border-radius:999px;padding:4px 12px">COMPRAS E AGUARDANDO TECIDO</span><span style="color:var(--muted);font-size:13px">OPs paradas aguardando compras ou tecido</span></div>'
+    +'<div id="oppTabs">'+OPP_PARK.map(function(p){ return _oppParadoHTML(p,L); }).join('')+'</div>'
+    +'<div style="display:flex;align-items:center;gap:10px;margin:26px 0 10px"><span style="font-size:12px;font-weight:700;letter-spacing:.6px;color:#e5484d;background:rgba(229,72,77,.12);border:1px solid rgba(229,72,77,.4);border-radius:999px;padding:4px 12px">CONFERÊNCIA COMPRAS / TECIDO</span><span style="color:var(--muted);font-size:13px">Lista de compras e Faltando tecido do painel × fase no Matriz</span></div>';
+  var semChave=!_kbKey();
+  if(semChave) h+='<div style="color:#f5a524">Este login não tem a chave das listas da Programação, então a conferência não aparece.</div>';
+  else if(!LC.lido||!TC.lido){ h+='<div style="color:var(--muted)">Carregando a Lista de compras e o Faltando tecido…</div>'; if(!OPP.esp){ OPP.esp=setTimeout(function(){ OPP.esp=0; if(prodActive==='opsparadas') renderOpsParadas(); },900); } }
+  else h+=(LC.erro||TC.erro?'<div style="color:#f5a524;margin-bottom:8px">Não consegui ler '+(LC.erro?'a Lista de compras':'')+(LC.erro&&TC.erro?' e ':'')+(TC.erro?'o Faltando tecido':'')+': '+escapeHtml(LC.erro||TC.erro)+'</div>':'')
+    +'<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">'+_oppConf(OPP_PARK[0],L,LC.g)+_oppConf(OPP_PARK[1],L,TC.g)+'</div>';
+  host.innerHTML=h+'</div>'; wire();
+  function wire(){ var a=$('oppAtu'); if(a) a.onclick=function(){ OPP.st=''; LC.t=0; TC.t=0; lcCarregar(true); tcCarregar(true); renderOpsParadas(); };
+    var pr=$('oppPrint'); if(pr) pr.onclick=printOpsParadas;
+    var q=$('oppQ'); if(q) q.oninput=function(){ OPP.q=q.value; clearTimeout(q._t); q._t=setTimeout(function(){ var t=$('oppTabs'); if(t) t.innerHTML=OPP_PARK.map(function(p){ return _oppParadoHTML(p,_oppAtivas()); }).join(''); },180); };
+    var pl=$('oppPil'); if(pl) pl.onchange=function(){ OPP.pil=pl.checked; renderOpsParadas(); }; } }
+function printOpsParadas(){ if(!OPP.ops) return; var L=_oppAtivas(), e=_e0, tb=function(cab,rows){ return '<table><thead><tr>'+cab.map(function(c){ return '<th>'+c+'</th>'; }).join('')+'</tr></thead><tbody>'+rows.map(function(r){ return '<tr>'+r.map(function(v){ return '<td>'+e(v)+'</td>'; }).join('')+'</tr>'; }).join('')+'</tbody></table>'; };
+  var h='<h1>OPs paradas — Compras e Aguardando Tecido</h1><div class="sub">Dash Uniformes · gerado em '+_dstamp()+(OPP.pil?' · sem lote PILOTO':'')+'</div>';
+  OPP_PARK.forEach(function(p){ var ops=L.filter(function(o){ return o.parked===p.k; }).sort(function(a,b){ return b.qtd-a.qtd; }), pcs=ops.reduce(function(a,o){ return a+o.qtd; },0);
+    h+='<h2>'+p.t+' — '+ops.length+' OPs · '+Math.round(pcs).toLocaleString('pt-BR')+' pçs</h2>'+(ops.length?tb(['OP','Pedido','Cliente','Ref · Cor','Início','Prev. encerr.','Prev. entrega','Peças'],ops.map(function(o){ var a=(OPP.ab||{})[o.op]||{}; return [o.op,o.peds.join(', '),o.cli||'—',o.it.slice(0,3).join(' | ')||'—',a.ini||'—',a.prev||'—',o.ent||'—',Math.round(o.qtd).toLocaleString('pt-BR')]; })):'<div class="sub">Nenhuma OP nesta fase.</div>'); });
+  if(_kbKey()&&LC.lido&&TC.lido){ h+='<h1 style="margin-top:18px">Conferência Compras / Tecido</h1><div class="sub">Lista de compras e Faltando tecido do painel × fase no Matriz</div>';
+    OPP_PARK.forEach(function(p){ var D=_oppConfDados(p,L,p.k==='compras'?LC.g:TC.g);
+      h+='<h2>Aguardando '+(p.k==='compras'?'Compras':'Tecido')+' × '+p.lista+' — '+D.divA.length+' em outra fase · '+D.divB.length+' fora da lista · '+D.fora.length+' já fora de produção</h2>';
+      if(D.divA.length) h+='<div class="sub">Na lista, mas o Matriz mostra em outra fase:</div>'+tb(['OP','Cliente','Está no Matriz em','Retorno (lista)','Prev. entrega'],D.divA.map(function(op){ var o=D.por[op], i=D.plan[op]; return [op,i.cli||o.cli||'—',o.fases.join(', '),i.ret||'—',o.ent||'—']; }));
+      if(D.divB.length) h+='<div class="sub">No Matriz nesta fase, mas fora da lista:</div>'+tb(['OP','Cliente','Pedido','Referências','Prev. entrega'],D.divB.map(function(op){ var o=D.por[op]; return [op,o.cli||'—',o.peds.join(', '),_oppRefs(o)||'—',o.ent||'—']; }));
+      if(D.fora.length) h+='<div class="sub">Na lista e já fora de produção:</div>'+tb(['OP','Pedido','Cliente','Retorno'],D.fora.map(function(op){ var i=D.plan[op]; return [op,i.ped||'—',i.cli||'—',i.ret||'—']; }));
+      if(!D.divA.length&&!D.divB.length) h+='<div class="sub">Lista e Matriz batendo.</div>'; }); }
+  _openPrint(_prDoc('OPs paradas — Dash',h,true)); }
 // ===== Faltando tecido (15/12/2026): substitui a aba "Aguardando tecido" da planilha CONTROLE DE COMPRAS =====
 // A Micheli responde o e-mail da necessidade dizendo o que fica de fora por falta de tecido; a Lane emite as OPs que ficam de fora e sobe o PDF delas
 // na aba Inputs. O painel sugere uma linha por OP e a Lane aprova, edita ou recusa. Mesmos alertas, edição e e-mails da Lista de compras.
