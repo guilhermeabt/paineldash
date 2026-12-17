@@ -891,7 +891,7 @@ function _bigDel(k){ _bigTx(function(st){ st.delete(k); }).catch(function(){}); 
 var PASTA_NOVOS='Arquivos atualizados até hoje', PASTA_BASE='Base do painel (não mexer)', PASTA_MORTO='Arquivo morto';
 async function collectFiles(handle,acc,depth){ var vistos={};
   var um=async function(h){ for await (const e of h.values()){
-    if(e.kind==='file'){ if(/\.(xlsx|xls|csv)$/i.test(e.name)||(/\.txt$/i.test(e.name)&&(/cod.*bar/i.test(e.name)||/^\d{2}_/.test(e.name)))||SHOP_ZIPS.some(z=>z.re.test(e.name))){ try{ var f=await e.getFile(); try{ Object.defineProperty(f,'__dir',{value:h}); }catch(_){}
+    if(e.kind==='file'){ if(/\.(xlsx|xls|csv)$/i.test(e.name)||(/\.txt$/i.test(e.name)&&(/cod.*bar/i.test(e.name)||/^\d{2}[\s_\u00b7.\-\u2013\u2014]/.test(e.name)))||SHOP_ZIPS.some(z=>z.re.test(e.name))){ try{ var f=await e.getFile(); try{ Object.defineProperty(f,'__dir',{value:h}); }catch(_){}
         var j=vistos[f.name]; if(j!=null){ if((f.lastModified||0)>(acc[j].lastModified||0)) acc[j]=f; } else { vistos[f.name]=acc.length; acc.push(f); } }catch(_){} } } } };
   await um(handle);
   if(!depth) for(const nm of [PASTA_BASE,PASTA_NOVOS]){ var sh=null; try{ sh=await handle.getDirectoryHandle(nm); }catch(_){} if(sh) await um(sh); }
