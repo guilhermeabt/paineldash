@@ -4468,7 +4468,7 @@ function renderPedidoForn(host){
   if(!PF.st||(PF.st==='ok'&&!PF.est&&Date.now()-PF.lidoEm>30000)) pfCarregar();
   var VERM='#e5484d', nf=function(n){ return (n||0).toLocaleString('pt-BR'); };
   var th='padding:5px 8px;text-align:right;font-weight:600;color:var(--muted);border-bottom:1px solid var(--line);font-size:12px', td='padding:5px 8px;text-align:right;border-bottom:1px solid var(--line);font-size:13px';
-  var h='<div style="max-width:1000px"><h2 class="pgTit">Compras</h2>'+cpAbas('forn')
+  var h='<div style="max-width:1000px"><h2 class="pgTit">Compras</h2>'+cpAbas('forn')+progFaixaHTML('Compras')
     +'<p style="color:var(--muted);margin:0 0 12px;font-size:13px">Sugestão do que a Micheli pede a cada fornecedor: o que está em aberto na <b>Lista de compras</b> mais a reposição do <b>estoque mínimo</b>. Pedido grande de cliente sai à parte.</p>';
   h+='<button id="pfPrint" type="button" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 18px;margin:0 0 14px;border-radius:12px;border:1px solid var(--accent);background:rgba(76,141,255,.10);color:var(--ink);cursor:pointer"><span style="font-size:26px">&#128424;</span><span><b style="font-size:17px">Versão de impressão</b><br><span style="color:var(--muted);font-size:13px">Clique aqui para imprimir os pedidos e ir riscando e anotando no papel</span></span></button>';
   var aviso=!_kbKey()?'Este computador não tem a chave do painel para abrir a Lista de compras.':!LC.lido?'Carregando a Lista de compras…':LC.erro?'Não consegui abrir a Lista de compras ('+uEsc(LC.erro)+').':'';
@@ -4514,6 +4514,15 @@ function cpAbas(on){ var nv=lcNovidades().map(function(x){ return x.r.id; }).fil
   return '<div style="display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 14px">'+ab.map(function(a){ var at=a[0]===on;
     return '<button class="cpAba" data-aba="'+a[0]+'" style="padding:8px 16px;border:none;border-bottom:3px solid '+(at?'var(--accent)':'transparent')+';background:none;cursor:pointer;font-size:14px;font-weight:'+(at?'700':'500')+';color:'+(at?'var(--ink)':'var(--muted)')+'">'+a[1]+'</button>'; }).join('')+'</div>'; }
 function cpAbasBind(){ document.querySelectorAll('.cpAba').forEach(function(b){ b.onclick=function(){ window.__CP_ABA=b.getAttribute('data-aba'); try{ sessionStorage.setItem('cp_aba',window.__CP_ABA); }catch(e){} renderCompras(); }; }); }
+// Programação única (18/12/2026): o PDF das OPs sobe uma vez no Checklist e vale para Compras e Faltando tecido.
+// Faixa no topo das abas: qual programação (data de início do checklist), quantas OPs e o caminho Checklist → Compras → Faltando tecido.
+function progAtual(){ loadProgOps(); var ops=window.__PROG_OPS||[], st=ckLoad(), nn=ops.map(function(o){ return parseInt(o.op,10); }).filter(function(n){ return !isNaN(n); });
+  return {ops:ops,ini:st.date?_calBRs(st.date):'',mn:nn.length?Math.min.apply(null,nn):0,mx:nn.length?Math.max.apply(null,nn):0}; }
+function progFaixaHTML(aqui){ var P=progAtual(), et=[['Checklist','sobe o PDF das OPs'],['Compras','peças compradas prontas'],['Faltando tecido','tecido que a Micheli não tem']];
+  var trilha=et.map(function(e){ var on=e[0]===aqui; return '<span style="white-space:nowrap;'+(on?'color:var(--ink);font-weight:700':'color:var(--muted)')+'">'+e[0]+'</span>'; }).join(' <span style="color:var(--muted)">→</span> ');
+  var txt=P.ops.length?'<b style="color:var(--ink)">Programação '+(P.ini?'que começou em '+P.ini:'atual')+'</b> · '+P.ops.length+' OPs ('+P.mn+' a '+P.mx+')'+(window.__PROG_OPS_DT?' · PDF emitido em '+uEsc(window.__PROG_OPS_DT.slice(0,10)):'')
+    :'<b style="color:var(--f-amber)">Nenhuma programação carregada.</b> Suba o PDF das OPs no Checklist (passo 3 da Quinta).';
+  return '<div style="display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;padding:8px 12px;margin:0 0 12px;font-size:13px;color:var(--muted)"><span>📋 '+txt+'</span><span style="margin-left:auto;font-size:12.5px">'+trilha+'</span></div>'; }
 function renderCompras(){
   loadProgOps(); loadProgExtra();
   var host=$('prodContent'); if(!host) return;
@@ -4541,7 +4550,7 @@ function renderCompras(){
     :velho?'O estoque é de '+dd(dtE).slice(0,5)+', antes da programação ('+window.__PROG_OPS_DT.slice(0,5)+'). Suba o estoque atualizado.'
     :'Estoque carregado: '+nf(Object.keys(est).length)+' referências e cores'+(dtE?' · subido em '+dd(dtE):'')+'.';
   var btn='<label class="ubtn" style="flex:none;cursor:pointer;white-space:nowrap">⬆ '+(temEst?'Trocar o estoque':'Subir o estoque')+'<input type="file" id="cpEst" accept=".txt,.xls,.xlsx" style="display:none"></label>';
-  var h='<div style="max-width:1000px"><h2 class="pgTit">Compras</h2>'+cpAbas('inputs')+'<p style="color:var(--muted);margin:0 0 14px;font-size:13px">Peças <b>comprado pronto</b> das OPs da última programação × estoque pronta entrega: o que já tem e o que falta comprar.</p>'
+  var h='<div style="max-width:1000px"><h2 class="pgTit">Compras</h2>'+cpAbas('inputs')+progFaixaHTML('Compras')+'<p style="color:var(--muted);margin:0 0 14px;font-size:13px">Peças <b>comprado pronto</b> das OPs da última programação × estoque pronta entrega: o que já tem e o que falta comprar.</p>'
     +passo(1,p1ok,'PDF da última programação',p1)+passo(2,p2ok,'Estoque atualizado',p2+'<span id="cpEstSt"></span>',btn);
   if(ops.length&&!semGr){
     var R=computeComprasPdf(), T=R.tot;
@@ -5098,7 +5107,8 @@ function tcGravarSugestoes(S,nOps,erros,origem){ var quem=lcQuem(), novas=0, ja=
       function(e){ TC.lendo='<span style="color:var(--f-amber)">Não consegui gravar ('+uEsc((e&&e.message)||e)+').</span>'; renderTecido(); }); }
 function tcRespHTML(pode){ var th='padding:5px 8px;text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);border-bottom:1px solid var(--line)', td='padding:5px 8px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--ink);vertical-align:top';
   var passo=function(n,tit,sub,dir){ return '<div style="background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:220px"><div style="font-weight:600;color:var(--ink)"><span style="display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;align-items:center;justify-content:center;margin-right:6px">'+n+'</span>'+tit+'</div><div style="font-size:13px;color:var(--muted);margin-top:3px">'+sub+'</div></div>'+(dir||'')+'</div>'; };
-  var h=passo(1,'PDF das OPs da programação',TCR.lendo||(TCR.ops?'<span style="color:var(--f-green)">✓ Li '+TCR.ops.length+' OPs</span> ('+uEsc(TCR.nomes.join(', '))+').':'Suba o PDF das OPs (pode ser mais de um).'),pode?'<label class="ubtn" style="flex:none;cursor:pointer;white-space:nowrap">⬆ Subir o PDF das OPs<input type="file" id="tcPdf" accept=".pdf" multiple style="display:none"></label>':'')+'</div>';
+  var P=progAtual(); TCR.ops=P.ops.length?P.ops:null;
+  var h=passo(1,'PDF das OPs da programação',(TCR.ops?'<span style="color:var(--f-green)">✓ Uso o mesmo PDF que subiu no Checklist</span>: '+TCR.ops.length+' OPs ('+P.mn+' a '+P.mx+').':'<span style="color:var(--f-amber)">Suba o PDF das OPs no Checklist (passo 3 da Quinta): ele vale para Compras e para cá.</span>'),'')+'</div>';
   h+=passo(2,'Resposta da Micheli','Cole aqui o texto do e-mail dela ou suba o e-mail salvo em PDF. Eu procuro cada código de tecido (TE.…) e a cor.',pode?'<label class="ubtn" style="flex:none;cursor:pointer;white-space:nowrap">⬆ Subir o e-mail em PDF<input type="file" id="tcRespPdf" accept=".pdf" style="display:none"></label>':'')
     +'<textarea id="tcResp" rows="4"'+(pode?'':' disabled')+' placeholder="Ex.: TE.SA.0037 – BR001 – Polycotton Leve Cedro branco — SUBSTITUIR PELA SARJA TWILL SOFT TE.SA.0492" style="width:100%;box-sizing:border-box;margin-top:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--elev);color:var(--ink);font:inherit;font-size:13px;resize:vertical">'+uEsc(TCR.txt)+'</textarea>';
   var it=TCR.itens;
@@ -5116,8 +5126,8 @@ function tcRespBind(){ var ta=$('tcResp'); if(ta){ var tm=null; ta.oninput=funct
       var L=t.split('\n'), ini=L.findIndex(function(l){ return /^(olá|ola|oi|bom dia|boa tarde|boa noite|prezad)(?![a-zà-ú])/i.test(l.trim()); }); TCR.txt=(ini>=0?L.slice(ini):L).join('\n').trim(); TCR.itens=tcRespItens(TCR.txt); renderTecido(); }); };
   var go=$('tcRespGo'); if(go) go.onclick=function(){ var R=tcRespCruzar(TCR.ops,TCR.itens); go.disabled=true; tcGravarSugestoes(R.S,null,null,'da resposta da Micheli'); }; }
 function renderTecInputs(host){ var g=TC.g, pode=kbPodeMover(), ed=window.__TC_ED=window.__TC_ED||{};
-  var h='<div style="max-width:1100px"><h2 class="pgTit">Faltando tecido</h2>'+tcAbas('inputs')
-    +'<p style="color:var(--muted);margin:0 0 14px;font-size:13px">Suba o <b>PDF das OPs da programação</b> e a <b>resposta da Micheli</b> à prévia: eu acho as OPs que usam o tecido que ela apontou e sugiro uma linha por OP. Você aprova, ajusta ou recusa.</p>';
+  var h='<div style="max-width:1100px"><h2 class="pgTit">Faltando tecido</h2>'+tcAbas('inputs')+progFaixaHTML('Faltando tecido')
+    +'<p style="color:var(--muted);margin:0 0 14px;font-size:13px">Com o PDF da programação (o mesmo do Checklist) e a <b>resposta da Micheli</b> à prévia, eu acho as OPs que usam o tecido que ela apontou e sugiro uma linha por OP. Você aprova, ajusta ou recusa.</p>';
   if(!_kbKey()) h+='<div style="color:var(--f-amber);font-size:13px;margin-bottom:10px">Este computador não tem a chave do painel para abrir a lista.</div>';
   else if(!pode) h+='<div style="color:var(--f-amber);font-size:13px;margin-bottom:10px">Este computador só vê: para subir os arquivos e aprovar falta a chave de gravação.</div>';
   h+=tcRespHTML(pode)+(TC.lendo?'<div style="font-size:13px;margin:0 0 10px">'+TC.lendo+'</div>':(g&&g.ult&&g.ult.resp?'<div style="font-size:12.5px;color:var(--muted);margin:0 0 10px">Últimas sugestões: '+g.ult.ops.length+' OP'+(g.ult.ops.length>1?'s':'')+', por '+uEsc(g.ult.quem||'')+' em '+lcQuando(g.ult.t)+'.</div>':''));
