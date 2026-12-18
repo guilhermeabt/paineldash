@@ -246,6 +246,15 @@ body.hasSide{padding-left:232px;transition:padding-left .2s ease}
 }
 #sideNav .sideBrand{display:flex;align-items:center;justify-content:space-between;padding:4px 8px 14px}
 #sideNav .sideBrand .logo-dash{font-size:26px}
+#sideNav .sideBusca{position:relative;padding:0 4px 10px}
+#sideNav .sideBusca input{width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:var(--r-sm);padding:8px 10px;font:inherit;font-size:13px}
+#sideNav .sideBusca input:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+#sideNav .sideBuscaRes{position:absolute;left:4px;right:4px;top:100%;margin-top:-6px;z-index:80;background:var(--elev);border:1px solid var(--line);border-radius:var(--r-sm);box-shadow:0 10px 28px rgba(0,0,0,.4);overflow:hidden}
+#sideNav .sideBuscaRes button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:none;color:var(--ink);padding:8px 10px;font:inherit;font-size:13px;cursor:pointer}
+#sideNav .sideBuscaRes button.on,#sideNav .sideBuscaRes button:hover{background:var(--surface2)}
+#sideNav .sideBuscaRes .bi{width:18px;height:18px;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:14px}
+#sideNav .sideBuscaRes .bi svg{width:16px;height:16px}
+#sideNav .sideBuscaRes small{margin-left:auto;color:var(--muted);font-size:11.5px}
 #sideNav .sideList{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px;min-height:0}
 #sideNav .sideItem{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:none;color:var(--rail-ink);font:inherit;font-size:13.5px;font-weight:550;padding:7px 10px;border-radius:var(--r-sm);cursor:pointer}
 #sideNav .sideItem:hover{background:var(--rail-hover);color:var(--ink)}
@@ -6657,6 +6666,7 @@ function sideRender(){
     +(SIDE.ativo===k&&SIDE_SUB[k]?'<div class="sideSub" data-sub="'+k+'"></div>':''); };
   var nm=(current&&current.name)||currentUserKey||'', ini=nm.split(/\s+/).map(function(x){ return x.charAt(0); }).join('').slice(0,2).toUpperCase()||'?';
   sb.innerHTML='<div class="sideBrand"><span class="logo-dash">Dash<sup>&reg;</sup></span><button type="button" class="sideRec" title="Recolher o menu (mais espaço para o painel)" aria-label="Recolher o menu (mais espaço para o painel)">«</button></div>'
+    +'<div class="sideBusca"><input type="search" id="sideBuscaInp" placeholder="Buscar página (Ctrl+K)" aria-label="Buscar uma página do painel" autocomplete="off"><div class="sideBuscaRes" id="sideBuscaRes" style="display:none" role="listbox"></div></div>'
     +'<div class="sideList">'+item('inicio')+lista.map(item).join('')+'</div>'
     +'<div class="sideFoot">'+(temCfg?item('usuarios'):'')+'<button type="button" class="sideAtu" title="Busca os dados que alguém acabou de publicar, sem sair do painel">'+atuTexto()+'</button><div class="sideUser"><span class="sideAv">'+uEsc(ini)+'</span><span class="sideNm">'+uEsc(nm)+'</span><button type="button" class="sideCfg" title="Configurações (aparência clara ou escura)" aria-label="Configurações (aparência clara ou escura)">⚙</button><button type="button" class="sideSair" title="Sair do painel">Sair</button></div></div>';
   var slot=sb.querySelector('.sideSub'); if(slot){ var sub=$(SIDE_SUB[SIDE.ativo]); if(sub) slot.appendChild(sub); }
@@ -6666,8 +6676,33 @@ function sideRender(){
   sb.querySelector('.sideRec').onclick=function(){ sideRecolher(true); };
   sb.querySelector('.sideCfg').onclick=function(){ sideClose(); cfgAbrir(); };
   sb.querySelector('.sideSair').onclick=function(){ sideClose(); var lb=$('logoutBtn'); if(lb) lb.click(); };
-  favDecorar(); favObservar();
+  favDecorar(); favObservar(); buscaLigar();
 }
+/* Busca no menu (etapa 6, 18/12/2026): acha qualquer página que este login pode abrir (módulos, telas da Programação, Gestão,
+   Expedição e os relatórios). Ctrl+K (ou /) leva para a busca; setas escolhem; Enter abre; Esc limpa. */
+var BUSCA={sel:0,res:[]};
+function buscaResultados(q){ var C=favCatalogo(), t=_en(q).trim().split(/\s+/).filter(Boolean); if(!t.length) return [];
+  C['m:inicio']={nome:'Início',grupo:'Módulo',ico:SIDE_ICO.inicio,abrir:function(){ showModules(); }};
+  if(current&&navModules(current).indexOf('usuarios')>=0) C['m:usuarios']={nome:'Controle de Usuários',grupo:'Configurações',ico:SIDE_ICO.usuarios,abrir:function(){ openModule('usuarios'); }};
+  return Object.keys(C).map(function(id){ var c=C[id], txt=_en(c.nome+' '+c.grupo), nm=_en(c.nome); if(!t.every(function(w){ return txt.indexOf(w)>=0; })) return null;
+      return {id:id,c:c,p:(nm.indexOf(t[0])===0?0:nm.indexOf(' '+t[0])>=0?1:2)+(c.grupo==='Módulo'?0:.5)}; }).filter(Boolean)
+    .sort(function(a,b){ return a.p-b.p||a.c.nome.localeCompare(b.c.nome,'pt'); }).slice(0,8); }
+function buscaDesenha(){ var r=$('sideBuscaRes'), inp=$('sideBuscaInp'); if(!r||!inp) return; var q=inp.value;
+  if(!q.trim()){ r.style.display='none'; r.innerHTML=''; return; }
+  BUSCA.res=buscaResultados(q); if(BUSCA.sel>=BUSCA.res.length) BUSCA.sel=0;
+  r.innerHTML=BUSCA.res.length?BUSCA.res.map(function(x,i){ return '<button type="button" role="option" data-i="'+i+'" class="'+(i===BUSCA.sel?'on':'')+'"><span class="bi">'+(x.c.ico||'')+'</span><span>'+escapeHtml(x.c.nome)+'</span><small>'+escapeHtml(x.c.grupo==='Módulo'?'':x.c.grupo)+'</small></button>'; }).join('')
+    :'<div style="padding:9px 10px;font-size:12.5px;color:var(--muted)">Nenhuma página com “'+escapeHtml(q)+'”.</div>';
+  r.style.display='block'; r.querySelectorAll('button[data-i]').forEach(function(b){ b.onmousedown=function(e){ e.preventDefault(); buscaAbrir(+b.getAttribute('data-i')); }; }); }
+function buscaAbrir(i){ var x=BUSCA.res[i]; if(!x) return; var inp=$('sideBuscaInp'); if(inp){ inp.value=''; inp.blur(); } buscaDesenha(); sideClose(); x.c.abrir(); }
+function buscaLigar(){ var inp=$('sideBuscaInp'); if(!inp) return;
+  inp.oninput=function(){ BUSCA.sel=0; buscaDesenha(); };
+  inp.onkeydown=function(e){ if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); if(BUSCA.res.length){ BUSCA.sel=(BUSCA.sel+(e.key==='ArrowDown'?1:-1)+BUSCA.res.length)%BUSCA.res.length; buscaDesenha(); } }
+    else if(e.key==='Enter'){ e.preventDefault(); buscaAbrir(BUSCA.sel); } else if(e.key==='Escape'){ inp.value=''; buscaDesenha(); inp.blur(); } };
+  inp.onblur=function(){ setTimeout(function(){ var r=$('sideBuscaRes'); if(r&&document.activeElement!==inp) r.style.display='none'; },150); };
+  inp.onfocus=function(){ if(inp.value.trim()) buscaDesenha(); }; }
+document.addEventListener('keydown',function(e){ if(!current||!document.body.classList.contains('hasSide')) return; var ae=document.activeElement, dig=ae&&(/INPUT|TEXTAREA|SELECT/.test(ae.tagName)||ae.isContentEditable);
+  if(((e.ctrlKey||e.metaKey)&&(e.key==='k'||e.key==='K'))||(e.key==='/'&&!dig&&!e.ctrlKey&&!e.metaKey&&!e.altKey)){ var inp=$('sideBuscaInp'); if(!inp) return; e.preventDefault();
+    if(document.body.classList.contains('sideRecolhido')) sideRecolher(false); document.body.classList.add('sideOpen'); inp.focus(); inp.select(); } });
 /* Favoritos (17/12/2026): estrelinha em cada item do menu da esquerda; até 4 páginas fixadas no Início, por pessoa (fica neste aparelho) */
 var FAV_MAX=4, FAV_OBS=null;
 function favKey(){ return 'fav_paginas_'+(currentUserKey||''); }
