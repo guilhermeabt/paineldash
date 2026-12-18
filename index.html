@@ -1566,7 +1566,7 @@ function openModule(k){
   else if(k==='usuarios'){ if(!isAdmin(current)){ showModules(); return; } editingUser=null; $('userForm').innerHTML=''; renderUsers(); $('modUsers').style.display='block'; }
 }
 function panelName(pk){ return (typeof PANELCFG!=='undefined'&&PANELCFG[pk]&&PANELCFG[pk].name)||pk; }
-function modulesLabel(u){ if(isAdmin(u))return 'Todos (administrador)'; return (userModules(u).map(function(k){return MODMETA[k].name;}).join(', ')||'—')+(u.estMov&&userModules(u).indexOf('estoque')>=0?' · movimenta o estoque':''); }
+function modulesLabel(u){ if(isAdmin(u))return 'Todos (administrador)'; return (userModules(u).map(function(k){return MODMETA[k].name;}).join(', ')||'—')+(u.estMov&&userModules(u).indexOf('estoque')>=0?' · movimenta o estoque':'')+(u.progEdit===true&&userModules(u).indexOf('producao')>=0?' · edita a programação':''); }
 function accessLabel(u){ if(isAdmin(u))return 'Todos'; if(userModules(u).indexOf('relatorios')<0)return '—'; return ((u.panels==='*')?'Todos os relatórios':((u.panels||[]).map(panelName).join(', ')||'—'))+(u.up?' · sobe arquivos':''); }
 function pwLabel(u){ if(u.k&&u.k.wk) return '<span style="color:var(--f-green)">&#128274; protegida</span>'; if(cryptoOn()) return '<span style="color:var(--f-amber)" title="A senha antiga fica visível no código do painel e este usuário não recebe os dados publicados. Edite e defina uma nova senha.">&#9888; definir nova</span>'; return '<span style="color:var(--muted)">antiga</span>'; }
 function legacyUsers(){ return Object.keys(USERS).filter(function(k){ return !(USERS[k].k&&USERS[k].k.wk); }); }
@@ -1659,6 +1659,7 @@ function openUserForm(key){
         +lb(cb('id="ufEstMov"',!!u.estMov)+'<span>Pode movimentar o estoque'+nota('(entradas e saídas nas caixas)')+'</span>',1)
       +'</div>'
       +lb(cb('class="ufm" value="producao"',tem('producao'))+'<span>Programação</span>')
+      +lb(cb('id="ufProgEdit"',u.progEdit===true||(u.progEdit!==false&&!!key&&PG_EDIT_PADRAO.indexOf(key)>=0))+'<span>Pode editar a programação'+nota('(os outros só veem o checklist da equipe)')+'</span>',1)
       +lb(cb('class="ufm" value="gestao"',tem('gestao'))+'<span>Gestão</span>')
       +lb(cb('class="ufm" value="faccao"',tem('faccao'))+'<span>Facção</span>')
       +lb(cb('id="ufProc"',true,true)+'<span>Processos'+nota('(liberado para todos)')+'</span>')
@@ -1675,7 +1676,7 @@ function openUserForm(key){
    +'<div style="display:flex;gap:8px"><button class="ubtn btnOk" id="ufSave">Salvar</button><button class="ubtn" id="ufCancel">Cancelar</button></div>'
    +'</div>';
   $('userForm').innerHTML=html; wireGen($('userForm'));
-  function sync(){var a=$('ufAdmin').checked; document.querySelectorAll('#ufMods .ufm,#ufExp,#ufExpK,#ufEstMov').forEach(function(c){c.disabled=a; if(a&&c.id!=='ufEstMov')c.checked=true;}); $('ufOrc').checked=a; $('ufMods').style.opacity=a?0.5:1;
+  function sync(){var a=$('ufAdmin').checked; document.querySelectorAll('#ufMods .ufm,#ufExp,#ufExpK,#ufEstMov,#ufProgEdit').forEach(function(c){c.disabled=a; if(a&&c.id!=='ufEstMov')c.checked=true;}); $('ufOrc').checked=a; $('ufMods').style.opacity=a?0.5:1;
     var ex=$('ufExp').checked; $('ufExpSub').style.display=ex?'':'none';
     var rel=document.querySelector('#ufMods .ufm[value="relatorios"]').checked; $('ufAll').disabled=a||!rel; $('ufUp').disabled=a||!rel;
     var dis=a||$('ufAll').checked||!rel; document.querySelectorAll('#ufPanels .ufp').forEach(function(c){c.disabled=dis;}); $('ufPanels').style.opacity=dis?0.5:1;}
@@ -1715,6 +1716,7 @@ async function saveUserForm(){
   var obj={name:name,panels:panels,modules:mods}; if(adm)obj.admin=true;
   if($('ufUp')&&$('ufUp').checked&&!adm&&relO) obj.up=true;
   if($('ufEstMov')&&$('ufEstMov').checked&&!adm&&mods.indexOf('estoque')>=0) obj.estMov=true;
+  if($('ufProgEdit')&&!adm&&mods.indexOf('producao')>=0){ if($('ufProgEdit').checked) obj.progEdit=true; else if(PG_EDIT_PADRAO.indexOf(login)>=0) obj.progEdit=false; } // Lane e login Programação editam, a não ser que o admin desmarque
   $('ufSave').disabled=true; err.style.color='var(--muted)'; err.textContent=cryptoOn()?'Gerando chaves…':'';
   try{
     if(cryptoOn()){
@@ -5549,17 +5551,21 @@ function ckSave(o){ try{ localStorage.setItem('prog_checklist', JSON.stringify(o
    Fica no ramo "checklists" do GitHub, em ck/<id do login>/, criptografado com a chave do login (só quem entra com ele lê).
    index.json: { keys:{arquivo:{ts,by,del}}, ck:{campo:{ts,v,del}} } — os arquivos (PDF das OPs, Excels) vão em <chave>.bin;
    as marcações/datas/números do checklist vão campo a campo, então duas pessoas mexendo ao mesmo tempo não se apagam. */
-var CK_SYNC_KEYS=['p2_alerta','gest_alerta','p2_base','p2_fila','p2_bordado','p2_done','gest_base','gest_done','prog_prev','prog_checklist','prog_pedsel','prog_pecas','prog_ficha','prog_benef','prog_ops','prog_opsger','prog_opsped','prog_estoque','prog_estoque_dt','prog_tec','prog_tecnome','prog_reprog','prog_holidays'];
+var CK_SYNC_KEYS=['p2_alerta','gest_alerta','p2_base','p2_fila','p2_bordado','p2_done','gest_base','gest_done']; // por login (Conciliação e Gestão)
+// programação: uma só para a equipe (18/12/2026) — ver PROGRAMAÇÃO DA EQUIPE
+var PG_KEYS=['prog_prev','prog_checklist','prog_pedsel','prog_pecas','prog_ficha','prog_benef','prog_ops','prog_opsger','prog_opsped','prog_estoque','prog_estoque_dt','prog_tec','prog_tecnome','prog_reprog','prog_holidays'];
 var CK_BRANCH='checklists', CKS={on:false,uid:'',user:'',meta:null,timer:null,loop:null,busy:false,again:false,applying:false,status:'',quando:0,erro:'',falhas:[],parcial:[],semEspaco:false};
 var CK_GLOBAL={prog_pedsel:'__PROG_PEDSEL',prog_pecas:'__PROG_PECAS',prog_ficha:'__PROG_FICHA',prog_benef:'__PROG_BENEF',prog_ops:'__PROG_OPS',prog_opsger:'__PROG_OPSGER',prog_opsped:'__PROG_OPSPED',prog_estoque:'__PROG_ESTOQUE',prog_tec:'__TEC_OFICIAL',prog_tecnome:'__TEC_NOME',prog_reprog:'__PROG_REPROG'};
 (function(){ var S=Storage.prototype, si=S.setItem, ri=S.removeItem;
   S.setItem=function(k,v){
     try{ si.apply(this,arguments); }
     catch(e){ // navegador sem espaço: o dado não foi salvo aqui, então também não seria compartilhado — avisa na linha ☁
-      if(this===window.localStorage&&CK_SYNC_KEYS.indexOf(k)>=0){ CKS.semEspaco=_ckNome(k); try{ ckSyncUI(''); }catch(x){} } throw e; }
+      if(this===window.localStorage&&(CK_SYNC_KEYS.indexOf(k)>=0||PG_KEYS.indexOf(k)>=0)){ CKS.semEspaco=_ckNome(k); try{ ckSyncUI(''); }catch(x){} } throw e; }
     if(this===window.localStorage&&CKS.semEspaco===_ckNome(k)){ CKS.semEspaco=false; try{ ckSyncUI(''); }catch(x){} }
-    try{ if(CKS.on&&!CKS.applying&&this===window.localStorage&&CK_SYNC_KEYS.indexOf(k)>=0) ckSyncMark(k); }catch(e){} };
-  S.removeItem=function(k){ ri.apply(this,arguments); try{ if(CKS.on&&!CKS.applying&&this===window.localStorage&&CK_SYNC_KEYS.indexOf(k)>=0) ckSyncMark(k); }catch(e){} };
+    try{ if(CKS.on&&!CKS.applying&&this===window.localStorage&&CK_SYNC_KEYS.indexOf(k)>=0) ckSyncMark(k); }catch(e){}
+    try{ if(PGS.on&&!CKS.applying&&this===window.localStorage&&PG_KEYS.indexOf(k)>=0) pgMark(k); }catch(e){} };
+  S.removeItem=function(k){ ri.apply(this,arguments); try{ if(CKS.on&&!CKS.applying&&this===window.localStorage&&CK_SYNC_KEYS.indexOf(k)>=0) ckSyncMark(k); }catch(e){}
+    try{ if(PGS.on&&!CKS.applying&&this===window.localStorage&&PG_KEYS.indexOf(k)>=0) pgMark(k); }catch(e){} };
 }());
 function _ckLsSet(k,v){ var ok=true; CKS.applying=true; try{ if(v==null) localStorage.removeItem(k); else localStorage.setItem(k,v); }catch(e){ ok=false; } CKS.applying=false; return ok; }
 var CK_NOMES={p2_base:'Conciliação (base)',p2_fila:'Conciliação (fila)',p2_bordado:'Conciliação (bordado)',p2_done:'Conciliação (feitos)',gest_base:'Gestão (base)',gest_fila:'Gestão (fila)',gest_done:'Gestão (feitos)',prog_prev:'Previsão de entrega',prog_checklist:'marcações do checklist',prog_pedsel:'Pedidos Selecionados',prog_pecas:'Peças de Produção',prog_ficha:'Fichas Técnicas',prog_benef:'Acompanhamento de Beneficiador',prog_ops:'PDF das OPs',prog_opsger:'OPs geradas',prog_opsped:'OPs com pedidos',prog_estoque:'Estoque',prog_estoque_dt:'Data do estoque',prog_tec:'Tecidos',prog_tecnome:'Nomes de tecidos',prog_reprog:'Reprogramação',prog_holidays:'Dias não úteis'};
@@ -5596,7 +5602,7 @@ async function _ckIndex(sha){ if(!sha) return null; var b=await _ckRead('ck/'+CK
   catch(e){ if(e&&e.name==='OperationError'){ CKS.recomecou=true; return {v:1,keys:{},ck:{}}; } throw e; } }
 // traz para este computador o que está mais novo no GitHub
 async function _ckApply(ix,sha){ if(!ix) return false; var M=CKS.meta, mud=false, globs=[];
-  for(var k of Object.keys(ix.keys||{})){ if(k==='prog_checklist') continue; var r=ix.keys[k], l=M.keys[k]||{ts:0}; if(!(r.ts>l.ts)) continue;
+  for(var k of Object.keys(ix.keys||{})){ if(k==='prog_checklist') continue; if(PG_KEYS.indexOf(k)>=0&&!CKS.semear) continue; var r=ix.keys[k], l=M.keys[k]||{ts:0}; if(!(r.ts>l.ts)) continue;
     // um arquivo que falha ao baixar não impede os demais nem as marcações do checklist
     try{ if(r.del){ if(!_ckLsSet(k,null)) throw new Error('sem espaço'); } else { var b=await _ckRead('ck/'+CKS.uid+'/'+k+'.bin',sha); if(!b) continue; if(!_ckLsSet(k,await _ckDec(b))) throw new Error('sem espaço'); } }
     catch(e){
@@ -5606,7 +5612,7 @@ async function _ckApply(ix,sha){ if(!ix) return false; var M=CKS.meta, mud=false
     M.keys[k]={ts:r.ts}; mud=true; if(CK_GLOBAL[k]) globs.push(k); }
   var cur={}; try{ cur=JSON.parse(localStorage.getItem('prog_checklist')||'{}')||{}; }catch(e){}
   var f=_ckFlat(cur), mc=false;
-  Object.keys(ix.ck||{}).forEach(function(q){ var r=ix.ck[q]; if(!(r.ts>(M.ckts[q]||0))) return; if(r.del) delete f[q]; else f[q]=r.v; M.ckts[q]=r.ts; mc=true; });
+  if(CKS.semear) Object.keys(ix.ck||{}).forEach(function(q){ var r=ix.ck[q]; if(!(r.ts>(M.ckts[q]||0))) return; if(r.del) delete f[q]; else f[q]=r.v; M.ckts[q]=r.ts; mc=true; });
   if(mc){ _ckLsSet('prog_checklist',JSON.stringify(_ckUnflat(f,cur))); M.ckflat=_ckFlat(_ckUnflat(f,cur)); mud=true; }
   _ckMetaSave();
   if(mud){ globs.forEach(function(k){ window[CK_GLOBAL[k]]=null; if(k==='prog_ops') window.__PROG_OPS_DT=''; }); try{ loadProgOps(); loadProgExtra(); }catch(e){}
@@ -5644,17 +5650,7 @@ async function ckSyncRun(){ if(!CKS.on) return; if(CKS.busy){ CKS.again=true; re
     CKS.quando=Date.now(); CKS.erro=''; CKS.parcial=CKS.falhas.slice(); ckSyncUI('');
   }catch(e){ CKS.erro=(e&&e.status===401)?'a chave de gravação venceu. Peça uma nova ao administrador.':((e&&e.message)||String(e)); ckSyncUI(''); }
   finally{ CKS.busy=false; ckSyncUI(''); if(CKS.again) setTimeout(ckSyncRun,300); else { concGlobalSync(); gestGlobalSync(); } } }
-function ckSyncUI(msg){ var el=$('ckSyncSt'); if(!el) return; if(!CKS.on){ el.innerHTML=''; return; }
-  var erro=CKS.semEspaco?('este navegador ficou sem espaço e não guardou "'+CKS.semEspaco+'". Limpe o checklist ou apague arquivos antigos de outras abas.'+(CKS.erro?' Também: '+CKS.erro:'')):CKS.erro;
-  var parc=(!erro&&CKS.parcial&&CKS.parcial.length)?(' · menos: '+CKS.parcial.join('; ')+' — não foi compartilhado'):'';
-  var txt=erro?'☁ Não sincronizou: '+erro:(msg?'☁ '+msg:(CKS.busy?'☁ Sincronizando…':(CKS.quando?'☁ Compartilhado com o login '+((current&&current.name)||CKS.user)+' · sincronizado às '+fmtTs(CKS.quando).split(' ')[1]+parc:'☁ Sincronizando…')));
-  el.style.color=(erro||parc)?'var(--f-amber)':'var(--muted)';
-  el.innerHTML='';
-  var sp=document.createElement('span'); sp.textContent=txt; el.appendChild(sp);
-  var b=document.createElement('button'); b.className='ubtn'; b.textContent=CKS.busy?'Sincronizando…':'Sincronizar agora'; b.disabled=CKS.busy;
-  b.style.cssText='margin-left:10px;padding:3px 10px;font-size:12px';
-  b.onclick=function(){ CKS.quando=0; ckSyncRun(); setTimeout(function(){ ckSyncUI(''); },50); };
-  el.appendChild(b); }
+function ckSyncUI(msg){ pgSyncUI(''); } // a linha ☁ do checklist mostra a programação da equipe (e avisa se a Conciliação/Gestão deste login não sincronizou)
 async function ckSyncStart(){ ckSyncStop();
   if(!current||!SESSION.ku||!window.CompressionStream||!crypto.subtle) return;
   var m=Array.isArray(current.modules)?current.modules:[]; if(!isAdmin(current)&&m.indexOf('producao')<0&&m.indexOf('gestao')<0) return;
@@ -5671,6 +5667,111 @@ async function ckSyncStart(){ ckSyncStop();
   window.addEventListener('focus',_ckFocus); }
 function _ckFocus(){ if(CKS.on&&Date.now()-CKS.quando>15000) ckSyncRun(); }
 function ckSyncStop(){ CKS.on=false; clearTimeout(CKS.timer); clearInterval(CKS.loop); CKS.loop=null; window.removeEventListener('focus',_ckFocus); CKS.quando=0; CKS.erro=''; }
+/* ===== PROGRAMAÇÃO DA EQUIPE (18/12/2026) =====
+   Uma programação só para todos: fica em prog/ no ramo "checklists", trancada com a chave do Kanban (controle), que todo mundo da Programação recebe.
+   Edita: o login "Programação", a Lane, os administradores e quem tiver "Pode editar a programação" no cadastro; os outros só veem (nada deles vai para a equipe).
+   Começo: a primeira gravação vem do login "Programação" (com o que ele tinha guardado no GitHub); ninguém com cópia velha no computador passa por cima.
+   Cada marcação e cada arquivo guardam quem fez e quando ("feito por"). */
+var PG_SEMEADOR='programação', PG_EDIT_PADRAO=['programação','lane'];
+var PGS={on:false,meta:null,ix:null,timer:null,loop:null,busy:false,again:false,quando:0,erro:'',falhas:[],vazio:false,semearAqui:false};
+function pgPodeEditar(u,k){ return !!u&&(isAdmin(u)||u.progEdit===true||(u.progEdit!==false&&PG_EDIT_PADRAO.indexOf(k)>=0)); }
+function pgEditor(){ return pgPodeEditar(current,currentUserKey); }
+function pgEditores(){ var n=[]; Object.keys(USERS).forEach(function(k){ var u=USERS[k]; if(!isAdmin(u)&&pgPodeEditar(u,k)&&k!==PG_SEMEADOR) n.push(u.name||k); }); return n.length?n.join(', '):'a Lane'; }
+async function _pgEnc(str){ var r=await encBytes(_kbKey(),await _ckGz(str,true)); var u=new Uint8Array(12+r.ct.length); u.set(b64d(r.iv),0); u.set(r.ct,12); return u; }
+async function _pgDec(u8){ return _ckGz(await decBytes(_kbKey(),b64e(u8.slice(0,12)),u8.slice(12)),false); }
+async function _pgIndex(sha){ if(!sha) return null; var b=await _ckRead('prog/index.bin',sha); if(!b) return null; return JSON.parse(await _pgDec(b)); }
+function _pgMetaKey(){ return 'pg_sync_meta:'+currentUserKey; }
+function _pgMetaSave(){ try{ localStorage.setItem(_pgMetaKey(),JSON.stringify(PGS.meta)); }catch(e){} }
+// mudou aqui: quem edita envia; quem só vê não envia nada (o que vier da equipe depois vale)
+function pgMark(k){ if(!PGS.on||!PGS.meta||!pgEditor()) return; var now=Date.now(), M=PGS.meta;
+  if(k==='prog_checklist'){ var nf={}; try{ nf=_ckFlat(JSON.parse(localStorage.getItem(k)||'{}')); }catch(e){}
+    var of=M.ckflat||{}; Object.keys(nf).concat(Object.keys(of)).forEach(function(q){ if(JSON.stringify(nf[q])!==JSON.stringify(of[q])) M.ckts[q]=now; }); M.ckflat=nf; }
+  else M.keys[k]={ts:now};
+  _pgMetaSave(); clearTimeout(PGS.timer); PGS.timer=setTimeout(pgSyncRun,2500); pgSyncUI('alterações para enviar…'); }
+function _pgRefresh(globs){ globs.forEach(function(k){ window[CK_GLOBAL[k]]=null; if(k==='prog_ops') window.__PROG_OPS_DT=''; }); try{ loadProgOps(); loadProgExtra(); }catch(e){}
+  var ae=document.activeElement, digit=ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)&&$('prodContent')&&$('prodContent').contains(ae);
+  if($('ckDate')&&!digit) try{ renderChecklist(); }catch(e){}
+  try{ renderProdNav(); }catch(e){} }
+// traz para este computador o que está mais novo na programação da equipe
+async function _pgApply(ix,sha){ if(!ix) return false; var M=PGS.meta, mud=false, globs=[];
+  for(var k of Object.keys(ix.keys||{})){ if(PG_KEYS.indexOf(k)<0||k==='prog_checklist') continue; var r=ix.keys[k], l=M.keys[k]||{ts:0}; if(!(r.ts>l.ts)) continue;
+    try{ if(r.del){ if(!_ckLsSet(k,null)) throw new Error('sem espaço'); } else { var b=await _ckRead('prog/'+k+'.bin',sha); if(!b) continue; if(!_ckLsSet(k,await _pgDec(b))) throw new Error('sem espaço'); } }
+    catch(e){ PGS.falhas.push(_ckNome(k)+' (receber: '+((e&&e.status)?'HTTP '+e.status:((e&&e.message)||e))+')'); continue; }
+    M.keys[k]={ts:r.ts}; mud=true; if(CK_GLOBAL[k]) globs.push(k); }
+  var cur={}; try{ cur=JSON.parse(localStorage.getItem('prog_checklist')||'{}')||{}; }catch(e){}
+  var f=_ckFlat(cur), mc=false;
+  Object.keys(ix.ck||{}).forEach(function(q){ var r=ix.ck[q]; if(!(r.ts>(M.ckts[q]||0))) return; if(r.del) delete f[q]; else f[q]=r.v; M.ckts[q]=r.ts; mc=true; });
+  if(mc){ _ckLsSet('prog_checklist',JSON.stringify(_ckUnflat(f,cur))); M.ckflat=_ckFlat(_ckUnflat(f,cur)); mud=true; }
+  PGS.ix=ix; _pgMetaSave(); if(mud) _pgRefresh(globs); return mud; }
+// envia o que mudou aqui (só quem edita) e traz o que mudou lá
+async function pgSyncRun(){ if(!PGS.on) return; if(PGS.busy){ PGS.again=true; return; } PGS.busy=true; PGS.again=false; pgSyncUI('');
+  try{
+    for(var t=0;t<4;t++){ PGS.falhas=[];
+      var sha=await _ckHead(), ix=await _pgIndex(sha), M=PGS.meta, who=(current&&current.name)||currentUserKey;
+      PGS.vazio=!ix;
+      if(!ix){ if(pgEditor()&&(currentUserKey===PG_SEMEADOR||PGS.semearAqui)) ix={v:1,keys:{},ck:{}}; else { PGS.ix=null; break; } }
+      if(!ix.keys) ix.keys={}; if(!ix.ck) ix.ck={};
+      if(PGS.limpar&&!PGS.vazio){ PGS.limpar=false; PG_KEYS.forEach(function(k){ _ckLsSet(k,null); if(CK_GLOBAL[k]) window[CK_GLOBAL[k]]=null; }); window.__PROG_OPS_DT=''; M.keys={}; M.ckts={}; M.ckflat={}; _pgMetaSave(); }
+      if(!pgEditor()){ await _pgApply(ix,sha); break; }
+      if(!ghToken()){ await _pgApply(ix,sha); throw new Error('falta a chave de gravação neste computador. Peça ao administrador para liberar.'); }
+      var novo=JSON.parse(JSON.stringify(ix)), tree=[];
+      for(var k of Object.keys(M.keys)){ if(PG_KEYS.indexOf(k)<0||k==='prog_checklist') continue; var l=M.keys[k], r=ix.keys[k]||{ts:0}; if(!(l.ts>r.ts)) continue;
+        var v=null; try{ v=localStorage.getItem(k); }catch(e){}
+        if(v==null){ novo.keys[k]={ts:l.ts,by:who,del:true}; continue; }
+        try{ var enc=await _pgEnc(v); if(enc.length>CK_MAX) throw new Error('arquivo grande demais ('+Math.round(enc.length/1048576)+' MB)');
+          var bl=await gh('/git/blobs',{method:'POST',body:{content:b64e(enc),encoding:'base64'}}); tree.push({path:'prog/'+k+'.bin',mode:'100644',type:'blob',sha:bl.sha}); novo.keys[k]={ts:l.ts,by:who}; }
+        catch(e){ if(e&&e.status===401) throw e; PGS.falhas.push(_ckNome(k)+' ('+((e&&e.status)?'HTTP '+e.status:((e&&e.message)||e))+')'); } }
+      var fl=M.ckflat||{}; Object.keys(M.ckts).forEach(function(q){ var lt=M.ckts[q], r=ix.ck[q]; if(r&&!(lt>r.ts)) return; if(!r&&!(q in fl)) return; novo.ck[q]=(q in fl)?{ts:lt,v:fl[q],by:who}:{ts:lt,del:true,by:who}; });
+      if(!tree.length&&JSON.stringify(novo)===JSON.stringify(ix)&&!PGS.vazio){ await _pgApply(ix,sha); break; }
+      var bi=await gh('/git/blobs',{method:'POST',body:{content:b64e(await _pgEnc(JSON.stringify(novo))),encoding:'base64'}});
+      tree.push({path:'prog/index.bin',mode:'100644',type:'blob',sha:bi.sha});
+      var body={tree:tree}; if(sha) body.base_tree=(await gh('/git/commits/'+sha)).tree.sha;
+      var tr=await gh('/git/trees',{method:'POST',body:body});
+      var nc=await gh('/git/commits',{method:'POST',body:{message:'Programação: '+who,tree:tr.sha,parents:sha?[sha]:[]}});
+      try{ if(sha) await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+CK_BRANCH,sha:nc.sha}}); }
+      catch(e){ if(e.status===422) continue; throw e; }
+      PGS.semearAqui=false; PGS.vazio=false; await _pgApply(novo,nc.sha); break; }
+    PGS.quando=Date.now(); PGS.erro='';
+  }catch(e){ PGS.erro=(e&&e.status===401)?'a chave de gravação venceu. Peça uma nova ao administrador.':((e&&e.message)||String(e)); }
+  finally{ PGS.busy=false; pgSyncUI(''); if(PGS.again) setTimeout(pgSyncRun,300); } }
+// quem fez e quando (uma marcação do checklist)
+function pgQuem(q){ var r=PGS.ix&&PGS.ix.ck&&PGS.ix.ck[q]; return (r&&r.by&&!r.del)?r.by+' · '+fmtTs(r.ts).replace(/\/\d{4}/,''):''; }
+function pgSyncUI(msg){ var el=$('ckSyncSt'); if(!el) return; el.innerHTML='';
+  var ed=pgEditor(), txt='', cor='var(--muted)', btn=null;
+  if(!PGS.on){ if(current&&userModules(current).indexOf('producao')>=0&&!_kbKey()){ txt='☁ Sem a chave da programação da equipe — saia e entre de novo; se continuar, peça ao administrador.'; cor='var(--f-amber)'; } }
+  else if(PGS.erro){ txt='☁ Não sincronizou: '+PGS.erro; cor='var(--f-amber)'; }
+  else if(PGS.vazio&&!PGS.busy){ txt='☁ A programação da equipe ainda não começou: ela começa com o que está no login Programação, na próxima vez que ele abrir o painel.'; cor='var(--f-amber)';
+    if(ed&&currentUserKey!==PG_SEMEADOR){ btn=document.createElement('button'); btn.className='ubtn'; btn.textContent='Começar com o que está neste computador';
+      btn.onclick=function(){ if(!confirm('Começar a programação da equipe com o checklist e os arquivos deste computador?\n\nUse só se o login Programação não for mais abrir o painel.')) return;
+        var M={keys:{},ckts:{},ckflat:{}}; try{ M.ckflat=_ckFlat(JSON.parse(localStorage.getItem('prog_checklist')||'{}')); }catch(e){} var t0=Date.now(); Object.keys(M.ckflat).forEach(function(q){ M.ckts[q]=t0; });
+        PG_KEYS.forEach(function(k){ if(k==='prog_checklist') return; var v=null; try{ v=localStorage.getItem(k); }catch(e){} if(v!=null) M.keys[k]={ts:t0}; });
+        PGS.meta=M; _pgMetaSave(); PGS.semearAqui=true; pgSyncRun(); }; } }
+  else { var parc=PGS.falhas&&PGS.falhas.length?(' · menos: '+PGS.falhas.join('; ')):'';
+    txt=msg?'☁ '+msg:(PGS.busy&&!PGS.quando?'☁ Sincronizando a programação da equipe…':'☁ Programação da equipe'+(ed?' · você pode editar':' · somente leitura — quem edita é '+pgEditores())+(PGS.quando?' · sincronizada às '+fmtTs(PGS.quando).split(' ')[1]:'')+parc);
+    if(parc) cor='var(--f-amber)'; }
+  if(CKS.erro||CKS.semEspaco){ txt+=(txt?' · ':'')+'Conciliação/Gestão deste login não sincronizou: '+(CKS.semEspaco?'este navegador ficou sem espaço ("'+CKS.semEspaco+'")':CKS.erro); cor='var(--f-amber)'; }
+  if(!txt) return;
+  el.style.color=cor; var sp=document.createElement('span'); sp.textContent=txt; el.appendChild(sp);
+  if(btn){ btn.style.cssText='margin-left:10px;padding:3px 10px;font-size:12px'; el.appendChild(btn); }
+  if(PGS.on&&!PGS.vazio){ var b=document.createElement('button'); b.className='ubtn'; b.textContent=PGS.busy?'Sincronizando…':'Sincronizar agora'; b.disabled=PGS.busy;
+    b.style.cssText='margin-left:10px;padding:3px 10px;font-size:12px'; b.onclick=function(){ pgSyncRun(); if(CKS.on) ckSyncRun(); }; el.appendChild(b); } }
+async function pgSyncStart(){ pgSyncStop();
+  if(!current||!window.CompressionStream||!crypto.subtle||!_kbKey()) return;
+  if(!isAdmin(current)&&userModules(current).indexOf('producao')<0) return;
+  var meta=null; try{ meta=JSON.parse(localStorage.getItem(_pgMetaKey())||'null'); }catch(e){}
+  if(!meta){ var flat={}; try{ flat=_ckFlat(JSON.parse(localStorage.getItem('prog_checklist')||'{}')); }catch(e){}
+    meta={keys:{},ckts:{},ckflat:flat}; // primeira vez neste computador: nada daqui vai para a equipe; o que está lá passa a valer aqui
+    if(currentUserKey!==PG_SEMEADOR) PGS.limpar=true; // a cópia velha deste computador sai quando a programação da equipe chegar
+    if(currentUserKey===PG_SEMEADOR){ var ix=null, ok=false; try{ ix=await _pgIndex(await _ckHead()); ok=true; }catch(e){}
+      if(ok&&!ix){ // a equipe ainda não começou: traz o que o login Programação tinha no GitHub e começa a equipe com isso
+        try{ if(CKS.on){ for(var w=0;w<150&&CKS.busy;w++) await new Promise(function(r){ setTimeout(r,200); }); CKS.semear=true; await ckSyncRun(); } }catch(e){} CKS.semear=false;
+        try{ flat=_ckFlat(JSON.parse(localStorage.getItem('prog_checklist')||'{}')); }catch(e){} meta.ckflat=flat; var t0=Date.now(); Object.keys(flat).forEach(function(q){ meta.ckts[q]=t0; });
+        PG_KEYS.forEach(function(k){ if(k==='prog_checklist') return; var v=null; try{ v=localStorage.getItem(k); }catch(e){} if(v!=null) meta.keys[k]={ts:t0}; }); } } }
+  PGS.meta=meta; PGS.on=true; _pgMetaSave(); pgSyncRun();
+  PGS.loop=setInterval(function(){ if(document.visibilityState==='visible') pgSyncRun(); },60000);
+  window.addEventListener('focus',_pgFocus); }
+function _pgFocus(){ if(PGS.on&&Date.now()-PGS.quando>15000) pgSyncRun(); }
+function pgSyncStop(){ PGS.on=false; clearTimeout(PGS.timer); clearInterval(PGS.loop); PGS.loop=null; window.removeEventListener('focus',_pgFocus); PGS.quando=0; PGS.erro=''; PGS.ix=null; PGS.vazio=false; PGS.semearAqui=false; PGS.limpar=false; }
 function ckVals(){ var ps=window.__PROG_PEDSEL||[]; var peds={},pecas=0,valor=0; ps.forEach(function(r){ if(r.pedido)peds[r.pedido]=1; pecas+=r.qtd||0; valor+=r.valor||0; }); return {loaded:ps.length>0, pedidos:Object.keys(peds).length, pecas:pecas, valor:valor}; }
 function _kc(o){ return o?Object.keys(o).length:0; }
 function ckApplyAutos(s){ if(!s.dates)s.dates={}; CKL_STEPS.forEach(function(x){ if(x.auto && !(s.manual&&s.manual[x.id])){ var v=x.auto()||''; if(v)s.dates[x.id]=v; } }); }
@@ -5744,6 +5845,11 @@ var CKL_STEPS=[
   {day:'seg',id:'seg_historico',type:'report',label:'Salvar o histórico do checklist',btn:'Gerar PDF',action:function(){ printChecklistHistory(); }},
   {day:'seg',id:'seg_planejamento',type:'check',label:'Verificar se tem OPs no planejamento (direto no sistema)'}
 ];
+// "feito por": ao lado de cada etapa, quem marcou e quando (programação da equipe)
+function _ckFeitoPor(host){ host.querySelectorAll('[data-id]').forEach(function(e){ if(e.classList.contains('cktbl')||e.classList.contains('ckrep')) return; var id=e.getAttribute('data-id');
+  var q=pgQuem('steps.'+id)||pgQuem('dates.'+id)||pgQuem('nums.'+id); if(!q) return; var p=e.closest('label')?e.closest('label').parentElement:e.parentElement; if(!p||p.querySelector('.pgQuem')) return;
+  var alvo=p.querySelector('span[style*="flex:1"]'); var sp=document.createElement('span'); sp.className='pgQuem'; sp.textContent=' · '+q; sp.style.cssText='color:var(--muted);font-size:11.5px;font-weight:400;text-decoration:none;opacity:1;margin-left:4px';
+  if(alvo) alvo.appendChild(sp); else p.appendChild(sp); }); }
 function renderChecklist(){
   loadProgOps(); loadProgExtra();
   var host=$('prodContent'); var st=ckLoad(); if(!st.steps)st.steps={};
@@ -5794,13 +5900,16 @@ function renderChecklist(){
     ? '<div style="border:1px solid var(--line);border-radius:10px;overflow:hidden">'+rowsHtml+'</div>'
     : '<div style="color:var(--muted);padding:34px;border:1px dashed var(--line);border-radius:10px;text-align:center">Passos de '+dayName+' ainda não cadastrados. Em breve.</div>';
   host.innerHTML='<div style="max-width:820px"><h2 class="pgTit">Checklist</h2>'
-    +'<p style="color:var(--muted);margin:0 0 16px">Sua base da programação: faça os inputs e acompanhe as etapas. Fica salvo até você clicar em Limpar checklist.</p>'
+    +'<p style="color:var(--muted);margin:0 0 16px">A programação da equipe: os inputs e as etapas valem para todos. Fica salvo até alguém que edita clicar em Limpar checklist.</p>'
     +'<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:16px"><label style="color:var(--muted);font-size:13px">Checklist iniciado em <input type="date" id="ckDate" value="'+(st.date||'')+'" style="background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:6px 9px;margin-left:6px"></label><button id="ckRefresh" class="ubtn btnOk">\u21bb Atualizar análises</button><button id="ckClear" class="ubtn danger">Limpar checklist</button></div>'
     +'<div id="ckSyncSt" style="font-size:12px;color:var(--muted);margin:-8px 0 12px;min-height:14px"></div>'
     +'<div style="display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:16px;flex-wrap:wrap">'+tabsHtml+'</div>'
     +body+'</div>';
   host.querySelectorAll('.cktab').forEach(function(b){ b.onclick=function(){ var s=ckLoad(); s.tab=b.getAttribute('data-tab'); ckSave(s); renderChecklist(); }; });
   ckSyncUI('');
+  _ckFeitoPor(host);
+  if(!pgEditor()){ host.querySelectorAll('.ckbx,.ckin,#ckDate,.ckdate,.cktbl,.cknum').forEach(function(e){ e.disabled=true; e.style.cursor='default'; var lb=e.classList.contains('ckin')&&e.closest('label'); if(lb) lb.style.display='none'; });
+    ['ckClear','ckRefresh'].forEach(function(id){ var b=$(id); if(b) b.style.display='none'; }); }
   var dt=$('ckDate'); if(dt)dt.onchange=function(){ var s=ckLoad(); s.date=dt.value; ckSave(s); };
   host.querySelectorAll('.ckbx').forEach(function(b){ b.onchange=function(){ var s=ckLoad(); if(!s.steps)s.steps={}; s.steps[b.getAttribute('data-id')]=b.checked; ckSave(s); renderChecklist(); }; });
   host.querySelectorAll('.ckin').forEach(function(inp){ inp.onchange=function(e){ var f=e.target.files&&e.target.files[0]; if(!f)return; var id=inp.getAttribute('data-id'); var step=null; CKL_STEPS.forEach(function(x){if(x.id===id)step=x;}); if(!step)return; step.load(f,function(){ var s=ckLoad(); if(!s.steps)s.steps={}; s.steps[id]=true; ckApplyAutos(s); ckSave(s); renderChecklist(); }); }; });
@@ -5809,7 +5918,7 @@ function renderChecklist(){
   host.querySelectorAll('.cktbl').forEach(function(inp){ inp.onchange=function(){ var s=ckLoad(); if(!s.table)s.table={}; var id=inp.getAttribute('data-id'), ri=inp.getAttribute('data-row'), ck=inp.getAttribute('data-col'); s.table[id]=s.table[id]||{}; s.table[id][ri]=s.table[id][ri]||{}; s.table[id][ri][ck]=inp.value; ckSave(s); }; });
   host.querySelectorAll('.cknum').forEach(function(inp){ inp.onchange=function(){ var s=ckLoad(); if(!s.nums)s.nums={}; s.nums[inp.getAttribute('data-id')]=inp.value; ckSave(s); renderChecklist(); }; });
   var rf=$('ckRefresh'); if(rf)rf.onclick=function(){ var s=ckLoad(); ckApplyAutos(s); ckSave(s); renderChecklist(); };
-  var cl=$('ckClear'); if(cl)cl.onclick=function(){ if(confirm('Limpar o checklist? Isso apaga a data, as marcações e os arquivos carregados no checklist'+(CKS.on?' — para todos que usam este login, em qualquer computador.':'.'))){ ['prog_checklist','prog_pedsel','prog_pecas','prog_ficha','prog_benef','prog_ops','prog_opsger','prog_opsped','prog_tec','prog_tecnome','prog_reprog'].forEach(function(k){ try{localStorage.removeItem(k);}catch(e){} }); window.__PROG_PEDSEL=null; window.__PROG_PECAS=null; window.__PROG_FICHA=null; window.__PROG_BENEF=null; window.__PROG_OPS=null; window.__PROG_OPS_DT=''; window.__PROG_OPSGER=null; window.__PROG_OPSPED=null; window.__TEC_OFICIAL=null; window.__TEC_NOME=null; window.__PROG_REPROG=null; renderChecklist(); } };
+  var cl=$('ckClear'); if(cl)cl.onclick=function(){ if(confirm('Limpar o checklist? Isso apaga a data, as marcações e os arquivos carregados no checklist'+(PGS.on?' — para toda a equipe, em qualquer computador.':'.'))){ ['prog_checklist','prog_pedsel','prog_pecas','prog_ficha','prog_benef','prog_ops','prog_opsger','prog_opsped','prog_tec','prog_tecnome','prog_reprog'].forEach(function(k){ try{localStorage.removeItem(k);}catch(e){} }); window.__PROG_PEDSEL=null; window.__PROG_PECAS=null; window.__PROG_FICHA=null; window.__PROG_BENEF=null; window.__PROG_OPS=null; window.__PROG_OPS_DT=''; window.__PROG_OPSGER=null; window.__PROG_OPSPED=null; window.__TEC_OFICIAL=null; window.__TEC_NOME=null; window.__PROG_REPROG=null; renderChecklist(); } };
 }
 function enterProd(){ if(!prodActive)prodActive=PRODSCREENS[0][0]; renderProdNav(); openProd(prodActive); }
 
@@ -6381,6 +6490,7 @@ async function atualizarDados(){ if(ATU.on) return; ATU.on=true; ATU.msg='buscan
     ATU.msg='Kanban e checklist'; atuDesenha();
     try{ if(_kbKey()&&_temExpRel(current)) await kbMovCarregar(); }catch(e){}
     try{ if(CKS.on) await ckSyncRun(); }catch(e){}
+    try{ if(PGS.on) await pgSyncRun(); }catch(e){}
     try{ var kv=$('kanView'); if(kv&&kv.style.display!=='none'){ if(!KB.itensLido) kbItensLer().then(function(){ kbRender(); }); if(!KB_V16.st) kbV16Ler().then(function(){ kbRender(); }); kbRender(); } }catch(e){}
     ATU.on=false; ATU.msg=novo?'✓ Dados atualizados<small>publicação de '+escapeHtml(fmtTs(m.ts))+(m.by?' por '+escapeHtml(m.by):'')+'</small>':(m?'✓ Já está com os dados mais novos<small>publicação de '+escapeHtml(fmtTs(m.ts))+'</small>':'⚠ Não consegui buscar<small>confira a internet e tente de novo</small>');
   }catch(e){ ATU.on=false; ATU.msg='⚠ Não consegui atualizar<small>'+escapeHtml((e&&e.message)||String(e))+'</small>'; }
@@ -9143,7 +9253,7 @@ async function kbRbPublicar(){
   if(falhou) kbRbCaixa('<div style="color:var(--danger);font-weight:700;margin-bottom:6px">Baixei os relatórios, mas não consegui publicar.</div>'+escapeHtml(txt),'var(--danger)',[{t:'Fechar'}]);
   else if(nada) kbRbCaixa('<b>Nada novo para publicar</b> ('+hr+'): a publicação já é igual ou mais nova que os relatórios. '+escapeHtml(txt),'var(--f-amber)',[{t:'OK',ok:true}]);
   else kbRbCaixa('<div style="color:var(--f-green);font-size:18px;font-weight:700">✓ Pronto! O Kanban está totalmente atualizado ('+hr+').</div>'+kbRbBarra(5,5)+'<div style="font-size:13px;color:var(--muted)">Publicado para todos: quem está com o painel aberto vê na próxima atualização.</div>','var(--f-green)',[{t:'OK',ok:true}]); }
-function startApp(user){ current=user; HOME_MSG_I=null; temaAplicar(temaDe(currentUserKey)); if(typeof SNAP_MODE!=='undefined'&&SNAP_MODE){ enterRelatorios(user); return; } showModules(); try{ ckSyncStart(); }catch(e){} try{ if(_kbKey()&&_temExpRel(current)){ setTimeout(kbMovCarregar,3000); clearInterval(window.__kbBkIv); window.__kbBkIv=setInterval(function(){ kbMovCarregar(); try{ sideRender(); }catch(e){} },36e5); } }catch(e){}  try{ if(AUTO_KB) setTimeout(autoKanban,800); }catch(e){} }
+function startApp(user){ current=user; HOME_MSG_I=null; temaAplicar(temaDe(currentUserKey)); if(typeof SNAP_MODE!=='undefined'&&SNAP_MODE){ enterRelatorios(user); return; } showModules(); try{ ckSyncStart().catch(function(){}).then(function(){ return pgSyncStart(); }).catch(function(e){ console.warn('[painel] programação da equipe',e); }); }catch(e){} try{ if(_kbKey()&&_temExpRel(current)){ setTimeout(kbMovCarregar,3000); clearInterval(window.__kbBkIv); window.__kbBkIv=setInterval(function(){ kbMovCarregar(); try{ sideRender(); }catch(e){} },36e5); } }catch(e){}  try{ if(AUTO_KB) setTimeout(autoKanban,800); }catch(e){} }
 (function(){
   var nb=document.getElementById('newUserBtn'); if(nb)nb.onclick=function(){ openUserForm(null); };
   var sf=document.getElementById('saveFileBtn'); if(sf)sf.onclick=downloadUsersFile;
@@ -9236,7 +9346,7 @@ $('recForm').addEventListener('submit',async function(e){
 });
 document.getElementById('logoutBtn').addEventListener('click',function(){
   current=null; currentUserKey=''; APPMODE=''; BASE_STASH=null; REL_STASH=null; REL_DIR=null; REL_NOTE=''; FC={fech:null,roms:[]}; fcRender(); CONTACTS={}; LOCAL={};
-  SESSION={ku:null,slots:{},m:null,sk:null}; SECRET_PLAIN={}; PUB={manifest:null,loading:false,prog:'',err:'',noKey:[],fetchedAt:0}; GH_PANEL_TOKEN=''; GH_PANEL_INFO=null; ckSyncStop();
+  SESSION={ku:null,slots:{},m:null,sk:null}; SECRET_PLAIN={}; PUB={manifest:null,loading:false,prog:'',err:'',noKey:[],fetchedAt:0}; GH_PANEL_TOKEN=''; GH_PANEL_INFO=null; ckSyncStop(); pgSyncStop();
   Object.keys(FILES).forEach(k=>delete FILES[k]); Object.keys(applied).forEach(k=>delete applied[k]);
   try{ localStorage.removeItem('painelop_user'); localStorage.removeItem('painelop_ku'); }catch(e){}
   $('app').style.display='none';
