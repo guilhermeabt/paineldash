@@ -5092,7 +5092,7 @@ function tcGravarSugestoes(S,nOps,erros,origem){ var quem=lcQuem(), novas=0, ja=
       S.forEach(function(s){ var aberta=g.rows.some(function(r){ return r.op===s.op&&!lcResolvido(r); });
         if(aberta||g.pend.some(function(p){ return p.op===s.op; })){ ja++; return; }
         delete g.dec[s.op]; s.t=t; s.quem=quem; g.pend.push(s); novas++; });
-      g.ult={t:t,quem:quem,ops:S.map(function(s){ return s.op; })};
+      g.ult={t:t,quem:quem,ops:S.map(function(s){ return s.op; }),resp:1};
       if(!novas) return false; },'Tecido: sugestões '+origem+' ('+quem+')')
     .then(function(){ TC.lendo='<span style="color:var(--f-green)">✓ '+(nOps!=null?'Li '+nOps+' OP'+(nOps>1?'s':'')+': ':'')+(novas?novas+' sugest'+(novas>1?'ões':'ão')+' nova'+(novas>1?'s':'')+' para aprovar':'nenhuma sugestão nova')+(ja?' · '+ja+' já estava'+(ja>1?'m':'')+' na lista ou para aprovar':'')+'.'+(erros&&erros.length?' <span style="color:var(--f-amber)">Não abri: '+uEsc(erros.join(', '))+'.</span>':'')+'</span>'; renderTecido(); },
       function(e){ TC.lendo='<span style="color:var(--f-amber)">Não consegui gravar ('+uEsc((e&&e.message)||e)+').</span>'; renderTecido(); }); }
@@ -5120,9 +5120,13 @@ function renderTecInputs(host){ var g=TC.g, pode=kbPodeMover(), ed=window.__TC_E
     +'<p style="color:var(--muted);margin:0 0 14px;font-size:13px">Suba o <b>PDF das OPs da programação</b> e a <b>resposta da Micheli</b> à prévia: eu acho as OPs que usam o tecido que ela apontou e sugiro uma linha por OP. Você aprova, ajusta ou recusa.</p>';
   if(!_kbKey()) h+='<div style="color:var(--f-amber);font-size:13px;margin-bottom:10px">Este computador não tem a chave do painel para abrir a lista.</div>';
   else if(!pode) h+='<div style="color:var(--f-amber);font-size:13px;margin-bottom:10px">Este computador só vê: para subir os arquivos e aprovar falta a chave de gravação.</div>';
-  h+=tcRespHTML(pode)+(TC.lendo?'<div style="font-size:13px;margin:0 0 10px">'+TC.lendo+'</div>':(g&&g.ult?'<div style="font-size:12.5px;color:var(--muted);margin:0 0 10px">Últimas sugestões: '+g.ult.ops.length+' OP'+(g.ult.ops.length>1?'s':'')+', por '+uEsc(g.ult.quem||'')+' em '+lcQuando(g.ult.t)+'.</div>':''));
+  h+=tcRespHTML(pode)+(TC.lendo?'<div style="font-size:13px;margin:0 0 10px">'+TC.lendo+'</div>':(g&&g.ult&&g.ult.resp?'<div style="font-size:12.5px;color:var(--muted);margin:0 0 10px">Últimas sugestões: '+g.ult.ops.length+' OP'+(g.ult.ops.length>1?'s':'')+', por '+uEsc(g.ult.quem||'')+' em '+lcQuando(g.ult.t)+'.</div>':''));
   if(!g){ h+=TC.lido?'':'<div style="color:var(--muted);font-size:13px">Carregando…</div>'; host.innerHTML=h+'</div>'; tcAbasBind(); return tcInputsBind(); }
-  var P=g.pend.map(function(p){ var e=ed[p.op]; var q=Object.assign({},p); if(e) Object.keys(e).forEach(function(k){ q[k]=e[k]; }); return q; });
+  // sugestões do jeito antigo (uma por OP do PDF, origem "OPs fora"): não valem mais (18/12/2026) — some da tela e sai da fila na próxima gravação
+  var _velha=function(p){ return /^OPs fora/.test(p.orig||''); };
+  if(pode&&!TC.limpando&&g.pend.some(_velha)){ TC.limpando=true; _tcGravar(function(g2){ var n=g2.pend.length; g2.pend=g2.pend.filter(function(p){ return !_velha(p); }); if(g2.pend.length===n) return false; },'Tecido: tira as sugestões antigas de todas as OPs do PDF ('+lcQuem()+')')
+    .then(function(){ TC.limpando=false; renderTecido(); },function(){ TC.limpando=false; }); }
+  var P=g.pend.filter(function(p){ return !_velha(p); }).map(function(p){ var e=ed[p.op]; var q=Object.assign({},p); if(e) Object.keys(e).forEach(function(k){ q[k]=e[k]; }); return q; });
   h+='<h3 style="color:var(--ink);font-weight:600;margin:18px 0 4px;font-size:15px">Linhas para a Lista de compras de tecido</h3>';
   if(!P.length) h+='<div style="padding:14px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);font-size:13px">Nenhuma linha esperando aprovação.</div>';
   else{
@@ -5136,7 +5140,7 @@ function renderTecInputs(host){ var g=TC.g, pode=kbPodeMover(), ed=window.__TC_E
         +(pode?'<button class="ubtn tcPA" data-k="'+uEsc(p.op)+'" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">✓ Aprovar</button> <button class="ubtn tcPR" data-k="'+uEsc(p.op)+'">Recusar</button>':'')+'</td></tr>'; }).join('')+'</table></div>'
       +(pode&&P.length>1?'<div style="margin-top:8px"><button class="ubtn" id="tcPTodas" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">✓ Aprovar as '+P.length+'</button></div>':'');
   }
-  var ult=(g.ult&&g.ult.ops||[]).filter(function(op){ return g.dec[op]; });
+  var ult=(g.ult&&g.ult.ops||[]).filter(function(op){ return g.dec[op]; }); if(!(g.ult&&g.ult.resp)) ult=[]; // só a lista do envio vindo da resposta da Micheli
   if(ult.length) h+='<div style="margin-top:10px;font-size:12.5px;line-height:1.7">'+ult.map(function(op){ var d=g.dec[op];
       return '<div style="color:'+(d.st==='ok'?'var(--f-green)':'var(--muted)')+'">'+(d.st==='ok'?'✓':'✗')+' OP '+uEsc(op)+' — '+(d.st==='ok'?'aprovada':'recusada')+' por '+uEsc(d.quem||'')+' em '+lcQuando(d.t)+(d.st==='ok'?' (está na lista)':'')+'</div>'; }).join('')+'</div>';
   h+='<div id="tcPSt" style="font-size:12.5px;min-height:16px;margin-top:6px"></div>';
