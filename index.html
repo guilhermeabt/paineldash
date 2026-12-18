@@ -5150,10 +5150,11 @@ function renderTecInputs(host){ var g=TC.g, pode=kbPodeMover(), ed=window.__TC_E
   // sugestões do jeito antigo (uma por OP do PDF, origem "OPs fora"): não valem mais (18/12/2026) — some da tela e sai da fila na próxima gravação
   // sugestão velha: do jeito antigo ou de OP que não está no PDF da programação atual (mudou o PDF, some)
   var _opsAt={}; (window.__PROG_OPS||[]).forEach(function(o){ _opsAt[o.op]=1; }); var _temPdf=Object.keys(_opsAt).length>0;
-  var _velha=function(p){ return /^OPs fora/.test(p.orig||'')||(_temPdf&&!_opsAt[p.op]); };
-  if(pode&&!TC.limpando&&g.pend.some(_velha)){ TC.limpando=true; _tcGravar(function(g2){ var n=g2.pend.length; g2.pend=g2.pend.filter(function(p){ return !_velha(p); }); if(g2.pend.length===n) return false; delete g2.ult; },'Tecido: tira as sugestões de programação antiga ('+lcQuem()+')')
+  var _troca=function(p){ return /^Micheli:[^·]*(substitu|troca|\busar\b|\butilizar\b)/i.test(p.obs||''); }; // substituir = trocar o tecido, nunca compra
+  var _velha=function(p){ return /^OPs fora/.test(p.orig||'')||(_temPdf&&!_opsAt[p.op])||_troca(p); };
+  if(pode&&!TC.limpando&&g.pend.some(_velha)){ TC.limpando=true; _tcGravar(function(g2){ var n=g2.pend.length; g2.pend=g2.pend.filter(function(p){ return !_velha(p); }); if(g2.pend.length===n) return false; delete g2.ult; },'Tecido: tira as sugestões que não valem mais — programação antiga ou tecido para substituir ('+lcQuem()+')')
     .then(function(){ TC.limpando=false; renderTecido(); },function(){ TC.limpando=false; }); }
-  var P=g.pend.filter(function(p){ return !_velha(p); }).map(function(p){ var e=ed[p.op]; var q=Object.assign({},p); if(e) Object.keys(e).forEach(function(k){ q[k]=e[k]; }); return q; });
+  var P=g.pend.filter(function(p){ return !_velha(p); }); window.__TC_PV=P.map(function(p){ return p.op; }); P=P.map(function(p){ var e=ed[p.op]; var q=Object.assign({},p); if(e) Object.keys(e).forEach(function(k){ q[k]=e[k]; }); return q; });
   h+='<h3 style="color:var(--ink);font-weight:600;margin:18px 0 4px;font-size:15px">Linhas para a Lista de compras de tecido</h3>';
   if(!P.length) h+='<div style="padding:14px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);font-size:13px">Nenhuma linha esperando aprovação.</div>';
   else{
@@ -5165,7 +5166,7 @@ function renderTecInputs(host){ var g=TC.g, pode=kbPodeMover(), ed=window.__TC_E
       +P.map(function(p){ return '<tr><td style="'+td+';font-weight:600">'+uEsc(p.op)+'<div style="font-size:11px;color:var(--muted);font-weight:400;min-width:150px">'+uEsc(p.ref||'')+(p.tipo?' · '+uEsc(p.tipo):'')+'</div></td><td style="'+td+'">'+inp(p,'pedido',85)+'</td><td style="'+td+'">'+inp(p,'cliente',170)+'</td><td style="'+td+'">'+inp(p,'qtd',60)+'</td>'
         +'<td style="'+td+'">'+inp(p,'tecido',190)+'</td><td style="'+td+'">'+inp(p,'cor',130)+'</td><td style="'+td+'">'+inp(p,'dtEnt',90)+'</td><td style="'+td+'">'+inp(p,'obs',150)+'</td><td style="'+td+';white-space:nowrap">'
         +(pode?'<button class="ubtn tcPA" data-k="'+uEsc(p.op)+'" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">✓ Aprovar</button> <button class="ubtn tcPR" data-k="'+uEsc(p.op)+'">Recusar</button>':'')+'</td></tr>'; }).join('')+'</table></div>'
-      +(pode&&P.length>1?'<div style="margin-top:8px"><button class="ubtn" id="tcPTodas" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">✓ Aprovar as '+P.length+'</button></div>':'');
+      +(pode&&P.length>1?'<div style="margin-top:8px"><button class="ubtn" id="tcPTodas" style="background:var(--f-green);color:#0c241a;border:none;font-weight:600">✓ Aprovar as '+P.length+'</button> <button class="ubtn" id="tcPNenhuma" style="margin-left:6px">✗ Recusar as '+P.length+'</button></div>':'');
   }
   h+='<div id="tcPSt" style="font-size:12.5px;min-height:16px;margin-top:6px"></div>';
   host.innerHTML=h+'</div>'; tcAbasBind(); tcInputsBind(); }
@@ -5173,9 +5174,10 @@ function tcInputsBind(){ var fi=$('tcPdf'); if(fi) fi.onchange=function(e){ var 
   document.querySelectorAll('.tcPI').forEach(function(i){ i.oninput=function(){ var k=i.getAttribute('data-k'); (window.__TC_ED[k]=window.__TC_ED[k]||{})[i.getAttribute('data-q')]=i.value; }; });
   document.querySelectorAll('.tcPA').forEach(function(b){ b.onclick=function(){ tcDecidir([b.getAttribute('data-k')],'ok'); }; });
   document.querySelectorAll('.tcPR').forEach(function(b){ b.onclick=function(){ tcDecidir([b.getAttribute('data-k')],'nao'); }; });
-  var tb=$('tcPTodas'); if(tb) tb.onclick=function(){ tcDecidir((TC.g&&TC.g.pend||[]).map(function(p){ return p.op; }),'ok'); }; }
+  var tb=$('tcPTodas'); if(tb) tb.onclick=function(){ tcDecidir((window.__TC_PV||[]).slice(),'ok'); };
+  var tn=$('tcPNenhuma'); if(tn) tn.onclick=function(){ var n=(window.__TC_PV||[]).length; if(confirm('Recusar as '+n+' linhas? Nenhuma vai para a lista de compras de tecido.')) tcDecidir((window.__TC_PV||[]).slice(),'nao'); }; }
 function tcDecidir(ks,st){ var ed=window.__TC_ED||{}, quem=lcQuem(), m=$('tcPSt'); if(m) m.innerHTML='<span style="color:var(--muted)">Gravando para todos…</span>';
-  document.querySelectorAll('.tcPA,.tcPR,#tcPTodas').forEach(function(b){ b.disabled=true; });
+  document.querySelectorAll('.tcPA,.tcPR,#tcPTodas,#tcPNenhuma').forEach(function(b){ b.disabled=true; });
   _tcGravar(function(g){ var t=Date.now(), mud=false;
     ks.forEach(function(k,i){ var ix=-1; g.pend.forEach(function(p,j){ if(p.op===k) ix=j; }); if(ix<0) return; var p=Object.assign({},g.pend[ix]), e=ed[k]; if(e) Object.keys(e).forEach(function(q){ p[q]=e[q]; });
       g.pend.splice(ix,1); mud=true;
