@@ -437,7 +437,7 @@ h1,h2,h3{text-wrap:balance}
         <thead><tr style="color:var(--muted);text-align:left"><th style="padding:6px">Usuário</th><th style="padding:6px">Nome</th><th style="padding:6px">Módulos</th><th style="padding:6px">Relatórios</th><th style="padding:6px">Senha</th><th></th></tr></thead>
         <tbody id="usersTbody"></tbody>
       </table>
-      <button id="newUserBtn" class="ubtn" style="margin-top:14px">+ Novo usuário</button>
+      <button id="newUserBtn" class="ubtn" style="margin-top:14px">+ Novo usuário</button> <button id="errListaBtn" type="button" class="ubtn" style="margin-top:14px" onclick="errAbrirLista()">⚠ Erros registrados</button>
     </div>
     <div style="width:320px" id="userForm"></div>
   </div>
@@ -2931,7 +2931,7 @@ async function publishData(so){
     else if(e&&(e.status===403||e.status===404)) m='o token não tem permissão de escrita no repositório '+GH_REPO.repo+' (Contents: Read and write).';
     else if(e&&e.status===422){ if(so&&!so._tent){ so._tent=1; if(btn)btn.disabled=false; return publishData(so); } m='alguém publicou ao mesmo tempo. Clique em Publicar de novo.'; }
     else if(e instanceof TypeError) m='sem conexão com o GitHub. Verifique a internet e tente de novo.';
-    pubDataStatus('Não consegui publicar: '+uEsc(m),'var(--danger)');
+    errRegistra('Publicar dados',e,{aviso:false}); pubDataStatus('Não consegui publicar: '+uEsc(m),'var(--danger)');
   }finally{ if(btn)btn.disabled=false; }
 }
 /* ---- aviso por e-mail depois de publicar (abre o e-mail pronto; quem envia é a pessoa) ---- */
@@ -5444,7 +5444,7 @@ async function _p2CarregaPub(){ if(P2_PUB.estado==='lendo') return; P2_PUB.estad
     sh=sh.filter(function(o){ return o.date>=P2_CUT; });
     Object.assign(P2_PUB,{shopify:sh,matriz:mt,ate:ate,em:ts,estado:'ok'});
     _gjSet('p2_pub',{ts:ts,shopify:sh,matriz:mt,ate:ate}); }
-  catch(e){ P2_PUB.estado='erro'; P2_PUB.erro=(e&&e.message)||String(e); }
+  catch(e){ P2_PUB.estado='erro'; P2_PUB.erro=(e&&e.message)||String(e); if(!/sem publicação|não tem acesso/.test(P2_PUB.erro)) errRegistra('Conciliação (base publicada)',e,{aviso:false}); }
   finally{ if(P2_PUB.estado==='lendo') P2_PUB.estado='erro'; if($('p2Prog')&&!P2_BUSY) try{ renderP2(); }catch(x){} } }
 function _p2Base(){ return _p2Combina(); }
 // pedidos de teste da implantação da Shopify (Raquel Fernandes / raquelotonif@gmail.com): ignorados nas duas pontes
@@ -5721,7 +5721,7 @@ async function ckSyncRun(){ if(!CKS.on) return; if(CKS.busy){ CKS.again=true; re
       catch(e){ if(e.status===422) continue; throw e; }
       await _ckApply(novo,nc.sha); break; }
     CKS.quando=Date.now(); CKS.erro=''; CKS.parcial=CKS.falhas.slice(); ckSyncUI('');
-  }catch(e){ CKS.erro=(e&&e.status===401)?'a chave de gravação venceu. Peça uma nova ao administrador.':((e&&e.message)||String(e)); ckSyncUI(''); }
+  }catch(e){ errRegistra('Sincronização do login',e,{aviso:false}); CKS.erro=(e&&e.status===401)?'a chave de gravação venceu. Peça uma nova ao administrador.':((e&&e.message)||String(e)); ckSyncUI(''); }
   finally{ CKS.busy=false; ckSyncUI(''); if(CKS.again) setTimeout(ckSyncRun,300); else { concGlobalSync(); gestGlobalSync(); } } }
 function ckSyncUI(msg){ pgSyncUI(''); } // a linha ☁ do checklist mostra a programação da equipe (e avisa se a Conciliação/Gestão deste login não sincronizou)
 async function ckSyncStart(){ ckSyncStop();
@@ -5809,7 +5809,7 @@ async function pgSyncRun(){ if(!PGS.on) return; if(PGS.busy){ PGS.again=true; re
       catch(e){ if(e.status===422) continue; throw e; }
       PGS.semearAqui=false; PGS.vazio=false; await _pgApply(novo,nc.sha); break; }
     PGS.quando=Date.now(); PGS.erro='';
-  }catch(e){ PGS.erro=(e&&e.status===401)?'a chave de gravação venceu. Peça uma nova ao administrador.':((e&&e.message)||String(e)); }
+  }catch(e){ errRegistra('Programação da equipe',e,{aviso:false}); PGS.erro=(e&&e.status===401)?'a chave de gravação venceu. Peça uma nova ao administrador.':((e&&e.message)||String(e)); }
   finally{ PGS.busy=false; pgSyncUI(''); if(PGS.again) setTimeout(pgSyncRun,300); } }
 // quem fez e quando (uma marcação do checklist)
 function pgQuem(q){ var r=PGS.ix&&PGS.ix.ck&&PGS.ix.ck[q]; return (r&&r.by&&!r.del)?r.by+' · '+fmtTs(r.ts).replace(/\/\d{4}/,''):''; }
@@ -5849,6 +5849,67 @@ async function pgSyncStart(){ pgSyncStop();
   window.addEventListener('focus',_pgFocus); }
 function _pgFocus(){ if(PGS.on&&Date.now()-PGS.quando>15000) pgSyncRun(); }
 function pgSyncStop(){ PGS.on=false; clearTimeout(PGS.timer); clearInterval(PGS.loop); PGS.loop=null; window.removeEventListener('focus',_pgFocus); PGS.quando=0; PGS.erro=''; PGS.ix=null; PGS.vazio=false; PGS.semearAqui=false; PGS.limpar=false; }
+/* ===== Avisos de erro (etapa 5, 18/12/2026) =====
+   Todo erro que não era tratado aparece num aviso no canto da tela (o que deu errado e onde) e fica registrado: neste computador
+   (err_log) e, quando há a chave de gravação, no ramo checklists (erros/<computador>.bin, cifrado com a chave do Kanban). O administrador
+   vê a lista de todos em Controle de Usuários → Erros registrados. Erros que já têm aviso próprio (sincronização) só são registrados. */
+var ERR_K='err_log', ERR={ult:{},timer:null,busy:false};
+var ERR_IGNORA=/ResizeObserver loop|^Script error\.?$|service ?worker|Failed to register|AbortError|aborted|NotAllowedError|The play\(\) request/i;
+function errLista(){ try{ return JSON.parse(localStorage.getItem(ERR_K)||'[]')||[]; }catch(e){ return []; } }
+function _errPc(){ try{ var p=localStorage.getItem('err_pc'); if(!p){ p=hexOf(rnd(6)); localStorage.setItem('err_pc',p); } return p; }catch(e){ return 'x'; } }
+function _errTela(){ try{ var t=[], a=(typeof SIDE!=='undefined'&&SIDE.ativo)||'', nm=function(L,k){ var x=(L||[]).filter(function(z){ return z[0]===k; })[0]; return x?x[1]:k; };
+  if(a) t.push(a==='inicio'?'Início':(typeof SIDE_NOME!=='undefined'&&SIDE_NOME[a])||(MODMETA[a]&&MODMETA[a].name)||a);
+  if(a==='producao'&&prodActive) t.push(nm(PRODSCREENS,prodActive)); if(a==='gestao'&&gestActive) t.push(nm(GESTSCREENS,gestActive));
+  if(a==='relatorios'&&activeView){ var pk=String(activeView).replace(/^panel:/,''); t.push((PANELCFG[pk]&&PANELCFG[pk].name)||(activeView==='base'?'Dados':pk)); }
+  return t.join(' › '); }catch(e){ return ''; } }
+// o que a pessoa lê: sem termo técnico quando dá para dizer o motivo
+function errFrase(msg){ var m=String(msg||'');
+  if(/Failed to fetch|NetworkError|Load failed|sem conexão/i.test(m)) return 'sem conexão com a internet (ou o GitHub não respondeu). Tente de novo em instantes.';
+  if(/\b401\b|chave de gravação venceu|Bad credentials/i.test(m)) return 'a chave de gravação deste computador venceu. Peça uma nova ao administrador.';
+  if(/\b403\b|rate limit/i.test(m)) return 'o GitHub recusou agora (limite de acessos). Espere alguns minutos e tente de novo.';
+  if(/QuotaExceeded|quota/i.test(m)) return 'o navegador ficou sem espaço para guardar os dados. Avise o administrador.';
+  return m.length>180?m.slice(0,180)+'…':m; }
+function errRegistra(onde,e,op){ op=op||{}; try{
+  var msg=String((e&&e.message)||(e&&e.reason)||e||'erro desconhecido').slice(0,400); if(ERR_IGNORA.test(msg)) return;
+  var ch=onde+'|'+msg, agora=Date.now(); if(ERR.ult[ch]&&agora-ERR.ult[ch]<120000) return; ERR.ult[ch]=agora;
+  var L=errLista(); L.push({t:agora,u:(current&&current.name)||currentUserKey||'',onde:String(onde||'').slice(0,80),msg:msg,pilha:String((e&&e.stack)||'').split('\n').slice(0,4).join(' | ').slice(0,400),tela:_errTela(),v:0});
+  if(L.length>150) L=L.slice(-150); try{ localStorage.setItem(ERR_K,JSON.stringify(L)); }catch(x){}
+  if(op.aviso!==false) errAviso(onde,msg);
+  clearTimeout(ERR.timer); ERR.timer=setTimeout(errEnviar,15000); }catch(x){} }
+function errAviso(onde,msg){ if(!current||!document.body) return; var d=$('errAviso');
+  if(!d){ d=document.createElement('div'); d.id='errAviso'; d.setAttribute('role','alert'); d.style.cssText='position:fixed;right:18px;bottom:18px;z-index:10050;max-width:380px;background:var(--surface);color:var(--ink);border:1px solid rgba(229,72,77,.7);border-left:4px solid #e5484d;border-radius:10px;padding:11px 14px;box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:13px;line-height:1.45'; document.body.appendChild(d); }
+  d.innerHTML='<div style="display:flex;gap:10px;align-items:flex-start"><div style="flex:1"><b style="color:#e5484d">⚠ Algo não funcionou'+(onde?' — '+escapeHtml(onde):'')+'</b><div style="margin-top:3px">'+escapeHtml(errFrase(msg))+'</div><div style="margin-top:5px;font-size:11.5px;color:var(--muted)">O erro ficou registrado para o administrador.</div></div><button type="button" class="ubtn" style="padding:2px 9px" aria-label="Fechar o aviso">✕</button></div>';
+  d.style.display='block'; d.querySelector('button').onclick=function(){ d.style.display='none'; };
+  clearTimeout(d._t); d._t=setTimeout(function(){ d.style.display='none'; },20000); }
+// grava a lista deste computador no ramo checklists (substitui o arquivo dele): o administrador junta todos
+async function errEnviar(){ if(ERR.busy) return; var K=null; try{ K=_kbKey(); }catch(e){} if(!K||!ghToken()) return;
+  var L=errLista(); if(!L.some(function(x){ return !x.v; })) return; ERR.busy=true;
+  try{ var pc=_errPc(), sha=await _ckHead(), conteudo=JSON.stringify({pc:pc,u:(current&&current.name)||currentUserKey||'',em:Date.now(),itens:L.map(function(x){ return {t:x.t,u:x.u,onde:x.onde,msg:x.msg,pilha:x.pilha,tela:x.tela}; })});
+    var bl=await gh('/git/blobs',{method:'POST',body:{content:b64e(await _pgEnc(conteudo)),encoding:'base64'}}), body={tree:[{path:'erros/'+pc+'.bin',mode:'100644',type:'blob',sha:bl.sha}]};
+    if(sha) body.base_tree=(await gh('/git/commits/'+sha)).tree.sha;
+    var tr=await gh('/git/trees',{method:'POST',body:body}), nc=await gh('/git/commits',{method:'POST',body:{message:'Erros: '+((current&&current.name)||currentUserKey||''),tree:tr.sha,parents:sha?[sha]:[]}});
+    if(sha) await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+CK_BRANCH,sha:nc.sha}});
+    var L2=errLista(); L2.forEach(function(x){ if(x.t<=L[L.length-1].t) x.v=1; }); try{ localStorage.setItem(ERR_K,JSON.stringify(L2)); }catch(x){} }
+  catch(e){ clearTimeout(ERR.timer); ERR.timer=setTimeout(errEnviar,300000); } // tenta de novo em 5 min (sem registrar: evitaria um laço de erros)
+  finally{ ERR.busy=false; } }
+window.addEventListener('error',function(ev){ if(!current) return; errRegistra(_errTela()||'painel',ev.error||ev.message); });
+window.addEventListener('unhandledrejection',function(ev){ if(!current) return; errRegistra(_errTela()||'painel',ev.reason); });
+// Controle de Usuários → Erros registrados (só administrador): junta os arquivos de todos os computadores
+async function errAbrirLista(){ var box=document.createElement('div'); box.style.cssText='position:fixed;inset:0;z-index:10040;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:40px 12px;overflow:auto';
+  box.innerHTML='<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;max-width:980px;width:100%;padding:18px 20px;color:var(--ink)"><div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><h3 class="pgTit" style="margin:0;flex:1">Erros registrados</h3><button type="button" class="ubtn" id="errFechar">Fechar</button></div><div id="errCorpo" style="font-size:13px;color:var(--muted)">Buscando os erros de todos os computadores…</div></div>';
+  document.body.appendChild(box); $('errFechar').onclick=function(){ box.remove(); }; box.onclick=function(ev){ if(ev.target===box) box.remove(); };
+  var itens=[], falha='';
+  try{ var sha=await _ckHead(); if(sha){ var tr=await gh('/git/trees/'+(await gh('/git/commits/'+sha)).tree.sha+'?recursive=1');
+      var ps=(tr.tree||[]).filter(function(t){ return t.type==='blob'&&/^erros\/[^\/]+\.bin$/.test(t.path); }).map(function(t){ return t.path; });
+      for(var i=0;i<ps.length;i++){ try{ var b=await _ckRead(ps[i],sha); if(!b) continue; var o=JSON.parse(await _pgDec(b)); (o.itens||[]).forEach(function(x){ x.pc=o.pc; itens.push(x); }); }catch(e){} } } }
+  catch(e){ falha=(e&&e.message)||String(e); }
+  var pc=_errPc(), vistos={}; itens.forEach(function(x){ vistos[x.pc+'|'+x.t]=1; }); errLista().forEach(function(x){ if(!vistos[pc+'|'+x.t]) itens.push(Object.assign({pc:pc},x)); }); // os deste computador que ainda não subiram
+  itens.sort(function(a,b){ return b.t-a.t; });
+  var th='text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);color:var(--muted);font-weight:600;font-size:12px', td='padding:7px 9px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--ink);vertical-align:top';
+  $('errCorpo').innerHTML=(falha?'<div style="color:var(--f-amber);margin-bottom:8px">⚠ Não consegui buscar os erros dos outros computadores ('+escapeHtml(falha)+'). Mostrando só os deste.</div>':'')
+    +(!itens.length?'<div style="color:var(--f-green)">✓ Nenhum erro registrado.</div>'
+      :'<div style="margin-bottom:8px">'+itens.length+' erro'+(itens.length===1?'':'s')+' (mais novos primeiro; cada computador guarda os últimos 150).</div><div style="overflow:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="'+th+'">Quando</th><th style="'+th+'">Quem</th><th style="'+th+'">Onde</th><th style="'+th+'">O que aconteceu</th></tr></thead><tbody>'
+      +itens.slice(0,400).map(function(x){ return '<tr><td style="'+td+';white-space:nowrap">'+escapeHtml(fmtTs(x.t))+'</td><td style="'+td+'">'+escapeHtml(x.u||'—')+'</td><td style="'+td+'">'+escapeHtml(x.onde||'')+(x.tela&&x.tela!==x.onde?'<div style="color:var(--muted);font-size:11.5px">'+escapeHtml(x.tela)+'</div>':'')+'</td><td style="'+td+'">'+escapeHtml(errFrase(x.msg))+(x.pilha?'<details style="margin-top:3px"><summary style="cursor:pointer;color:var(--muted);font-size:11.5px">detalhe técnico</summary><div style="font-size:11px;color:var(--muted);word-break:break-all">'+escapeHtml(x.msg+' | '+x.pilha)+'</div></details>':'')+'</td></tr>'; }).join('')+'</tbody></table></div>'); }
 function ckVals(){ var ps=window.__PROG_PEDSEL||[]; var peds={},pecas=0,valor=0; ps.forEach(function(r){ if(r.pedido)peds[r.pedido]=1; pecas+=r.qtd||0; valor+=r.valor||0; }); return {loaded:ps.length>0, pedidos:Object.keys(peds).length, pecas:pecas, valor:valor}; }
 function _kc(o){ return o?Object.keys(o).length:0; }
 function ckApplyAutos(s){ if(!s.dates)s.dates={}; CKL_STEPS.forEach(function(x){ if(x.auto && !(s.manual&&s.manual[x.id])){ var v=x.auto()||''; if(v)s.dates[x.id]=v; } }); }
@@ -6326,7 +6387,7 @@ async function gestGlobalSync(tent){ var key=_gestGKey(); if(!key) return; if(GE
       var nc=await gh('/git/commits',{method:'POST',body:{message:'Gestão: '+((current&&current.name)||''),tree:tr.sha,parents:sha?[sha]:[]}});
       try{ if(sha) await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+CK_BRANCH,sha:nc.sha}}); }
       catch(e){ if(e.status===422&&(tent||0)<3) outra=true; else throw e; } }
-  }catch(e){ if(GEST_G.estado!=='ok') GEST_G.estado='erro'; GEST_G.erro='não consegui compartilhar o envio com os outros logins ('+((e&&e.message)||e)+')'; }
+  }catch(e){ errRegistra('Gestão (compartilhar envio)',e,{aviso:false}); if(GEST_G.estado!=='ok') GEST_G.estado='erro'; GEST_G.erro='não consegui compartilhar o envio com os outros logins ('+((e&&e.message)||e)+')'; }
   finally{ GEST_G_BUSY=false; }
   if(outra) return gestGlobalSync((tent||0)+1);
   if(_gestGSig()!==antes){ var ae=document.activeElement, gc=$('gestContent'), dig=ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)&&gc&&gc.contains(ae);
