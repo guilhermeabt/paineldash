@@ -4283,7 +4283,7 @@ function pfCor(c){ var m=/^\s*([A-Z]{2}\d{3})/i.exec(String(c||'')); return m?m[
 function pfRegua(forn,d){ if(!forn||forn.id!=='la') return 'm'; d=d||new Date(); var m=d.getMonth()+1, dd=d.getDate();
   if(m===1||(m===2&&dd<=10)) return 'w'; if(m===4||(m===5&&dd<=15)) return 'a'; if((m===5&&dd>15)||m===6||m===7) return '0'; return 'm'; }
 var PF_REGUA_TXT={m:'estoque mínimo',a:'inverno: 1,3 × o mínimo (1º/abr a 15/mai)',w:'compra de inverno: meta de 2,5 × o mínimo (até 10/fev)','0':'sem reposição até o fim de julho (só a Lista de compras)'};
-function pfAlvo(key,reg){ var e=EM_MIN[key]; if(!e||reg==='0') return null; return (reg==='a'&&e.a)?e.a:(reg==='w'&&e.w)?e.w:e.m; }
+function pfAlvo(key,reg){ var e=emDe(key); if(!e||reg==='0') return null; return (reg==='a'&&e.a)?e.a:(reg==='w'&&e.w)?e.w:e.m; }
 // "3 TAM P - 2 TAM M" (formato das linhas aprovadas) ou "P 3, M 2" / "P: 3"
 function pfQtd(s){ s=String(s||'').toUpperCase(); var q={}, ok=false, re=/(\d+)\s*(?:P[ÇC]S?\.?|PE[ÇC]AS?)?\s*(?:-\s*)?(?:TAM(?:ANHO)?\.?\s*)(EXGG|EGG|EG|GG|PP|G|M|P)\b/g, x;
   while((x=re.exec(s))){ q[x[2]]=(q[x[2]]||0)+(+x[1]); ok=true; }
@@ -4309,7 +4309,7 @@ function computePedidoForn(){ var rows=(LC.g&&LC.g.rows)||[], est=PF.est||{}, F=
   rows.forEach(function(r){ if(lcResolvido(r)||!r.ref) return; var f=pfForn(r.ref);
     if(!f){ outros.push(r); return; } if(pfFeito(r)){ jaPed.push(r); return; }
     var q=pfQtd(r.qtd); if(!q){ semTam.push(r); return; }
-    var G=F[f.id], ref=pfRef(r.ref), cor=pfCor(r.cor), key=ref+'|'+cor, alvo=(EM_MIN[key]||{}).m, motivo=[];
+    var G=F[f.id], ref=pfRef(r.ref), cor=pfCor(r.cor), key=ref+'|'+cor, alvo=(emDe(key)||{}).m, motivo=[];
     Object.keys(q).forEach(function(t){ var i=EM_TAMS.indexOf(t), mn=alvo&&i>=0?alvo[i]:0; if(mn>0&&q[t]>=mn) motivo.push(t+' '+q[t]+' ≥ mínimo '+mn); });
     G.linhas++;
     if(motivo.length){ G.excl.push({r:r,ref:ref,cor:cor,q:q,motivo:motivo}); return; }
@@ -4410,8 +4410,68 @@ function renderPedidoForn(host){
   document.querySelectorAll('.pfCopia').forEach(function(b){ b.onclick=function(){ var G=R.F[b.getAttribute('data-f')], t=b.getAttribute('data-t'), x=t==='excl'?G.excl[+b.getAttribute('data-i')]:null, txt=pfTexto(G,t,x);
     var ok=function(){ var o=b.textContent; b.textContent='✓ Copiado'; setTimeout(function(){ b.textContent=o; },1500); };
     if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok,function(){ prompt('Copie o pedido:',txt); }); else prompt('Copie o pedido:',txt); }; }); }
-function cpAbas(on){ var nv=lcNovidades().map(function(x){ return x.r.id; }).filter(function(v,i,a){ return a.indexOf(v)===i; }).length, ab=[['inputs','Inputs'],['lista','Lista de compras'+(nv&&on!=='lista'?' <span style="background:var(--accent);color:#fff;border-radius:20px;padding:1px 8px;font-size:11.5px;margin-left:4px">'+nv+' novidade'+(nv>1?'s':'')+'</span>':'')],['forn','Pedido ao fornecedor']];
-  return '<div style="display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 14px">'+ab.map(function(a){ var at=a[0]===on;
+// ---------- Compras › Quantidades mínimas (22/12/2026): consultar, editar e baixar os mínimos dos comprados prontos ----------
+// EM_MIN é o valor calculado. O que for mudado na tela fica em LC.g.min (compras/lista.json, vale para todos) e passa na frente dele no Pedido ao fornecedor.
+var EM_DESC={CAF0001:'Cardigan feminino gola V Elis lã',CAM0001:'Cardigan masculino Tomas lã',SNM0001:'Suéter masculino Nicolas lã',SNF0001:'Suéter feminino gola V Luanda lã',CAF0011:'Cardigan feminino alongado Emily lã',CMM0318:'Camisa polo masculina manga curta',BLF0077:'Blusa polo feminina manga curta',BLU0001:'Camiseta algodão egípcio unissex'};
+var EM_COR={AZ007:'Azul marinho',BR001:'Branco',CZ007:'Cinza mescla médio',CZ013:'Cinza ônix',PT001:'Preto'};
+var EM_REGUA=[['m','Mínimo do ano'],['a','Inverno (1º/abr a 15/mai)'],['w','Compra de inverno (1º/jan a 10/fev)']];
+var EMQ={edit:false,reg:'m',rasc:{},erro:'',salvando:false,ok:''};
+function emDe(key,g){ var b=EM_MIN[key], x=(((g||LC.g)||{}).min||{})[key]; return b?(x?Object.assign({},b,x):b):null; }
+function emSoma(a){ return (a||[]).reduce(function(s,v){ return s+v; },0); }
+function emReg(f){ return f.id==='la'?EMQ.reg:'m'; }
+function emChaves(f){ return Object.keys(EM_MIN).filter(function(k){ return f.refs.indexOf(k.split('|')[0])>=0; }); }
+// aplica o rascunho {chave|régua|posição: quantidade} em g; devolve quantas células mudaram
+function emAplicar(g,rasc,quem,t){ var n=0; g.min=g.min||{}; g.minHist=g.minHist||[];
+  Object.keys(rasc).forEach(function(c){ var p=c.split('|'), key=p[0]+'|'+p[1], reg=p[2], i=+p[3], at=(emDe(key,g)||{})[reg], v=rasc[c]; if(!at||at[i]===v) return;
+    var novo=at.slice(), x=g.min[key]=Object.assign({},g.min[key]); novo[i]=v; x[reg]=novo; n++;
+    g.minHist.push({t:t,quem:quem,k:key,reg:reg,tam:EM_TAMS[i],de:at[i],para:v});
+    if(JSON.stringify(novo)===JSON.stringify(EM_MIN[key][reg])) delete x[reg]; if(!Object.keys(x).length) delete g.min[key]; });
+  return n; }
+function emExcelLinhas(regs){ var L=[['Fornecedor','Referência','Descrição','Cor','Nome da cor'].concat(regs.length>1?['Período']:[],EM_TAMS,['Total'])];
+  PF_FORN.forEach(function(f){ emChaves(f).forEach(function(k){ var p=k.split('|'), e=emDe(k); regs.forEach(function(r){ if(!e[r[0]]) return;
+    L.push([f.nome,p[0],EM_DESC[p[0]]||'',p[1],EM_COR[p[1]]||''].concat(regs.length>1?[r[1]]:[],e[r[0]],[emSoma(e[r[0]])])); }); }); }); return L; }
+function emExcel(){ ensureXLSX(function(){ var wb=XLSX.utils.book_new(), add=function(L,nome,per){ var ws=XLSX.utils.aoa_to_sheet(L); ws['!cols']=[26,12,38,8,20].concat(per?[36]:[],EM_TAMS.map(function(){ return 7; }),[8]).map(function(w){ return {wch:w}; }); XLSX.utils.book_append_sheet(wb,ws,nome); };
+    add(emExcelLinhas([EM_REGUA[0]]),'Quantidades mínimas'); add(emExcelLinhas(EM_REGUA).filter(function(l,i){ return !i||l[0]===PF_FORN[0].nome; }),'Lã por período',1);
+    XLSX.writeFile(wb,'Quantidades_minimas_'+_calISO(new Date())+'.xlsx'); },function(){ alert('O leitor de Excel não carregou. Confira a internet e tente de novo.'); }); }
+function renderMinimos(host){ var pode=kbPodeMover(), nf=function(n){ return n.toLocaleString('pt-BR'); };
+  var h='<div style="max-width:1000px"><h2 class="pgTit">Compras</h2>'+cpAbas('min')+'<p class="pgSub">Quanto manter no estoque de cada peça comprada pronta, por cor e tamanho. O <b>Pedido ao fornecedor</b> usa estes números para sugerir a reposição.</p>';
+  var aviso=!_kbKey()?'Este computador não tem a chave do painel para abrir as quantidades mínimas.':LC.erro?'Não consegui abrir as quantidades mínimas ('+uEsc(LC.erro)+').':!LC.lido||!LC.g?'Carregando as quantidades mínimas…':'';
+  if(aviso){ host.innerHTML=h+'<div class="aviso atencao">'+aviso+'</div></div>'; cpAbasBind(); return; }
+  if(!pode) EMQ.edit=false; var ed=EMQ.edit, dis=EMQ.salvando?' disabled':'';
+  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">'
+    +(ed?'<button class="ubtn btnOk" id="emSalvar"'+dis+'>'+(EMQ.salvando?'Salvando para todos…':'Salvar')+'</button><button class="ubtn" id="emCancelar"'+dis+'>Cancelar</button>'
+      :'<button class="ubtn" id="emXlsx">⬇ Baixar Excel</button>'+(pode?'<button class="ubtn" id="emEditar">Editar quantidades</button>':'<span style="color:var(--muted);font-size:12.5px">Este computador não tem a chave de gravação: dá para ver, não para mudar.</span>'))
+    +'<span id="emErr" style="font-size:12.5px;color:'+(EMQ.erro?'var(--st-erro)':'var(--st-ok)')+'">'+uEsc(EMQ.erro||EMQ.ok)+'</span></div>';
+  var td='text-align:right', tl='text-align:left;white-space:nowrap', mud=0;
+  PF_FORN.forEach(function(f){ var ks=emChaves(f), reg=emReg(f), tot=0, sem=f.refs.filter(function(r){ return pfRef(r)===r&&!ks.some(function(k){ return k.split('|')[0]===r; }); });
+    var lin=ks.map(function(k){ var p=k.split('|'), a=emDe(k)[reg], b=EM_MIN[k][reg]; tot+=emSoma(a);
+      return '<tr><td style="'+tl+'"><b style="color:var(--ink)">'+p[0]+'</b><div style="color:var(--muted);font-size:12px">'+uEsc(EM_DESC[p[0]]||'')+'</div></td><td style="'+tl+'">'+p[1]+' · '+uEsc(EM_COR[p[1]]||'')+'</td>'
+        +a.map(function(v,i){ var c=k+'|'+reg+'|'+i, dif=v!==b[i]; if(dif) mud++;
+          if(ed) return '<td style="'+td+';padding:4px"><input class="emI" data-c="'+c+'" inputmode="numeric" maxlength="3" aria-label="'+p[0]+' '+p[1]+' '+EM_TAMS[i]+'" value="'+uEsc(EMQ.rasc[c]!=null?EMQ.rasc[c]:v)+'"'+dis+' style="width:46px;box-sizing:border-box;text-align:right;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:5px 6px;font-family:inherit;font-size:13px"></td>';
+          return '<td style="'+td+';color:'+(dif?'var(--accent);font-weight:700':v?'var(--ink)':'var(--muted)')+'"'+(dif?' title="Mudado na tela. O calculado era '+b[i]+'."':'')+'>'+(v||'—')+'</td>'; }).join('')
+        +(ed?'':'<td style="'+td+';font-weight:700;color:var(--ink)">'+emSoma(a)+'</td>')+'</tr>'; }).join('');
+    h+='<div class="cartao"><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px"><b style="color:var(--ink);font-size:16px">'+uEsc(f.nome)+'</b><span style="color:var(--muted);font-size:12.5px">'+(ed?'':nf(tot)+' peças · ')+'prazo '+f.prazo+' dias úteis'+(f.lote>1?' · produz de '+f.lote+' em '+f.lote:'')+'</span></div>';
+    if(f.id==='la') h+='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px">'+EM_REGUA.map(function(r){ var on=r[0]===reg; return '<button class="ubtn emReg" data-r="'+r[0]+'" aria-pressed="'+on+'"'+dis+' style="padding:4px 10px;font-size:12.5px'+(on?';border-color:var(--accent);font-weight:700':'')+'">'+r[1]+'</button>'; }).join('')+'</div>'
+      +'<div style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Usando hoje no Pedido ao fornecedor: <b style="color:var(--ink)">'+PF_REGUA_TXT[pfRegua(f)]+'</b>. Cada período tem as suas quantidades: mudar um não muda os outros.</div>';
+    h+='<div style="overflow-x:auto"><table class="tabela" style="width:100%"><tr><th style="'+tl+'">Referência</th><th style="'+tl+'">Cor</th>'+EM_TAMS.map(function(t){ return '<th style="'+td+'">'+t+'</th>'; }).join('')+(ed?'':'<th style="'+td+'">Total</th>')+'</tr>'+lin+'</table></div>'
+      +(sem.length?'<div style="color:var(--muted);font-size:12.5px;margin-top:8px">Sem mínimo, compra só sob pedido: '+sem.join(', ')+'.</div>':'')+'</div>'; });
+  if(mud&&!ed) h+='<div style="color:var(--muted);font-size:12.5px;margin-bottom:8px"><b style="color:var(--accent)">Em azul</b>: quantidade mudada na tela. Passe o mouse para ver o valor calculado.</div>';
+  var H=(LC.g.minHist||[]).slice(-60).reverse(); if(H.length&&!ed) h+='<details class="cartao"><summary style="cursor:pointer;color:var(--ink)"><b>Histórico de mudanças</b></summary>'+H.map(function(x){ var p=x.k.split('|'), r=EM_REGUA.filter(function(y){ return y[0]===x.reg; })[0];
+      return '<div style="font-size:12.5px;padding:5px 0;border-top:1px solid var(--line);color:var(--ink)"><span style="color:var(--muted)">'+lcQuando(x.t)+' · '+uEsc(x.quem)+'</span> · '+uEsc(p[0]+' '+p[1]+' '+x.tam)+(x.reg!=='m'&&r?' ('+r[1]+')':'')+': '+(+x.de)+' → <b>'+(+x.para)+'</b></div>'; }).join('')+'</details>';
+  host.innerHTML=h+'</div>'; cpAbasBind();
+  var on=function(id,fn){ var b=document.getElementById(id); if(b) b.onclick=fn; };
+  on('emXlsx',emExcel); on('emEditar',function(){ EMQ.edit=true; EMQ.rasc={}; EMQ.erro=EMQ.ok=''; renderCompras(); }); on('emCancelar',function(){ EMQ.edit=false; EMQ.rasc={}; EMQ.erro=''; renderCompras(); });
+  host.querySelectorAll('.emReg').forEach(function(b){ b.onclick=function(){ EMQ.reg=b.getAttribute('data-r'); renderCompras(); }; });
+  host.querySelectorAll('.emI').forEach(function(i){ i.onfocus=function(){ i.select(); }; i.oninput=function(){ EMQ.rasc[i.getAttribute('data-c')]=i.value; }; });
+  on('emSalvar',function(){ var r={}, ruim=null; Object.keys(EMQ.rasc).forEach(function(c){ var v=String(EMQ.rasc[c]).trim(); if(!/^\d{1,3}$/.test(v)) ruim=ruim||c; else r[c]=+v; });
+    if(ruim){ var q=ruim.split('|'); EMQ.erro='Confira '+q[0]+' '+q[1]+' '+EM_TAMS[+q[3]]+': digite um número inteiro (0 = sem mínimo).'; if(q[0]&&pfForn(q[0]).id==='la') EMQ.reg=q[2]; renderCompras(); return; }
+    if(!Object.keys(r).length){ EMQ.edit=false; EMQ.erro=''; renderCompras(); return; }
+    EMQ.salvando=true; EMQ.erro=''; renderCompras(); var n=0, quem=lcQuem();
+    _lcGravar(function(g){ n=emAplicar(g,r,quem,Date.now()); return n>0; },'Compras: quantidades mínimas ('+quem+')').then(function(){ EMQ.edit=false; EMQ.rasc={}; EMQ.ok=n?'✓ Salvo para todos: '+n+(n>1?' quantidades mudadas.':' quantidade mudada.'):''; },
+      function(e){ EMQ.erro='Não consegui salvar ('+((e&&e.message)||e)+'). O que você digitou continua aqui: tente de novo.'; })
+      .then(function(){ EMQ.salvando=false; if(prodActive==='compras'&&window.__CP_ABA==='min') renderCompras(); }); }); }
+function cpAbas(on){ var nv=lcNovidades().map(function(x){ return x.r.id; }).filter(function(v,i,a){ return a.indexOf(v)===i; }).length, ab=[['inputs','Inputs'],['lista','Lista de compras'+(nv&&on!=='lista'?' <span style="background:var(--accent);color:#fff;border-radius:20px;padding:1px 8px;font-size:11.5px;margin-left:4px">'+nv+' novidade'+(nv>1?'s':'')+'</span>':'')],['forn','Pedido ao fornecedor'],['min','Quantidades mínimas']];
+  return '<div style="display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin:0 0 14px">'+ab.map(function(a){ var at=a[0]===on;
     return '<button class="cpAba" data-aba="'+a[0]+'" style="padding:8px 16px;border:none;border-bottom:3px solid '+(at?'var(--accent)':'transparent')+';background:none;cursor:pointer;font-size:14px;font-weight:'+(at?'700':'500')+';color:'+(at?'var(--ink)':'var(--muted)')+'">'+a[1]+'</button>'; }).join('')+'</div>'; }
 function cpAbasBind(){ document.querySelectorAll('.cpAba').forEach(function(b){ b.onclick=function(){ window.__CP_ABA=b.getAttribute('data-aba'); try{ sessionStorage.setItem('cp_aba',window.__CP_ABA); }catch(e){} renderCompras(); }; }); }
 // Programação única (18/12/2026): o PDF das OPs sobe uma vez no Checklist e vale para Compras e Faltando tecido.
@@ -4430,6 +4490,7 @@ function renderCompras(){
   lcCarregar(false);
   if(window.__CP_ABA==='lista'){ renderListaCompras(host); return; }
   if(window.__CP_ABA==='forn'){ renderPedidoForn(host); return; }
+  if(window.__CP_ABA==='min'){ renderMinimos(host); return; }
   var ops=window.__PROG_OPS||[], est=window.__PROG_ESTOQUE||{}, temEst=Object.keys(est).length>0, dtE=+(localStorage.getItem('prog_estoque_dt')||0);
   var nf=function(n){ return (n||0).toLocaleString('pt-BR'); }, VERM='var(--st-erro)';
   var dd=function(t){ var d=new Date(t); return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+' às '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); };
