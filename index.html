@@ -4277,7 +4277,11 @@ var PF_FORN=[
 var PF={st:'',est:null,ts:0,fonte:'',erro:'',motivo:'',lidoEm:0};
 // código base do produto: sem o PE do site e, na camiseta de algodão egípcio, sempre BLU0001
 function pfRef(ref){ ref=String(ref||'').trim().toUpperCase(); if(/^PE/.test(ref)) ref=ref.slice(2); return ['BLM0021','BLF1324'].indexOf(ref)>=0?'BLU0001':ref; }
-function pfForn(ref){ var b=pfRef(ref); for(var i=0;i<PF_FORN.length;i++) if(PF_FORN[i].refs.indexOf(b)>=0) return PF_FORN[i]; return null; }
+// fornecedores: os fixos + os cadastrados em Quantidades mínimas (LC.g.forn), cada um com as referências novas dele (LC.g.minNovo)
+function pfForns(g){ g=g||LC.g||{}; var nv=g.minNovo||{}, L=PF_FORN.concat(g.forn||[]).map(function(f){ return Object.assign({},f,{refs:(f.refs||[]).slice()}); });
+  Object.keys(nv).forEach(function(k){ var r=k.split('|')[0]; if(L.some(function(f){ return f.refs.indexOf(r)>=0; })) return; var f=L.filter(function(x){ return x.id===nv[k].forn; })[0]; if(f) f.refs.push(r); }); return L; }
+function pfForn(ref,g){ var b=pfRef(ref), L=pfForns(g); for(var i=0;i<L.length;i++) if(L[i].refs.indexOf(b)>=0) return L[i]; return null; }
+function pfCols(G,ks){ var q={}; ks.forEach(function(k){ Object.keys(G.norm[k].q).forEach(function(t){ if(G.norm[k].q[t]) q[t]=1; }); }); return _pfTams(q); }
 function pfCor(c){ var m=/^\s*([A-Z]{2}\d{3})/i.exec(String(c||'')); return m?m[1].toUpperCase():String(c||'').trim().toUpperCase(); }
 // régua do dia: w = compra de inverno (1º/jan a 10/fev), a = inverno (1º/abr a 15/mai), 0 = sem reposição (16/mai a 31/jul), m = mínimo. Só a lã tem calendário.
 function pfRegua(forn,d){ if(!forn||forn.id!=='la') return 'm'; d=d||new Date(); var m=d.getMonth()+1, dd=d.getDate();
@@ -4285,7 +4289,7 @@ function pfRegua(forn,d){ if(!forn||forn.id!=='la') return 'm'; d=d||new Date();
 var PF_REGUA_TXT={m:'estoque mínimo',a:'inverno: 1,3 × o mínimo (1º/abr a 15/mai)',w:'compra de inverno: meta de 2,5 × o mínimo (até 10/fev)','0':'sem reposição até o fim de julho (só a Lista de compras)'};
 function pfAlvo(key,reg){ var e=emDe(key); if(!e||reg==='0') return null; return (reg==='a'&&e.a)?e.a:(reg==='w'&&e.w)?e.w:e.m; }
 // "3 TAM P - 2 TAM M" (formato das linhas aprovadas) ou "P 3, M 2" / "P: 3"
-function pfQtd(s){ s=String(s||'').toUpperCase(); var q={}, ok=false, re=/(\d+)\s*(?:P[ÇC]S?\.?|PE[ÇC]AS?)?\s*(?:-\s*)?(?:TAM(?:ANHO)?\.?\s*)(EXGG|EGG|EG|GG|PP|G|M|P)\b/g, x;
+function pfQtd(s){ s=String(s||'').toUpperCase(); var q={}, ok=false, re=/(\d+)\s*(?:P[ÇC]S?\.?|PE[ÇC]AS?)?\s*(?:-\s*)?(?:TAM(?:ANHO)?\.?\s*)(EXGG|EGG|EG|GG|XPP|PP|3GGG|[6-9]G|G|M|P|U|\d{1,2})\b/g, x;
   while((x=re.exec(s))){ q[x[2]]=(q[x[2]]||0)+(+x[1]); ok=true; }
   if(!ok){ re=/\b(EXGG|EGG|EG|GG|PP|G|M|P)\s*[:=\-]?\s*(\d+)\b/g; while((x=re.exec(s))){ q[x[1]]=(q[x[1]]||0)+(+x[2]); ok=true; } }
   return ok?q:null; }
@@ -4304,28 +4308,28 @@ async function pfCarregar(){ if(PF.st==='lendo') return; PF.st='lendo'; PF.erro=
   PF.st='ok'; if(window.__CP_ABA==='forn'&&prodActive==='compras') renderCompras(); }
 function pfEstoque(est,ref,cor,t){ var s=0; refEquiv(ref).concat(['PE'+ref]).filter(function(r,i,a){ return a.indexOf(r)===i; }).forEach(function(r){ var g=est[r+'|'+cor]; if(g&&g[t]) s+=g[t]; }); return s; }
 function computePedidoForn(){ var rows=(LC.g&&LC.g.rows)||[], est=PF.est||{}, F={}, outros=[], jaPed=[], semTam=[];
-  PF_FORN.forEach(function(f){ F[f.id]={f:f,reg:pfRegua(f),norm:{},orig:{},excl:[],linhas:0}; });
+  pfForns().forEach(function(f){ F[f.id]={f:f,reg:pfRegua(f),norm:{},orig:{},excl:[],linhas:0}; });
   var temFalta={};
   rows.forEach(function(r){ if(lcResolvido(r)||!r.ref) return; var f=pfForn(r.ref);
     if(!f){ outros.push(r); return; } if(pfFeito(r)){ jaPed.push(r); return; }
     var q=pfQtd(r.qtd); if(!q){ semTam.push(r); return; }
     var G=F[f.id], ref=pfRef(r.ref), cor=pfCor(r.cor), key=ref+'|'+cor, alvo=(emDe(key)||{}).m, motivo=[];
-    Object.keys(q).forEach(function(t){ var i=EM_TAMS.indexOf(t), mn=alvo&&i>=0?alvo[i]:0; if(mn>0&&q[t]>=mn) motivo.push(t+' '+q[t]+' ≥ mínimo '+mn); });
+    Object.keys(q).forEach(function(t){ var i=emTams(key).indexOf(t), mn=alvo&&i>=0?alvo[i]:0; if(mn>0&&q[t]>=mn) motivo.push(t+' '+q[t]+' ≥ mínimo '+mn); });
     G.linhas++;
     if(motivo.length){ G.excl.push({r:r,ref:ref,cor:cor,q:q,motivo:motivo}); return; }
     var n=G.norm[key]||(G.norm[key]={ref:ref,cor:cor,desc:String(r.cor||''),q:{},op:{},min:{}});
     Object.keys(q).forEach(function(t){ temFalta[key+'|'+t]=1; n.q[t]=(n.q[t]||0)+q[t]; n.op[t]=(n.op[t]||0)+q[t]; }); });
   // reposição do mínimo: alvo − estoque; tamanho que já falta para alguma OP conta com estoque livre zero (todo o estoque dele vai para as OPs)
-  if(PF.est) Object.keys(EM_MIN).forEach(function(key){ var p=key.split('|'), f=pfForn(p[0]); if(!f) return; var G=F[f.id], alvo=pfAlvo(key,G.reg); if(!alvo) return;
-    EM_TAMS.forEach(function(t,i){ if(!alvo[i]) return; var tem=temFalta[key+'|'+t]?0:pfEstoque(est,p[0],p[1],t), rep=Math.max(0,alvo[i]-tem); if(!rep) return;
+  if(PF.est) emTodas().forEach(function(key){ var p=key.split('|'), f=pfForn(p[0]); if(!f) return; var G=F[f.id], alvo=pfAlvo(key,G.reg); if(!alvo) return;
+    emTams(key).forEach(function(t,i){ if(!alvo[i]) return; var tem=temFalta[key+'|'+t]?0:pfEstoque(est,p[0],p[1],t), rep=Math.max(0,alvo[i]-tem); if(!rep) return;
       var n=G.norm[key]||(G.norm[key]={ref:p[0],cor:p[1],desc:'',q:{},op:{},min:{}}); n.q[t]=(n.q[t]||0)+rep; n.min[t]=rep; n.est=n.est||{}; n.est[t]=tem; n.alvo=alvo; }); });
   // lote do fornecedor (lã: de 2 em 2)
-  PF_FORN.forEach(function(f){ if(f.lote<2) return; var G=F[f.id], up=function(q){ Object.keys(q).forEach(function(t){ q[t]=Math.ceil(q[t]/f.lote)*f.lote; }); };
+  pfForns().forEach(function(f){ if(f.lote<2) return; var G=F[f.id], up=function(q){ Object.keys(q).forEach(function(t){ q[t]=Math.ceil(q[t]/f.lote)*f.lote; }); };
     Object.keys(G.norm).forEach(function(k){ up(G.norm[k].q); }); G.excl.forEach(function(x){ x.qp={}; Object.keys(x.q).forEach(function(t){ x.qp[t]=x.q[t]; }); up(x.qp); }); });
-  PF_FORN.forEach(function(f){ F[f.id].excl.forEach(function(x){ if(!x.qp) x.qp=x.q; }); });
+  pfForns().forEach(function(f){ F[f.id].excl.forEach(function(x){ if(!x.qp) x.qp=x.q; }); });
   return {F:F,outros:outros,jaPed:jaPed,semTam:semTam}; }
 function _pfSoma(q){ var s=0; Object.keys(q||{}).forEach(function(t){ s+=q[t]; }); return s; }
-function _pfTams(q){ return EM_TAMS.filter(function(t){ return q[t]; }).concat(Object.keys(q).filter(function(t){ return EM_TAMS.indexOf(t)<0&&q[t]; })); }
+function _pfTams(q){ return emOrdena(Object.keys(q).filter(function(t){ return q[t]; })); }
 function pfTexto(G,tipo,x){ var f=G.f, L=[];
   if(tipo==='norm'){ L.push('Pedido de compra — '+f.nome); Object.keys(G.norm).sort().forEach(function(k){ var n=G.norm[k]; if(!_pfSoma(n.q)) return;
       L.push(n.ref+' '+n.cor+': '+_pfTams(n.q).map(function(t){ return t+' '+n.q[t]; }).join(', ')+' (total '+_pfSoma(n.q)+')'); }); }
@@ -4342,12 +4346,12 @@ function pfImprimirInner(){ var R=computePedidoForn(), e=_e0, st=ckLoad(), ops=(
     +'<p class="sub" style="font-size:11.5px;color:#222">'+(ini?'Com base no PDF da programação que começou em <b>'+ini+'</b>'+faixa:'Com base no PDF da última programação'+faixa+' (sem a data de início no checklist)')+'</p>'
     +'<p class="sub">Lista de compras + estoque mínimo · estoque: '+(PF.est?'18 de '+(PF.ts?dd(PF.ts):'—'):'<b class="warn">sem o 18 — reposição do mínimo não calculada</b>')+' · gerado em '+_dstamp()+'</p>';
   var resumo=[], corpo='', gN=0, gE=0;
-  PF_FORN.forEach(function(f){ var G=R.F[f.id], ks=Object.keys(G.norm).filter(function(k){ return _pfSoma(G.norm[k].q); }).sort(), tN=0, tE=0;
+  pfForns().forEach(function(f){ var G=R.F[f.id], ks=Object.keys(G.norm).filter(function(k){ return _pfSoma(G.norm[k].q); }).sort(), tN=0, tE=0;
     ks.forEach(function(k){ tN+=_pfSoma(G.norm[k].q); }); G.excl.forEach(function(x){ tE+=_pfSoma(x.qp); }); gN+=tN; gE+=tE;
     resumo.push('<tr><td><b>'+e(f.nome)+'</b></td><td style="text-align:right">'+nf(tN)+'</td><td style="text-align:right">'+(G.excl.length?nf(tE)+' ('+G.excl.length+(G.excl.length>1?' pedidos':' pedido')+')':'—')+'</td><td style="text-align:right"><b>'+nf(tN+tE)+'</b></td></tr>');
     corpo+='<h2 style="font-size:14px;margin-top:16px">'+e(f.nome)+' <span style="font-weight:normal;color:#555;font-size:10.5px">· prazo '+f.prazo+' dias úteis'+(f.lote>1?' · de '+f.lote+' em '+f.lote:'')+' · '+PF_REGUA_TXT[G.reg]+'</span></h2>';
     if(!ks.length&&!G.excl.length){ corpo+='<p class="ok">Nada a pedir agora.</p>'; return; }
-    if(ks.length){ var cols=EM_TAMS.filter(function(t){ return ks.some(function(k){ return G.norm[k].q[t]; }); });
+    if(ks.length){ var cols=pfCols(G,ks);
       corpo+='<p style="margin:6px 0 2px;font-weight:bold;font-size:11.5px">'+cx+' Pedido normal (Lista de compras + estoque mínimo) · '+nf(tN)+' peças</p>'
         +'<table><tr><th style="width:18px"></th><th>Ref. · cor</th>'+cols.map(function(t){ return '<th style="text-align:center">'+t+'</th>'; }).join('')+'<th style="text-align:center">Total</th><th>De onde vem</th><th style="width:22%">Anotações</th></tr>'
         +ks.map(function(k){ var n=G.norm[k], op=_pfSoma(n.op), mn=_pfSoma(n.min), tot=_pfSoma(n.q), ex=tot-op-mn;
@@ -4379,13 +4383,13 @@ function renderPedidoForn(host){
     +'<b style="color:var(--ink)">Estoque:</b> '+(PF.est?(PF.fonte==='pub'?'18 publicado na Base de Dados':'18 subido neste computador')+(PF.ts?' em '+dd(PF.ts):''):'<span style="color:var(--f-amber)">sem o 18, então a reposição do estoque mínimo <b>não foi calculada</b> (abaixo, só a Lista de compras). '+(PF.motivo==='semchave'?'Seu login ainda não tem a chave do 18: feche o painel (ou o app) e abra de novo; se continuar, peça ao Guilherme para publicar as alterações em Usuários.':PF.motivo==='sempub'?'O 18 · Estoque Pronta Entrega não está publicado na Base de Dados.':PF.erro?'Não consegui ler o 18 publicado ('+uEsc(PF.erro)+').':'Não reconheci o 18 publicado; confira o arquivo na Base de Dados.')+'</span> <button class="ubtn" id="pfRele" style="padding:3px 10px;margin-left:4px">Ler de novo</button>')
     +'<br><b style="color:var(--ink)">Atenção:</b> peças do estoque que já vão para OPs da programação, e ainda não foram separadas, contam como estoque.</div>';
   var R=computePedidoForn(), algum=false;
-  PF_FORN.forEach(function(f){ var G=R.F[f.id], ks=Object.keys(G.norm).filter(function(k){ return _pfSoma(G.norm[k].q); }).sort(), totN=0;
+  pfForns().forEach(function(f){ var G=R.F[f.id], ks=Object.keys(G.norm).filter(function(k){ return _pfSoma(G.norm[k].q); }).sort(), totN=0;
     ks.forEach(function(k){ totN+=_pfSoma(G.norm[k].q); });
     if(!ks.length&&!G.excl.length) { h+='<div style="border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:10px;font-size:13.5px"><b style="color:var(--ink)">'+uEsc(f.nome)+'</b> <span style="color:var(--f-green)">· '+(PF.est?'nada a pedir agora':'nada na Lista de compras')+'</span><span style="color:var(--muted);font-size:12.5px"> · régua: '+PF_REGUA_TXT[G.reg]+'</span></div>'; return; }
     algum=true;
     h+='<div style="background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px">'
       +'<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><b style="color:var(--ink);font-size:16px">'+uEsc(f.nome)+'</b><span style="color:var(--muted);font-size:12.5px">prazo '+f.prazo+' dias úteis'+(f.lote>1?' · produz de '+f.lote+' em '+f.lote:'')+' · régua: '+PF_REGUA_TXT[G.reg]+'</span></div>';
-    if(ks.length){ var cols=EM_TAMS.filter(function(t){ return ks.some(function(k){ return G.norm[k].q[t]; }); });
+    if(ks.length){ var cols=pfCols(G,ks);
       h+='<div style="display:flex;align-items:center;gap:10px;margin:12px 0 6px"><b style="color:var(--ink)">1. Pedido normal</b><span style="color:var(--muted);font-size:12.5px">Lista de compras + estoque mínimo · '+nf(totN)+' peças</span><button class="ubtn pfCopia" data-f="'+f.id+'" data-t="norm" style="margin-left:auto;padding:5px 10px">Copiar pedido</button></div>'
         +'<div style="overflow-x:auto"><table style="border-collapse:collapse;min-width:420px"><tr><th style="'+th+';text-align:left">Ref. · cor</th>'+cols.map(function(t){ return '<th style="'+th+'">'+t+'</th>'; }).join('')+'<th style="'+th+'">Total</th><th style="'+th+';text-align:left">De onde vem</th></tr>'
         +ks.map(function(k){ var n=G.norm[k], op=_pfSoma(n.op), mn=_pfSoma(n.min), tot=_pfSoma(n.q), ex=tot-op-mn;
@@ -4416,21 +4420,34 @@ var EM_DESC={CAF0001:'Cardigan feminino gola V Elis lã',CAM0001:'Cardigan mascu
 var EM_COR={AZ007:'Azul marinho',BR001:'Branco',CZ007:'Cinza mescla médio',CZ013:'Cinza ônix',PT001:'Preto'};
 var EM_REGUA=[['m','Mínimo do ano'],['a','Inverno (1º/abr a 15/mai)'],['w','Compra de inverno (1º/jan a 10/fev)']];
 var EMQ={edit:false,reg:'m',rasc:{},erro:'',salvando:false,ok:''};
-function emDe(key,g){ var b=EM_MIN[key], x=(((g||LC.g)||{}).min||{})[key]; return b?(x?Object.assign({},b,x):b):null; }
+// minNovo = referências cadastradas na tela: {chave:{t:[tamanhos],m:[...],a,w,desc,corN,forn}}
+var EM_ORD=['XPP','PP','P','M','G','GG','EG','EGG','EXGG','3GGG','EXGGG','EXGGGG','6G','7G','8G','9G','U'];
+function emOrdena(L){ var v=function(t){ var i=EM_ORD.indexOf(t); return i>=0?i:/^\d+$/.test(t)?100+(+t):999; }; return L.slice().sort(function(a,b){ return v(a)-v(b)||(a<b?-1:1); }); }
+function emNovo(key,g){ return (((g||LC.g)||{}).minNovo||{})[key]||null; }
+function emBase(key,g){ return EM_MIN[key]||emNovo(key,g); }
+function emTams(key,g){ var n=!EM_MIN[key]&&emNovo(key,g); return n?n.t:EM_TAMS; }
+function emTodas(g){ return Object.keys(EM_MIN).concat(Object.keys(((g||LC.g)||{}).minNovo||{}).filter(function(k){ return !EM_MIN[k]; }).sort()); }
+function emDescDe(key){ var n=emNovo(key); return EM_DESC[key.split('|')[0]]||(n&&n.desc)||''; }
+function emCorDe(key){ var n=emNovo(key); return EM_COR[key.split('|')[1]]||(n&&n.corN)||''; }
+function emDe(key,g){ var b=emBase(key,g), x=(((g||LC.g)||{}).min||{})[key]; return b?(x?Object.assign({},b,x):b):null; }
 function emSoma(a){ return (a||[]).reduce(function(s,v){ return s+v; },0); }
 function emReg(f){ return f.id==='la'?EMQ.reg:'m'; }
-function emChaves(f){ return Object.keys(EM_MIN).filter(function(k){ return f.refs.indexOf(k.split('|')[0])>=0; }); }
+function emChaves(f){ return emTodas().filter(function(k){ return f.refs.indexOf(k.split('|')[0])>=0; }); }
 // aplica o rascunho {chave|régua|posição: quantidade} em g; devolve quantas células mudaram
 function emAplicar(g,rasc,quem,t){ var n=0; g.min=g.min||{}; g.minHist=g.minHist||[];
   Object.keys(rasc).forEach(function(c){ var p=c.split('|'), key=p[0]+'|'+p[1], reg=p[2], i=+p[3], at=(emDe(key,g)||{})[reg], v=rasc[c]; if(!at||at[i]===v) return;
-    var novo=at.slice(), x=g.min[key]=Object.assign({},g.min[key]); novo[i]=v; x[reg]=novo; n++;
-    g.minHist.push({t:t,quem:quem,k:key,reg:reg,tam:EM_TAMS[i],de:at[i],para:v});
+    var novo=at.slice(); novo[i]=v; n++; g.minHist.push({t:t,quem:quem,k:key,reg:reg,tam:emTams(key,g)[i],de:at[i],para:v});
+    if(!EM_MIN[key]){ g.minNovo[key]=Object.assign({},g.minNovo[key]); g.minNovo[key][reg]=novo; return; }
+    var x=g.min[key]=Object.assign({},g.min[key]); x[reg]=novo;
     if(JSON.stringify(novo)===JSON.stringify(EM_MIN[key][reg])) delete x[reg]; if(!Object.keys(x).length) delete g.min[key]; });
+  // cadastrada na tela e com tudo zerado = removida
+  Object.keys(g.minNovo||{}).forEach(function(k){ if(emSoma(g.minNovo[k].m)) return; delete g.minNovo[k]; g.minHist.push({t:t,quem:quem,k:k,acao:'removida (tudo zerado)'}); });
   return n; }
-function emExcelLinhas(regs){ var L=[['Fornecedor','Referência','Descrição','Cor','Nome da cor'].concat(regs.length>1?['Período']:[],EM_TAMS,['Total'])];
-  PF_FORN.forEach(function(f){ emChaves(f).forEach(function(k){ var p=k.split('|'), e=emDe(k); regs.forEach(function(r){ if(!e[r[0]]) return;
-    L.push([f.nome,p[0],EM_DESC[p[0]]||'',p[1],EM_COR[p[1]]||''].concat(regs.length>1?[r[1]]:[],e[r[0]],[emSoma(e[r[0]])])); }); }); }); return L; }
-function emExcel(){ ensureXLSX(function(){ var wb=XLSX.utils.book_new(), add=function(L,nome,per){ var ws=XLSX.utils.aoa_to_sheet(L); ws['!cols']=[26,12,38,8,20].concat(per?[36]:[],EM_TAMS.map(function(){ return 7; }),[8]).map(function(w){ return {wch:w}; }); XLSX.utils.book_append_sheet(wb,ws,nome); };
+function emExTams(){ var q={}; EM_TAMS.forEach(function(t){ q[t]=1; }); emTodas().forEach(function(k){ emTams(k).forEach(function(t){ q[t]=1; }); }); return emOrdena(Object.keys(q)); }
+function emExcelLinhas(regs){ var TT=emExTams(), L=[['Fornecedor','Referência','Descrição','Cor','Nome da cor'].concat(regs.length>1?['Período']:[],TT,['Total'])];
+  pfForns().forEach(function(f){ emChaves(f).forEach(function(k){ var p=k.split('|'), e=emDe(k); regs.forEach(function(r){ if(!e[r[0]]) return;
+    L.push([f.nome,p[0],emDescDe(k),p[1],emCorDe(k)].concat(regs.length>1?[r[1]]:[],TT.map(function(t){ var i=emTams(k).indexOf(t); return i<0?'':e[r[0]][i]; }),[emSoma(e[r[0]])])); }); }); }); return L; }
+function emExcel(){ ensureXLSX(function(){ var wb=XLSX.utils.book_new(), add=function(L,nome,per){ var ws=XLSX.utils.aoa_to_sheet(L); ws['!cols']=[26,12,38,8,20].concat(per?[36]:[],emExTams().map(function(){ return 7; }),[8]).map(function(w){ return {wch:w}; }); XLSX.utils.book_append_sheet(wb,ws,nome); };
     add(emExcelLinhas([EM_REGUA[0]]),'Quantidades mínimas'); add(emExcelLinhas(EM_REGUA).filter(function(l,i){ return !i||l[0]===PF_FORN[0].nome; }),'Lã por período',1);
     XLSX.writeFile(wb,'Quantidades_minimas_'+_calISO(new Date())+'.xlsx'); },function(){ alert('O leitor de Excel não carregou. Confira a internet e tente de novo.'); }); }
 function renderMinimos(host){ var pode=kbPodeMover(), nf=function(n){ return n.toLocaleString('pt-BR'); };
@@ -4440,36 +4457,108 @@ function renderMinimos(host){ var pode=kbPodeMover(), nf=function(n){ return n.t
   if(!pode) EMQ.edit=false; var ed=EMQ.edit, dis=EMQ.salvando?' disabled':'';
   h+='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">'
     +(ed?'<button class="ubtn btnOk" id="emSalvar"'+dis+'>'+(EMQ.salvando?'Salvando para todos…':'Salvar')+'</button><button class="ubtn" id="emCancelar"'+dis+'>Cancelar</button>'
-      :'<button class="ubtn" id="emXlsx">⬇ Baixar Excel</button>'+(pode?'<button class="ubtn" id="emEditar">Editar quantidades</button>':'<span style="color:var(--muted);font-size:12.5px">Este computador não tem a chave de gravação: dá para ver, não para mudar.</span>'))
-    +'<span id="emErr" style="font-size:12.5px;color:'+(EMQ.erro?'var(--st-erro)':'var(--st-ok)')+'">'+uEsc(EMQ.erro||EMQ.ok)+'</span></div>';
+      :'<button class="ubtn" id="emXlsx">⬇ Baixar Excel</button>'+(pode?'<button class="ubtn" id="emEditar">Editar quantidades</button><button class="ubtn btnOk" id="emNova">+ Nova quantidade mínima</button>':'<span style="color:var(--muted);font-size:12.5px">Este computador não tem a chave de gravação: dá para ver, não para mudar.</span>'))
+    +'<span id="emErr" style="font-size:12.5px;color:'+(EMQ.erro?'var(--st-erro)':'var(--st-ok)')+'">'+uEsc(EMQ.erro||EMQ.ok)+'</span></div>'+(ed&&Object.keys(LC.g.minNovo||{}).length?'<p class="pgSub">Para remover uma referência cadastrada aqui, deixe todos os tamanhos dela em 0 e salve.</p>':'');
   var td='text-align:right', tl='text-align:left;white-space:nowrap', mud=0;
-  PF_FORN.forEach(function(f){ var ks=emChaves(f), reg=emReg(f), tot=0, sem=f.refs.filter(function(r){ return pfRef(r)===r&&!ks.some(function(k){ return k.split('|')[0]===r; }); });
-    var lin=ks.map(function(k){ var p=k.split('|'), a=emDe(k)[reg], b=EM_MIN[k][reg]; tot+=emSoma(a);
-      return '<tr><td style="'+tl+'"><b style="color:var(--ink)">'+p[0]+'</b><div style="color:var(--muted);font-size:12px">'+uEsc(EM_DESC[p[0]]||'')+'</div></td><td style="'+tl+'">'+p[1]+' · '+uEsc(EM_COR[p[1]]||'')+'</td>'
+  pfForns().forEach(function(f){ var ks=emChaves(f), reg=emReg(f), tot=0, GR={}, sem=f.refs.filter(function(r){ return pfRef(r)===r&&!ks.some(function(k){ return k.split('|')[0]===r; }); });
+    if(!ks.length&&!PF_FORN.some(function(x){ return x.id===f.id; })) return;
+    ks.forEach(function(k){ var p=k.split('|'), a=emDe(k)[reg]||emDe(k).m, b=emBase(k)[reg]||a, TT=emTams(k), gk=TT.join(' '); tot+=emSoma(a);
+      (GR[gk]=GR[gk]||[]).push('<tr><td style="'+tl+'"><b style="color:var(--ink)">'+p[0]+'</b><div style="color:var(--muted);font-size:12px">'+uEsc(emDescDe(k))+'</div></td><td style="'+tl+'">'+p[1]+' · '+uEsc(emCorDe(k))+'</td>'
         +a.map(function(v,i){ var c=k+'|'+reg+'|'+i, dif=v!==b[i]; if(dif) mud++;
-          if(ed) return '<td style="'+td+';padding:4px"><input class="emI" data-c="'+c+'" inputmode="numeric" maxlength="3" aria-label="'+p[0]+' '+p[1]+' '+EM_TAMS[i]+'" value="'+uEsc(EMQ.rasc[c]!=null?EMQ.rasc[c]:v)+'"'+dis+' style="width:46px;box-sizing:border-box;text-align:right;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:5px 6px;font-family:inherit;font-size:13px"></td>';
+          if(ed) return '<td style="'+td+';padding:4px"><input class="emI" data-c="'+c+'" inputmode="numeric" maxlength="3" aria-label="'+p[0]+' '+p[1]+' '+TT[i]+'" value="'+uEsc(EMQ.rasc[c]!=null?EMQ.rasc[c]:v)+'"'+dis+' style="width:46px;box-sizing:border-box;text-align:right;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:5px 6px;font-family:inherit;font-size:13px"></td>';
           return '<td style="'+td+';color:'+(dif?'var(--accent);font-weight:700':v?'var(--ink)':'var(--muted)')+'"'+(dif?' title="Mudado na tela. O calculado era '+b[i]+'."':'')+'>'+(v||'—')+'</td>'; }).join('')
-        +(ed?'':'<td style="'+td+';font-weight:700;color:var(--ink)">'+emSoma(a)+'</td>')+'</tr>'; }).join('');
+        +(ed?'':'<td style="'+td+';font-weight:700;color:var(--ink)">'+emSoma(a)+'</td>')+'</tr>'); });
     h+='<div class="cartao"><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px"><b style="color:var(--ink);font-size:16px">'+uEsc(f.nome)+'</b><span style="color:var(--muted);font-size:12.5px">'+(ed?'':nf(tot)+' peças · ')+'prazo '+f.prazo+' dias úteis'+(f.lote>1?' · produz de '+f.lote+' em '+f.lote:'')+'</span></div>';
     if(f.id==='la') h+='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px">'+EM_REGUA.map(function(r){ var on=r[0]===reg; return '<button class="ubtn emReg" data-r="'+r[0]+'" aria-pressed="'+on+'"'+dis+' style="padding:4px 10px;font-size:12.5px'+(on?';border-color:var(--accent);font-weight:700':'')+'">'+r[1]+'</button>'; }).join('')+'</div>'
       +'<div style="color:var(--muted);font-size:12.5px;margin-bottom:8px">Usando hoje no Pedido ao fornecedor: <b style="color:var(--ink)">'+PF_REGUA_TXT[pfRegua(f)]+'</b>. Cada período tem as suas quantidades: mudar um não muda os outros.</div>';
-    h+='<div style="overflow-x:auto"><table class="tabela" style="width:100%"><tr><th style="'+tl+'">Referência</th><th style="'+tl+'">Cor</th>'+EM_TAMS.map(function(t){ return '<th style="'+td+'">'+t+'</th>'; }).join('')+(ed?'':'<th style="'+td+'">Total</th>')+'</tr>'+lin+'</table></div>'
+    Object.keys(GR).forEach(function(gk){ h+='<div style="overflow-x:auto"><table class="tabela" style="width:100%"><tr><th style="'+tl+'">Referência</th><th style="'+tl+'">Cor</th>'+gk.split(' ').map(function(t){ return '<th style="'+td+'">'+uEsc(t)+'</th>'; }).join('')+(ed?'':'<th style="'+td+'">Total</th>')+'</tr>'+GR[gk].join('')+'</table></div>'; });
+    h+=''
       +(sem.length?'<div style="color:var(--muted);font-size:12.5px;margin-top:8px">Sem mínimo, compra só sob pedido: '+sem.join(', ')+'.</div>':'')+'</div>'; });
   if(mud&&!ed) h+='<div style="color:var(--muted);font-size:12.5px;margin-bottom:8px"><b style="color:var(--accent)">Em azul</b>: quantidade mudada na tela. Passe o mouse para ver o valor calculado.</div>';
   var H=(LC.g.minHist||[]).slice(-60).reverse(); if(H.length&&!ed) h+='<details class="cartao"><summary style="cursor:pointer;color:var(--ink)"><b>Histórico de mudanças</b></summary>'+H.map(function(x){ var p=x.k.split('|'), r=EM_REGUA.filter(function(y){ return y[0]===x.reg; })[0];
-      return '<div style="font-size:12.5px;padding:5px 0;border-top:1px solid var(--line);color:var(--ink)"><span style="color:var(--muted)">'+lcQuando(x.t)+' · '+uEsc(x.quem)+'</span> · '+uEsc(p[0]+' '+p[1]+' '+x.tam)+(x.reg!=='m'&&r?' ('+r[1]+')':'')+': '+(+x.de)+' → <b>'+(+x.para)+'</b></div>'; }).join('')+'</details>';
+      return '<div style="font-size:12.5px;padding:5px 0;border-top:1px solid var(--line);color:var(--ink)"><span style="color:var(--muted)">'+lcQuando(x.t)+' · '+uEsc(x.quem)+'</span> · '+(x.acao?uEsc(p[0]+' '+p[1])+': <b>'+uEsc(x.acao)+'</b></div>':uEsc(p[0]+' '+p[1]+' '+x.tam)+(x.reg!=='m'&&r?' ('+r[1]+')':'')+': '+(+x.de)+' → <b>'+(+x.para)+'</b></div>'); }).join('')+'</details>';
   host.innerHTML=h+'</div>'; cpAbasBind();
   var on=function(id,fn){ var b=document.getElementById(id); if(b) b.onclick=fn; };
-  on('emXlsx',emExcel); on('emEditar',function(){ EMQ.edit=true; EMQ.rasc={}; EMQ.erro=EMQ.ok=''; renderCompras(); }); on('emCancelar',function(){ EMQ.edit=false; EMQ.rasc={}; EMQ.erro=''; renderCompras(); });
+  on('emXlsx',emExcel); on('emNova',emNovaAbrir); on('emEditar',function(){ EMQ.edit=true; EMQ.rasc={}; EMQ.erro=EMQ.ok=''; renderCompras(); }); on('emCancelar',function(){ EMQ.edit=false; EMQ.rasc={}; EMQ.erro=''; renderCompras(); });
   host.querySelectorAll('.emReg').forEach(function(b){ b.onclick=function(){ EMQ.reg=b.getAttribute('data-r'); renderCompras(); }; });
   host.querySelectorAll('.emI').forEach(function(i){ i.onfocus=function(){ i.select(); }; i.oninput=function(){ EMQ.rasc[i.getAttribute('data-c')]=i.value; }; });
   on('emSalvar',function(){ var r={}, ruim=null; Object.keys(EMQ.rasc).forEach(function(c){ var v=String(EMQ.rasc[c]).trim(); if(!/^\d{1,3}$/.test(v)) ruim=ruim||c; else r[c]=+v; });
-    if(ruim){ var q=ruim.split('|'); EMQ.erro='Confira '+q[0]+' '+q[1]+' '+EM_TAMS[+q[3]]+': digite um número inteiro (0 = sem mínimo).'; if(q[0]&&pfForn(q[0]).id==='la') EMQ.reg=q[2]; renderCompras(); return; }
+    if(ruim){ var q=ruim.split('|'); EMQ.erro='Confira '+q[0]+' '+q[1]+' '+emTams(q[0]+'|'+q[1])[+q[3]]+': digite um número inteiro (0 = sem mínimo).'; if(q[0]&&pfForn(q[0]).id==='la') EMQ.reg=q[2]; renderCompras(); return; }
     if(!Object.keys(r).length){ EMQ.edit=false; EMQ.erro=''; renderCompras(); return; }
     EMQ.salvando=true; EMQ.erro=''; renderCompras(); var n=0, quem=lcQuem();
     _lcGravar(function(g){ n=emAplicar(g,r,quem,Date.now()); return n>0; },'Compras: quantidades mínimas ('+quem+')').then(function(){ EMQ.edit=false; EMQ.rasc={}; EMQ.ok=n?'✓ Salvo para todos: '+n+(n>1?' quantidades mudadas.':' quantidade mudada.'):''; },
       function(e){ EMQ.erro='Não consegui salvar ('+((e&&e.message)||e)+'). O que você digitou continua aqui: tente de novo.'; })
       .then(function(){ EMQ.salvando=false; if(prodActive==='compras'&&window.__CP_ABA==='min') renderCompras(); }); }); }
+// ---------- Quantidades mínimas › nova referência ----------
+// Catálogo leve (referência, descrição, cores e tamanhos) tirado do 22 · Códigos de barras: compras/refs.json, cifrado como a Lista de compras, para quem tem Programação e não tem o 22.
+// Quem tem o 22 e a chave de gravação renova o catálogo sozinho quando sai um 22 novo.
+var EM_CAT_PATH='compras/refs.json', EMC={cat:null,p:null};
+function emFrase(t){ t=String(t||'').trim().toLowerCase(); return t.charAt(0).toUpperCase()+t.slice(1); }
+function emCatMontar(txt,antes){ var R={}, C={}, gr=[], gi={}, X={}, a=(antes&&antes.refs)||{};
+  txt.split('\n').forEach(function(l){ var c=l.split('|'), r=String(c[1]||'').toUpperCase(), t=String(c[4]||'').trim().toUpperCase(), k=String(c[2]||'').trim().toUpperCase(); if(!/^[A-Z]{2,4}\d{3,5}/.test(r)||!k||!t) return;
+    var o=X[r]||(X[r]={d:'',c:{}}); if(c[5]) o.d=c[5].trim(); (o.c[k]=o.c[k]||{})[t]=1; if(c[3]) C[k]=c[3].trim(); });
+  Object.keys(X).sort().forEach(function(r){ var cs={}; Object.keys(X[r].c).sort().forEach(function(k){ var L=Object.keys(X[r].c[k]), s=L.filter(function(t){ return t!=='SN'; }), g=emOrdena(s.length?s:L), j=g.join(' '); if(gi[j]==null){ gi[j]=gr.length; gr.push(g); } cs[k]=gi[j]; }); R[r]=[X[r].d||(a[r]&&a[r][0])||'',cs]; });
+  return {refs:R,cores:C,gr:gr}; }
+async function emCatGravar(cat,sig){ var key=_kbKey(), z=b64e(await _ckGz(JSON.stringify(cat),true)), cx=JSON.stringify(await encJSON(key,{sig:sig,t:Date.now(),z:z}));
+  for(var i=0;i<4;i++){ var sha=await _ckHead(); if(!sha) throw new Error('sem o ramo de dados'); var bl=await gh('/git/blobs',{method:'POST',body:{content:cx,encoding:'utf-8'}});
+    var tr=await gh('/git/trees',{method:'POST',body:{base_tree:(await gh('/git/commits/'+sha)).tree.sha,tree:[{path:EM_CAT_PATH,mode:'100644',type:'blob',sha:bl.sha}]}});
+    var nc=await gh('/git/commits',{method:'POST',body:{message:'Compras: catálogo de referências (22)',tree:tr.sha,parents:[sha]}});
+    try{ await gh('/git/refs/heads/'+CK_BRANCH,{method:'PATCH',body:{sha:nc.sha,force:false}}); return; }catch(e){ if(e.status!==422||i===3) throw e; } } }
+async function emCat22(){ var man=await fetchManifest(), e=man&&man.slots&&man.slots.codbarras, sk=SESSION&&SESSION.slots&&SESSION.slots.codbarras; if(!e||!sk) return null;
+  var key=b64d(sk), meta=await decJSON(key,e.m); return {sig:meta.files.map(function(f){ return f.p; }).join(','),ler:async function(){ var out=[];
+    for(var i=0;i<meta.files.length;i++){ var f=meta.files[i], b=await decBytes(key,f.iv,await getEncBlob(f.p)); if(/\.cbz$/i.test(f.n)) out.push(await _ckGz(b,false)); else if(/\.txt$/i.test(f.n)) out.push(cbTxtCompacto(new TextDecoder('windows-1252').decode(b))); }
+    return out.join('\n'); }}; }
+function emCat(){ if(EMC.cat) return Promise.resolve(EMC.cat); if(EMC.p) return EMC.p;
+  EMC.p=(async function(){ var key=_kbKey(), sha=await _ckHead(), b=sha&&await _ckRead(EM_CAT_PATH,sha), o=b?await decJSON(key,JSON.parse(new TextDecoder().decode(b))):null, cat=o?JSON.parse(await _ckGz(b64d(o.z),false)):null;
+    var renova=async function(){ var x=await emCat22(); if(!x||(o&&o.sig===x.sig)) return null; var n=emCatMontar(await x.ler(),cat); if(!Object.keys(n.refs).length) return null; EMC.cat=n; if(ghToken()) emCatGravar(n,x.sig).catch(function(){}); return n; };
+    if(cat){ EMC.cat=cat; renova().catch(function(){}); return cat; }
+    var n=await renova(); if(!n) throw new Error('a base de referências ainda não foi preparada; peça ao Guilherme para abrir esta tela uma vez'); return n; })();
+  EMC.p.catch(function(){ EMC.p=null; }); return EMC.p; }
+// busca: código que começa com o texto, depois código que contém, depois todas as palavras na descrição
+function emBusca(L,q,max){ q=norm(q).trim(); var A=[], B=[], C=[], w=q.split(/\s+/); L.forEach(function(x){ var c=norm(x[0]); if(!q||c.indexOf(q)===0) A.push(x); else if(c.indexOf(q)>=0) B.push(x); else { var d=c+' '+norm(x[1]); if(w.every(function(p){ return d.indexOf(p)>=0; })) C.push(x); } }); return A.concat(B,C).slice(0,max); }
+// campo que completa enquanto digita: setas escolhem, Enter confirma
+function emCompleta(inp,box,lista,max,escolhe){ var L=[], at=0;
+  var pinta=function(){ box.innerHTML=L.length?L.map(function(x,i){ return '<div class="emOp" data-i="'+i+'" style="padding:7px 10px;cursor:pointer;font-size:13px;color:var(--ink);background:'+(i===at?'var(--elev)':'transparent')+'"><b>'+uEsc(x[0])+'</b> <span style="color:var(--muted)">'+uEsc(emFrase(x[1]))+'</span></div>'; }).join(''):'<div style="padding:7px 10px;font-size:12.5px;color:var(--muted)">Nada encontrado na base.</div>';
+    box.style.display='block'; box.querySelectorAll('.emOp').forEach(function(d){ d.onmousedown=function(ev){ ev.preventDefault(); pega(+d.getAttribute('data-i')); }; }); var s=box.querySelector('[data-i="'+at+'"]'); if(s) s.scrollIntoView({block:'nearest'}); };
+  var pega=function(i){ var x=L[i]; if(!x) return; box.style.display='none'; inp.value=x[0]+(x[1]?' · '+emFrase(x[1]):''); escolhe(x[0]); };
+  var abre=function(q){ L=emBusca(lista(),q,max); at=0; pinta(); };
+  inp.oninput=function(){ escolhe(''); if(max<50&&!inp.value.trim()){ box.style.display='none'; return; } abre(inp.value); }; inp.onfocus=function(){ if(max>=50&&!inp.value) abre(''); else inp.select(); }; inp.onblur=function(){ box.style.display='none'; };
+  inp.onkeydown=function(ev){ if(box.style.display==='none') return; if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){ ev.preventDefault(); at=Math.max(0,Math.min(L.length-1,at+(ev.key==='ArrowDown'?1:-1))); pinta(); } else if(ev.key==='Enter'){ ev.preventDefault(); pega(at); } else if(ev.key==='Escape'){ ev.stopPropagation(); box.style.display='none'; } }; }
+// grava em g a referência nova (ou troca as quantidades de uma que já existe); d = {key,t,m,desc,corN,forn,fornNovo}
+function emCadastrar(g,d,quem,t){ g.minHist=g.minHist||[]; var b=emBase(d.key,g);
+  if(b){ var r={}, T=emTams(d.key,g); d.t.forEach(function(x,i){ var j=T.indexOf(x); if(j>=0) r[d.key+'|m|'+j]=d.m[i]; }); return emAplicar(g,r,quem,t)>0; }
+  var f=pfForn(d.key.split('|')[0],g), id=f?f.id:d.forn;
+  if(!f&&d.fornNovo){ var ja=pfForns(g).filter(function(x){ return norm(x.nome)===norm(d.fornNovo.nome); })[0]; if(ja) id=ja.id; else { id='f'+t.toString(36); (g.forn=g.forn||[]).push(Object.assign({id:id,refs:[]},d.fornNovo)); } }
+  var n={t:d.t,m:d.m,desc:d.desc,corN:d.corN,forn:id,quem:quem,ts:t}; if(id==='la'){ n.a=d.m.map(function(v){ return Math.ceil(v*13/10); }); n.w=d.m.map(function(v){ return Math.ceil(v*25/10); }); }
+  (g.minNovo=g.minNovo||{})[d.key]=n; g.minHist.push({t:t,quem:quem,k:d.key,acao:'cadastrada ('+d.t.map(function(x,i){ return d.m[i]?x+' '+d.m[i]:''; }).filter(Boolean).join(', ')+')'}); return true; }
+function emNovaAbrir(){ var inp='width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:9px 10px;font-family:inherit;font-size:14px;margin-top:4px', lb='display:block;margin-top:12px;font-size:12.5px;color:var(--muted)', cx='display:none;border:1px solid var(--line);border-radius:7px;margin-top:3px;max-height:230px;overflow:auto;background:var(--surface2)';
+  var S={ref:'',cor:'',forn:''}, cat=null, id=function(x){ return document.getElementById(x); };
+  openProgModal('<div style="max-width:640px;margin:0 auto"><h2 style="margin:0 0 4px;color:var(--ink)">Nova quantidade mínima</h2>'
+    +'<label style="'+lb+'">Referência<input id="nvRef" autocomplete="off" style="'+inp+'" placeholder="Carregando a base…" disabled></label><div id="nvRefL" style="'+cx+'"></div>'
+    +'<label style="'+lb+'">Cor<input id="nvCor" autocomplete="off" style="'+inp+'" placeholder="Escolha a referência primeiro" disabled></label><div id="nvCorL" style="'+cx+'"></div>'
+    +'<div id="nvGr"></div><div id="nvFo"></div><div id="nvErr" role="alert" style="color:var(--st-erro);font-size:12.5px;min-height:16px;margin-top:10px"></div><button class="ubtn btnOk" id="nvOk" style="padding:9px 18px;opacity:.45" disabled>Salvar</button></div>',null);
+  var err=function(t){ id('nvErr').textContent=t||''; };
+  var grade=function(){ var g=id('nvGr'), fo=id('nvFo'), ok=id('nvOk'); err(''); g.innerHTML=fo.innerHTML=''; ok.disabled=true; ok.style.opacity='.45'; if(!S.ref||!S.cor) return;
+    var base=pfRef(S.ref); S.key=base+'|'+S.cor; var ja=emDe(S.key); S.t=ja?emTams(S.key):cat.gr[cat.refs[S.ref][1][S.cor]];
+    g.innerHTML=(ja?'<div class="aviso atencao" style="margin-top:12px">Esta referência e cor já têm quantidade mínima. Ao salvar, os números abaixo substituem os atuais.</div>':'')+(base!==S.ref?'<div style="font-size:12.5px;color:var(--muted);margin-top:8px">'+uEsc(S.ref)+' é o mesmo produto da '+uEsc(base)+': o mínimo fica na '+uEsc(base)+'.</div>':'')
+      +'<div style="'+lb+'">Quantidade mínima por tamanho (vazio = 0)</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">'+S.t.map(function(t,i){ return '<label style="font-size:12px;color:var(--muted);text-align:center">'+uEsc(t)+'<br><input class="nvQ" inputmode="numeric" maxlength="3" value="'+(ja?ja.m[i]:'')+'" style="width:54px;box-sizing:border-box;text-align:center;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:8px 4px;font-family:inherit;font-size:14px;margin-top:3px"></label>'; }).join('')+'</div><div id="nvTot" style="font-size:12.5px;color:var(--muted);margin-top:6px"></div>';
+    var qs=[].slice.call(g.querySelectorAll('.nvQ')), soma=function(){ id('nvTot').textContent='Total: '+qs.reduce(function(s,i){ return s+(+i.value||0); },0)+' peças'; }; soma(); qs.forEach(function(i,n){ i.oninput=soma; i.onfocus=function(){ i.select(); }; i.onkeydown=function(ev){ if(ev.key==='Enter'){ ev.preventDefault(); (qs[n+1]||id('nvFoS')||ok).focus(); } }; });
+    var f=pfForn(base); S.forn=f?f.id:''; if(f) fo.innerHTML='<div style="'+lb+'">Fornecedor: <b style="color:var(--ink)">'+uEsc(f.nome)+'</b>'+(f.id==='la'&&!ja?' · inverno (1,3×) e compra de inverno (2,5×) são calculados do mínimo; dá para editar depois':'')+'</div>';
+    else { fo.innerHTML='<label style="'+lb+'">Fornecedor<select id="nvFoS" style="'+inp+'"><option value="">Escolha…</option>'+pfForns().map(function(x){ return '<option value="'+uEsc(x.id)+'">'+uEsc(x.nome)+'</option>'; }).join('')+'<option value="+">+ Novo fornecedor</option></select></label>'
+        +'<div id="nvFoN" style="display:none;gap:10px;flex-wrap:wrap"><label style="'+lb+';flex:2 1 200px">Nome<input id="nvFn" maxlength="60" style="'+inp+'"></label><label style="'+lb+';flex:1 1 110px">Prazo (dias úteis)<input id="nvFp" inputmode="numeric" maxlength="3" style="'+inp+'"></label><label style="'+lb+';flex:1 1 110px">Lote (peças)<input id="nvFl" inputmode="numeric" maxlength="3" value="1" style="'+inp+'"></label></div>';
+      id('nvFoS').onchange=function(){ S.forn=this.value; id('nvFoN').style.display=S.forn==='+'?'flex':'none'; }; }
+    ok.disabled=false; ok.style.opacity='1'; if(qs[0]) qs[0].focus(); };
+  id('nvOk').onclick=function(){ var ok=this, m=[], ruim=''; [].forEach.call(document.querySelectorAll('.nvQ'),function(i,n){ var v=i.value.trim()||'0'; if(!/^\d{1,3}$/.test(v)) ruim=ruim||S.t[n]; m.push(+v); });
+    if(ruim) return err('Confira o tamanho '+ruim+': digite um número inteiro.'); if(!emSoma(m)) return err('Digite a quantidade de pelo menos um tamanho.'); if(!S.forn) return err('Escolha o fornecedor.');
+    var d={key:S.key,t:S.t.slice(),m:m,desc:emFrase(cat.refs[S.ref][0]),corN:emFrase(cat.cores[S.cor]),forn:S.forn};
+    if(S.forn==='+'){ var nm=id('nvFn').value.trim(), pz=id('nvFp').value.trim(), lt=id('nvFl').value.trim(); if(!nm) return err('Digite o nome do fornecedor.'); if(!/^[1-9]\d{0,2}$/.test(pz)) return err('Digite o prazo em dias úteis.'); if(!/^[1-9]\d{0,2}$/.test(lt)) return err('Digite de quantas em quantas peças ele produz (1 = qualquer quantidade).'); d.fornNovo={nome:nm,prazo:+pz,lote:+lt}; }
+    err(''); ok.disabled=true; ok.textContent='Salvando para todos…'; var quem=lcQuem();
+    _lcGravar(function(g){ return emCadastrar(g,d,quem,Date.now()); },'Compras: mínimo de '+d.key.replace('|',' ')+' ('+quem+')').then(function(){ EMQ.erro=''; EMQ.ok='✓ '+d.key.replace('|',' · ')+' salva para todos.'; lcFecharModal(); renderCompras(); },
+      function(e){ ok.disabled=false; ok.textContent='Salvar'; err('Não consegui salvar ('+((e&&e.message)||e)+'). O que você digitou continua aqui: tente de novo.'); }); };
+  emCat().then(function(c){ cat=c; var r=id('nvRef'); if(!r) return; var LR=Object.keys(c.refs).map(function(k){ return [k,c.refs[k][0]]; }), co=id('nvCor'); r.disabled=false; r.placeholder='Comece a digitar o código ou o nome da peça';
+      emCompleta(r,id('nvRefL'),function(){ return LR; },12,function(v){ S.ref=v; S.cor=''; co.value=''; co.disabled=!v; co.placeholder=v?'Escolha a cor':'Escolha a referência primeiro'; grade(); if(v) co.focus(); });
+      emCompleta(co,id('nvCorL'),function(){ return S.ref?Object.keys(c.refs[S.ref][1]).map(function(k){ return [k,c.cores[k]||'']; }):[]; },99,function(v){ S.cor=v; grade(); }); r.focus(); },
+    function(e){ if(id('nvRef')){ id('nvRef').placeholder=''; err('Não consegui abrir a base de referências ('+((e&&e.message)||e)+').'); } }); }
 function cpAbas(on){ var nv=lcNovidades().map(function(x){ return x.r.id; }).filter(function(v,i,a){ return a.indexOf(v)===i; }).length, ab=[['inputs','Inputs'],['lista','Lista de compras'+(nv&&on!=='lista'?' <span style="background:var(--accent);color:#fff;border-radius:20px;padding:1px 8px;font-size:11.5px;margin-left:4px">'+nv+' novidade'+(nv>1?'s':'')+'</span>':'')],['forn','Pedido ao fornecedor'],['min','Quantidades mínimas']];
   return '<div style="display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin:0 0 14px">'+ab.map(function(a){ var at=a[0]===on;
     return '<button class="cpAba" data-aba="'+a[0]+'" style="padding:8px 16px;border:none;border-bottom:3px solid '+(at?'var(--accent)':'transparent')+';background:none;cursor:pointer;font-size:14px;font-weight:'+(at?'700':'500')+';color:'+(at?'var(--ink)':'var(--muted)')+'">'+a[1]+'</button>'; }).join('')+'</div>'; }
@@ -7874,11 +7963,11 @@ function kbCbLer(){ var fs=filesArr('codbarras'), sig=fs.map(function(f){ return
         R.slice(hi+1).forEach(function(r){ var k=_cbK(r[iB]); if(!k||!r[iR]) return; M[k]={ref:String(r[iR]).trim().toUpperCase(),cor:iC>=0?String(r[iC]).trim():'',corD:iD>=0?String(r[iD]).trim():'',tam:iT>=0?String(r[iT]).trim():'',desc:iX>=0?String(r[iX]).trim():''}; n++; }); }); }
     KB_CB.map=M; KB_CB.n=n; KB_CB.st='ok'; }catch(e){ KB_CB.st='erro'; KB_CB.err=(e&&e.message)||String(e); } return KB_CB; })();
   return KB_CB.p; }
-function cbTxtCompacto(txt){ var out=[], L=txt.split(/\r?\n/), H=null;
+function cbTxtCompacto(txt){ var out=[], vis={}, L=txt.split(/\r?\n/), H=null;
   for(var i=0;i<L.length;i++){ var c=L[i].split('|'); if(c.length<6) continue;
-    if(!H&&/cod\s*barra/i.test(L[i])){ H={}; c.forEach(function(v,k){ var t=norm(v.trim()); if(/^refer/.test(t)&&H.r==null) H.r=k; else if(/^cor$/.test(t)) H.c=k; else if(/desc.*cor/.test(t)) H.d=k; else if(/^tam/.test(t)) H.t=k; else if(/cod.*barra/.test(t)) H.b=k; }); continue; }
-    var h=H||{r:0,c:2,d:3,t:4,b:5}, b=String(c[h.b]||'').trim(); if(!/^\d{6,14}$/.test(b)) continue;
-    out.push([b,String(c[h.r]||'').trim(),String(c[h.c]||'').trim(),String(c[h.d]||'').trim(),String(c[h.t]||'').trim()].join('|')); }
+    if(!H&&/cod\s*barra/i.test(L[i])){ H={}; c.forEach(function(v,k){ var t=norm(v.trim()); if(/^refer/.test(t)&&H.r==null) H.r=k; else if(/^desc.*refer/.test(t)&&H.x==null) H.x=k; else if(/^cor$/.test(t)) H.c=k; else if(/desc.*cor/.test(t)) H.d=k; else if(/^tam/.test(t)) H.t=k; else if(/cod.*barra/.test(t)) H.b=k; }); continue; }
+    var h=H||{r:0,x:1,c:2,d:3,t:4,b:5}, b=String(c[h.b]||'').trim(); if(!/^\d{6,14}$/.test(b)) continue;
+    out.push([b,String(c[h.r]||'').trim(),String(c[h.c]||'').trim(),String(c[h.d]||'').trim(),String(c[h.t]||'').trim()].concat(h.x!=null&&!vis[c[h.r]]?[String(c[h.x]||'').trim()]:[]).join('|')); vis[c[h.r]]=1; }
   return out.join('\n'); }
 function cbLerCompacto(txt,M){ var n=0; txt.split('\n').forEach(function(l){ var c=l.split('|'); var k=_cbK(c[0]); if(!k||!c[1]) return; M[k]={ref:c[1].toUpperCase(),cor:c[2]||'',corD:c[3]||'',tam:c[4]||'',desc:''}; n++; }); return n; }
 function kbCbAchar(code){ var k=_cbK(code); if(!k) return null; var b=KB_CB.map[k]; if(b) return Object.assign({fonte:'base'},b); var a=(KB.cb||{})[k]; return a?Object.assign({fonte:'aprendido'},a):null; } // a base oficial vale mais que o código ensinado à mão
