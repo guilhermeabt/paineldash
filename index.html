@@ -7820,7 +7820,7 @@ function cbTxtCompacto(txt){ var out=[], L=txt.split(/\r?\n/), H=null;
     out.push([b,String(c[h.r]||'').trim(),String(c[h.c]||'').trim(),String(c[h.d]||'').trim(),String(c[h.t]||'').trim()].join('|')); }
   return out.join('\n'); }
 function cbLerCompacto(txt,M){ var n=0; txt.split('\n').forEach(function(l){ var c=l.split('|'); var k=_cbK(c[0]); if(!k||!c[1]) return; M[k]={ref:c[1].toUpperCase(),cor:c[2]||'',corD:c[3]||'',tam:c[4]||'',desc:''}; n++; }); return n; }
-function kbCbAchar(code){ var k=_cbK(code); if(!k) return null; var a=(KB.cb||{})[k]; if(a) return Object.assign({fonte:'aprendido'},a); var b=KB_CB.map[k]; return b?Object.assign({fonte:'base'},b):null; }
+function kbCbAchar(code){ var k=_cbK(code); if(!k) return null; var b=KB_CB.map[k]; if(b) return Object.assign({fonte:'base'},b); var a=(KB.cb||{})[k]; return a?Object.assign({fonte:'aprendido'},a):null; } // a base oficial vale mais que o código ensinado à mão
 // linhas do pedido: uma por referência + cor + tamanho (16 = quantidade por posição da grade; nome do tamanho vem da grade do 01)
 // Grade (nome do tamanho por posição T1..T10). 1º a grade da referência no 01; depois a da mesma referência sem o PE;
 // por último: os tamanhos dessa referência na base de códigos de barras, encaixados na grade da Dash que tem exatamente esses tamanhos
