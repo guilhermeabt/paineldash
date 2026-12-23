@@ -3760,7 +3760,14 @@ function parse03(aoa){
   return out;
 }
 var ESTALPHA=['XPP','PP','P','M','G','GG','EG','EGG','EXGG','EXGGG','EXGGGG'];
-function gradeSizes(g){ g=String(g||'').trim().toUpperCase(); var m=/^(.+?)\s+AO\s+(.+)$/.exec(g); if(!m) return g?[g]:[]; var a=m[1].trim(),b=m[2].trim(); if(ESTALPHA.indexOf(a)>=0&&ESTALPHA.indexOf(b)>=0) return ESTALPHA.slice(ESTALPHA.indexOf(a),ESTALPHA.indexOf(b)+1); if(/^\d+$/.test(a)&&/^\d+$/.test(b)){ var ai=+a,bi=+b,st=((bi-ai)%2===0&&bi>ai)?2:1,o=[]; for(var x=ai;x<=bi;x+=st)o.push(''+x); return o; } return [a,b]; }
+// tamanhos de cada grade do 18, na ordem das colunas (iguais aos das OPs e das etiquetas)
+var GRADE_TAMS={'UNICO':['U','SN'],'0 AO 10':['0','1','2','3','4','5','6','7','8','SN'],'PP AO EXGGG':['PP','P','M','G','GG','EG','EGG','EXGG','3GGG','SN'],
+  'CAMISAS ESPECIAIS':['1','2','3','4','5','6','SN'],'CALCADO':['33','34','35','36','37','38','39','40','41','42','43','44','SN'],
+  'ESPECIAL':['54','56','58','60','62','64','SN'],'ESPECIAL OPERACIONAL':['6G','7G','8G','9G','SN'],'BLAZER MASCULINO':['46','48','50','52','54','56','58','60','62','64'],
+  'BLAZER MASC ESP':['40','42','44'],'40 A 58':['40','42','44','46','48','50','52','54','56','58']};
+// estoque lido antes desta correção: o nome da grade está no lugar do tamanho; precisa subir o 18 de novo
+function estAntigo(e){ return Object.keys(e||{}).some(function(k){ return Object.keys(e[k]||{}).some(function(t){ return !!GRADE_TAMS[t]; }); }); }
+function gradeSizes(g){ g=String(g||'').trim().toUpperCase().replace('ÚNICO','UNICO').replace('CALÇADO','CALCADO'); if(GRADE_TAMS[g]) return GRADE_TAMS[g].slice(); var m=/^(.+?)\s+AO\s+(.+)$/.exec(g); if(!m) return g?[g]:[]; var a=m[1].trim(),b=m[2].trim(); if(ESTALPHA.indexOf(a)>=0&&ESTALPHA.indexOf(b)>=0) return ESTALPHA.slice(ESTALPHA.indexOf(a),ESTALPHA.indexOf(b)+1); if(/^\d+$/.test(a)&&/^\d+$/.test(b)){ var ai=+a,bi=+b,st=((bi-ai)%2===0&&bi>ai)?2:1,o=[]; for(var x=ai;x<=bi;x+=st)o.push(''+x); return o; } return [a,b]; }
 function parseEstoque(aoa){
   var hi=findHeader(aoa,['referência','cor']); if(hi<0)hi=findHeader(aoa,['referencia','cor']); if(hi<0)return {};
   var hr=aoa[hi]||[]; function first(ns){ for(var c=0;c<hr.length;c++){ var hh=String(hr[c]==null?'':hr[c]).trim().toLowerCase(); if(ns.indexOf(hh)>=0)return c; } return -1; }
@@ -4595,8 +4602,9 @@ function renderCompras(){
   // passo 2: estoque atualizado (sobe aqui)
   var pdfK=_cpDataK(window.__PROG_OPS_DT), estK=dtE?_cpDataK(dd(dtE).slice(0,5)+'/'+new Date(dtE).getFullYear()):'';
   var velho=temEst&&dtE&&window.__PROG_OPS_DT&&estK<pdfK;
-  var p2ok=temEst&&!velho;
+  var antigo=temEst&&estAntigo(est), p2ok=temEst&&!velho&&!antigo;
   var p2=!temEst?'Suba aqui o 18 — Estoque Pronta Entrega atualizado.'
+    :antigo&&!velho?'A leitura dos tamanhos do estoque foi corrigida (tamanho único, camisas numeradas, calçados e grades especiais). Suba o 18 de novo para a conta ficar certa.'
     :velho?'O estoque é de '+dd(dtE).slice(0,5)+', antes da programação ('+window.__PROG_OPS_DT.slice(0,5)+'). Suba o estoque atualizado.'
     :'Estoque carregado: '+nf(Object.keys(est).length)+' referências e cores'+(dtE?' · subido em '+dd(dtE):'')+'.';
   var btn='<label class="ubtn" style="flex:none;cursor:pointer;white-space:nowrap">⬆ '+(temEst?'Trocar o estoque':'Subir o estoque')+'<input type="file" id="cpEst" accept=".txt,.xls,.xlsx" style="display:none"></label>';
