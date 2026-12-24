@@ -1191,7 +1191,7 @@ var CONS_WORKER_SRC="self.onmessage=function(e){try{importScripts('https://cdnjs
  +"var hi=R.findIndex(function(r){return r&&r.some(function(v){return cel(v)===c.key[0];});});if(hi<0)return null;var H=R[hi].map(cel);var ki=c.key.map(function(k){return H.indexOf(k);});if(ki.some(function(i){return i<0;}))return null;"
  +"var di=c.data?H.indexOf(c.data):-1,fy=/(20\\d\\d)/.exec(f.name),anoF=fy?+fy[1]:ano0;"
  +"var linhas=[];R.slice(hi+1).forEach(function(r){if(!r||!r.some(function(v){return v!=null&&cel(v)!=='';}))return;var k=ki.map(function(i){return cel(r[i]);}).join('|');if(!k.replace(/\\|/g,''))return;var dt=di>=0?dataDe(r[di]):null;var yy=dt?dt.getFullYear():anoF,mm=dt?dt.getMonth()+1:new Date().getMonth()+1;linhas.push({k:k,r:r,dt:dt,b:!c.data?'0':(yy<ano0?String(yy):yy+'-'+('0'+mm).slice(-2))});});"
- +"var ks={},d0=0,d1=0;linhas.forEach(function(l){ks[l.k]=1;if(l.dt){var t=l.dt.getTime();if(!d0||t<d0)d0=t;if(t>d1)d1=t;}});if(d0){var a=new Date(d0);a.setHours(0,0,0,0);d0=a.getTime();var z=new Date(d1);z.setHours(23,59,59,999);d1=z.getTime();if(c.seis){var s6=new Date(d1);s6.setMonth(s6.getMonth()-6);s6.setHours(0,0,0,0);if(s6.getTime()<d0)d0=s6.getTime();}}"
+ +"var ks={},d0=0,d1=0;linhas.forEach(function(l){ks[l.k]=1;if(l.dt){var t=l.dt.getTime();if(!d0||t<d0)d0=t;if(t>d1)d1=t;}});if(d0){var a=new Date(d0);a.setHours(0,0,0,0);d0=a.getTime();var z=new Date(d1);z.setHours(23,59,59,999);d1=z.getTime();if(c.seis){var s6=new Date(c.seisDe||d1);if(!c.seisDe)s6.setMonth(s6.getMonth()-6);s6.setHours(0,0,0,0);if(s6.getTime()<d0)d0=s6.getTime();}}"
  +"return {topo:R[0]||[],H:R[hi],Hn:H,linhas:linhas,ks:ks,d0:d0,d1:d1};};"
  +"var maxD=0,maxC=0;"
  +"if(d.modo==='anos'){var out=d.files.map(function(f){var t=null;try{t=ler(f);}catch(err){}if(!t)return {name:f.name,ok:0};var A={};t.linhas.forEach(function(l){A[l.b]=(A[l.b]||0)+1;if(l.dt&&l.dt.getTime()>maxD)maxD=l.dt.getTime();if(!c.data){var n=+l.k.replace(/\\D/g,'');if(n>maxC)maxC=n;}});return {name:f.name,ok:1,anos:A,n:t.linhas.length};});postMessage({ok:1,files:out,maxD:maxD,maxC:maxC});return;}"
@@ -1239,9 +1239,9 @@ async function consConsolidar(h,files){ if(!h||!h.requestPermission) return {fei
       var okNovos=novos.filter(function(f){ return ruins.indexOf(f.name)<0; }); if(!okNovos.length) continue;
       var anos={}; A.files.forEach(function(x){ if(x.ok) Object.keys(x.anos).forEach(function(y){ anos[y]=1; }); });
       var ymIni='', noPer=function(){ return false; };
-      if(c.seisMeses&&A.maxD){ var dm=new Date(A.maxD), d6=new Date(A.maxD); d6.setMonth(d6.getMonth()-6); var ym=function(x){ return x.getFullYear()+'-'+('0'+(x.getMonth()+1)).slice(-2); };
-        var sim=confirm(slotLabel(k)+': os arquivos novos foram baixados com os ÚLTIMOS 6 MESES (cadastramento de '+_calBRs(_calISO(d6))+' até '+_calBRs(_calISO(dm))+')?\n\nOK = sim: pedido não aprovado desse período que não veio no arquivo sai como excluído no Matriz.\nCancelar = não: só confere o período que veio no arquivo.');
-        if(sim){ c=Object.assign({},c,{seis:true}); ymIni=ym(d6); var ymFim=ym(dm); noPer=function(y){ return /^\d{4}-\d{2}$/.test(y)&&y>=ymIni&&y<=ymFim; }; padrao.forEach(function(f){ var m=consPadrao(k,f.name); if(m&&noPer(m.b)) anos[m.b]=1; }); } }
+      if(c.seisMeses&&A.maxD){ var dm=new Date(A.maxD), d6=KB_RB.lendoBase?new Date():new Date(A.maxD); d6.setMonth(d6.getMonth()-6); var ym=function(x){ return x.getFullYear()+'-'+('0'+(x.getMonth()+1)).slice(-2); };
+        var sim=KB_RB.lendoBase||confirm(slotLabel(k)+': os arquivos novos foram baixados com os ÚLTIMOS 6 MESES (cadastramento de '+_calBRs(_calISO(d6))+' até '+_calBRs(_calISO(dm))+')?\n\nOK = sim: pedido não aprovado desse período que não veio no arquivo sai como excluído no Matriz.\nCancelar = não: só confere o período que veio no arquivo.');
+        if(sim){ c=Object.assign({},c,{seis:true},KB_RB.lendoBase?{seisDe:d6.getTime()}:{}); ymIni=ym(d6); var ymFim=ym(dm); noPer=function(y){ return /^\d{4}-\d{2}$/.test(y)&&y>=ymIni&&y<=ymFim; }; padrao.forEach(function(f){ var m=consPadrao(k,f.name); if(m&&noPer(m.b)) anos[m.b]=1; }); } }
       var listaAnos=c.data?Object.keys(anos).sort():['0'], gerados=[];
       for(var ai=0;ai<listaAnos.length;ai++){ var y=listaAnos[ai], nome=c.data?c.pref+' '+y+'.xlsx':c.pref+'.xlsx';
         var entra=okNovos.filter(function(f){ var x=A.files.filter(function(z){ return z.name===f.name; })[0]; return x&&x.ok&&(!c.data||x.anos[y]||noPer(y)); }).concat(padrao.filter(function(f){ var m=consPadrao(k,f.name); return m&&m.b===y; }));
@@ -1262,6 +1262,7 @@ async function consConsolidar(h,files){ if(!h||!h.requestPermission) return {fei
     catch(err){ log('⚠ '+escapeHtml(slotLabel(k))+': não consegui juntar ('+escapeHtml((err&&err.message)||String(err))+'). Os arquivos ficaram como estavam.','#e5484d'); } }
   clearInterval(relogio); if($('consTit')) $('consTit').textContent='✓ Pronto — arquivos juntados'; if($('consAnd')) $('consAnd').remove();
   $('consFim').innerHTML='<div style="margin-top:12px;font-size:13px;color:var(--ink)">Pronto. O resultado está em <b>'+escapeHtml(PASTA_BASE)+'</b> e os arquivos que foram juntados estão em <b>'+escapeHtml(PASTA_MORTO+' › '+CONS_SUB)+'</b> (nada foi apagado).</div><button class="ubtn" id="consOk" style="margin-top:10px">Continuar</button>';
+  if(KB_RB.lendoBase){ KB_RB.resumo=$('consLog').innerHTML; box.remove(); return {feito:resumo.length>0}; } // rodada do robô: o resumo aparece na caixa do fim
   await new Promise(function(ok){ $('consOk').onclick=function(){ box.remove(); ok(); }; });
   return {feito:resumo.length>0}; }
 
@@ -1547,6 +1548,7 @@ function renderBase(){
     '</div>';
   html+='<div class="update-bar">'+
     '<button class="apply-btn big" id="updateBtn">↻ Ler a pasta</button>'+
+    (SNAP_MODE?'':'<button class="ubtn" id="baseRoboBtn" style="padding:10px 16px;font-size:15px" title="O robô baixa do Matriz os relatórios da base e o painel lê a pasta">🤖 Atualizar base completa</button>')+
     '<div class="folder-info">'+(folderLabel?('Pasta configurada: <b>'+escapeHtml(folderLabel)+'</b>'):'<span style="color:var(--f-amber)">Nenhuma pasta configurada ainda</span>')+' · <button class="linkbtn" id="changeFolder">'+(folderLabel?'Alterar pasta':'Selecionar pasta')+'</button>'+(SNAP_MODE?'':' · <button class="linkbtn" id="exportFilled">⬇ Exportar preenchido (compartilhar)</button>')+(importTs?'<div class="folder-note">'+importNote+'</div>':'')+'</div>'+
     '<input type="file" id="folderInp" webkitdirectory directory multiple style="display:none">'+
     '</div>';
@@ -1568,6 +1570,7 @@ function renderBase(){
   wrap.querySelectorAll('[data-rm]').forEach(el=>{ el.addEventListener('click',()=>{ delete FILES[el.dataset.rm]; computeStates(); renderNav(); renderBase(); }); });
   wrap.querySelectorAll('[data-clearslot]').forEach(el=>{ el.addEventListener('click',()=>{ delete FILES[el.dataset.clearslot]; computeStates(); renderNav(); renderBase(); }); });
   const ub=$('updateBtn'); if(ub) ub.addEventListener('click',updateFromFolder);
+  const rb=$('baseRoboBtn'); if(rb) rb.addEventListener('click',baseRbIniciar);
   const cf=$('changeFolder'); if(cf) cf.addEventListener('click',pickFolder);
   const ex=$('exportFilled'); if(ex) ex.addEventListener('click',exportFilled);
   const pb=$('pubDataBtn'); if(pb) pb.addEventListener('click',function(){ publishData(); });
@@ -3008,7 +3011,7 @@ async function publishData(so){
     else await gh('/git/refs',{method:'POST',body:{ref:'refs/heads/'+GH_DATA_BRANCH,sha:nc.sha}});
     PUB.manifest=man; if(so) return man; renderBase();
     pubDataStatus('&#10003; Dados publicados ('+nUp+' arquivo(s) enviado(s)'+(nSame?', '+nSame+' sem mudança':'')+(nPre?', '+nPre+' com dados prontos':'')+'). Avise o pessoal: é só dar F5 no painel (ou clicar em "Buscar dados novos").','var(--f-green)');
-    openNotify(man);
+    if(!KB_RB.pubAuto) openNotify(man);
   }catch(e){
     var m=e&&e.message||String(e);
     if(e&&e.status===401) m='token inválido ou expirado. Gere um novo e salve abaixo.';
@@ -9706,7 +9709,7 @@ async function nfRodar(dir){ var cx='<div style="margin-top:12px;padding-top:10p
 var KB_RB={rodando:false,timer:null};
 function kbRbCaixa(html,cor,botoes){ var m=$('kbRbModal'); if(!m){ m=document.createElement('div'); m.id='kbRbModal'; m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99998;display:flex;align-items:center;justify-content:center;padding:20px'; document.body.appendChild(m); }
   m.innerHTML='<div style="background:var(--surface);color:var(--ink);border:2px solid '+(cor||'var(--line)')+';border-radius:14px;width:min(94vw,560px);padding:22px 24px;box-shadow:0 14px 50px rgba(0,0,0,.5);font-size:15px;line-height:1.5">'
-    +'<div style="font-size:19px;font-weight:700;margin-bottom:10px">🤖 Robô do Kanban</div>'+html
+    +'<div style="font-size:19px;font-weight:700;margin-bottom:10px">🤖 '+(KB_RB.base?'Atualizar base completa':'Robô do Kanban')+'</div>'+html
     +'<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap">'+(botoes||[]).map(function(b,i){ return '<button class="'+(b.ok?'apply-btn':'ubtn')+'" data-kbrb="'+i+'" style="padding:9px 16px;font-size:15px">'+b.t+'</button>'; }).join('')+'</div></div>';
   m.style.display='flex'; (botoes||[]).forEach(function(b,i){ var e=m.querySelector('[data-kbrb="'+i+'"]'); if(e) e.onclick=b.f||kbRbFechar; }); }
 function kbRbFechar(){ var m=$('kbRbModal'); if(m) m.style.display='none'; if(KB_RB.timer){ clearInterval(KB_RB.timer); KB_RB.timer=null; } KB_RB.rodando=false; }
@@ -9715,6 +9718,7 @@ function kbRbBarra(passo,total){ var pc=Math.round(100*Math.max(0,Math.min(passo
 async function kbRbStatus(){ try{ var fh=await AUTO_DIR.getFileHandle('robo-status.json'); return JSON.parse(await (await fh.getFile()).text()); }catch(e){ return null; } }
 async function kbRbIniciar(){
   if(KB_RB.rodando){ toast('O robô já está rodando.'); return; }
+  KB_RB.base=false;
   if(!/Windows/i.test(navigator.userAgent)){ kbRbCaixa('O robô só roda em computador com Windows e o Matriz instalado.','var(--danger)',[{t:'Fechar'}]); return; }
   if(!window.showDirectoryPicker){ kbRbCaixa('Este navegador não lê pastas. Use o <b>Chrome</b> ou o Edge.','var(--danger)',[{t:'Fechar'}]); return; }
   if(!ghToken()||!cryptoOn()){ kbRbCaixa('<b>Este computador ainda não pode publicar</b>: falta a chave de gravação. Peça ao administrador para liberar.','var(--danger)',[{t:'Fechar'}]); return; }
@@ -9748,26 +9752,92 @@ function kbRbPronto(){
     +'<div style="font-size:13px;color:var(--muted);margin-top:10px">Na primeira vez o Chrome pergunta se pode <b>abrir o Robô Kanban</b>: marque <b>Sempre permitir</b> e clique em <b>Abrir</b>.</div>',
     null,[{t:'Cancelar'},{t:'OK, pode começar',ok:true,f:kbRbRodar}]); }
 async function kbRbVigia(){ try{ var j=JSON.parse(await (await (await AUTO_DIR.getFileHandle('robo-vigia.json')).getFile()).text()); var s=Math.round((Date.now()-j.at)/1000); KB_RB.diagV=s<60?'ligado (sinal há '+Math.max(0,s)+' s)':'sem sinal há '+s+' s'; return s<60; }catch(e){ KB_RB.diagV='não encontrado ('+(e&&e.name||e)+')'; return false; } }
-async function kbRbPedir(){ try{ var fh=await AUTO_DIR.getFileHandle('robo-pedido.json',{create:true}); var w=await fh.createWritable(); await w.write(JSON.stringify({at:Date.now()})); await w.close(); KB_RB.diagP='deixado'; return true; }catch(e){ KB_RB.diagP='não consegui gravar ('+(e&&e.name||e)+')'; return false; } }
+async function kbRbPedir(){ try{ var fh=await AUTO_DIR.getFileHandle('robo-pedido.json',{create:true}); var w=await fh.createWritable(); await w.write(JSON.stringify(KB_RB.base?{at:Date.now(),tipo:'base'}:{at:Date.now()})); await w.close(); KB_RB.diagP='deixado'; return true; }catch(e){ KB_RB.diagP='não consegui gravar ('+(e&&e.name||e)+')'; return false; } }
 function kbRbDiag(){ return '<div style="font-size:12px;color:var(--muted);margin-top:10px;border-top:1px solid var(--line);padding-top:6px">Pasta: <b>'+escapeHtml(AUTO_DIR&&AUTO_DIR.name||'?')+'</b> · vigia: '+escapeHtml(KB_RB.diagV||'…')+' · pedido: '+escapeHtml(KB_RB.diagP||'…')+'</div>'; }
 function kbRbRodar(semChamar){
   if(KB_RB.timer){ clearInterval(KB_RB.timer); KB_RB.timer=null; }
-  KB_RB.rodando=true; var t0=Date.now(), ult=null, avisouDemora=false;
-  kbRbCaixa('Chamando o robô…'+kbRbBarra(0,5)+'<div style="font-size:13px;color:var(--muted)">Se o Chrome perguntar no alto se pode <b>abrir o Robô Kanban</b>, marque <b>Sempre permitir</b> e clique em <b>Abrir</b>.</div><div id="kbRbDiag"></div>',null,[{t:'Fechar esta caixa',f:kbRbFechar}]);
+  KB_RB.rodando=true; var t0=Date.now(), ult=null, avisouDemora=false, ehBase=!!KB_RB.base;
+  kbRbCaixa('Chamando o robô…'+kbRbBarra(0,5)+(ehBase?'':'<div style="font-size:13px;color:var(--muted)">Se o Chrome perguntar no alto se pode <b>abrir o Robô Kanban</b>, marque <b>Sempre permitir</b> e clique em <b>Abrir</b>.</div>')+'<div id="kbRbDiag"></div>',null,[{t:'Fechar esta caixa',f:kbRbFechar}]);
   var chamarLink=function(){ try{ var a=document.createElement('a'); a.href='robokanban:atualizar'; a.style.display='none'; document.body.appendChild(a); a.click(); setTimeout(function(){ a.remove(); },1000); }catch(e){ try{ location.href='robokanban:atualizar'; }catch(_){} } };
   KB_RB.diagV=KB_RB.diagP='';
   // sempre deixa o bilhete para o vigia; se o vigia não deu sinal, chama também pelo link (o robô não roda duas vezes ao mesmo tempo)
-  if(!semChamar) Promise.all([kbRbPedir(),kbRbVigia()]).then(function(r){ if(!r[1]) chamarLink(); var d=$('kbRbDiag'); if(d) d.outerHTML=kbRbDiag().replace('<div ','<div id="kbRbDiag" '); });
+  if(!semChamar) Promise.all([kbRbPedir(),kbRbVigia()]).then(function(r){ if(!r[1]&&!ehBase) chamarLink(); var d=$('kbRbDiag'); if(d) d.outerHTML=kbRbDiag().replace('<div ','<div id="kbRbDiag" '); });
   KB_RB.timer=setInterval(async function(){ if(!KB_RB.rodando) return; var st=await kbRbStatus();
-    if(st&&st.at>=t0-3000&&st.painel){
+    if(st&&st.at>=t0-3000&&st.painel&&!!st.base===ehBase){
       if(ult&&ult.at===st.at) return; ult=st;
       if(st.erro){ clearInterval(KB_RB.timer); KB_RB.timer=null; KB_RB.rodando=false;
-        kbRbCaixa('<div style="color:var(--danger);font-weight:700;margin-bottom:6px">O robô parou.</div>'+escapeHtml(st.texto||'')+'<div style="font-size:13px;color:var(--muted);margin-top:10px">Nada foi apagado. Confira o Matriz (logado, maximizado, na tela inicial) e tente de novo. A foto da tela fica em robo-erro.png, na pasta do robô.</div>','var(--danger)',[{t:'Fechar'},{t:'Tentar de novo',ok:true,f:kbRbPronto}]); return; }
-      if(st.fim){ clearInterval(KB_RB.timer); KB_RB.timer=null; kbRbPublicar(); return; }
-      kbRbCaixa(escapeHtml(st.texto||'Trabalhando…')+kbRbBarra(st.passo||0,5)+'<div style="font-size:13px;color:var(--muted)">Não mexa no mouse nem no teclado.</div>',null,[{t:'Fechar esta caixa',f:kbRbFechar}]); return; }
-    if(!ult&&!avisouDemora&&Date.now()-t0>25000){ avisouDemora=true; clearInterval(KB_RB.timer); KB_RB.timer=null; KB_RB.rodando=false;
+        kbRbCaixa('<div style="color:var(--danger);font-weight:700;margin-bottom:6px">O robô parou.</div>'+escapeHtml(st.texto||'')+'<div style="font-size:13px;color:var(--muted);margin-top:10px">Nada foi apagado. Confira o Matriz (logado, maximizado, na tela inicial) e tente de novo. A foto da tela fica em robo-erro.png, na pasta do robô.</div>','var(--danger)',[{t:'Fechar'},{t:ehBase?'Continuar de onde parou':'Tentar de novo',ok:true,f:ehBase?baseRbPronto:kbRbPronto}]); return; }
+      if(st.fim){ clearInterval(KB_RB.timer); KB_RB.timer=null; if(ehBase) baseRbShopify(); else kbRbPublicar(); return; }
+      kbRbCaixa(escapeHtml(st.texto||'Trabalhando…')+kbRbBarra(st.passo||0,st.total||5)+'<div style="font-size:13px;color:var(--muted)">Não mexa no mouse nem no teclado.</div>',null,[{t:'Fechar esta caixa',f:kbRbFechar}]); return; }
+    if(!ult&&!avisouDemora&&Date.now()-t0>(ehBase?60000:25000)){ avisouDemora=true; clearInterval(KB_RB.timer); KB_RB.timer=null; KB_RB.rodando=false;
+      if(ehBase){ kbRbCaixa('<b>O robô não começou.</b> Confira se o Matriz está aberto na tela inicial e tente de novo.'+kbRbDiag(),'var(--danger)',[{t:'Fechar'},{t:'Tentar de novo',ok:true,f:baseRbPronto}]); return; }
       try{ localStorage.setItem('kbRbModo','atalho'); }catch(e){} kbRbUsarAtalho(true); return; }
-    if(Date.now()-t0>6*60000){ kbRbFechar(); kbRbCaixa('O robô não terminou em 6 minutos. Confira o Matriz e o robô e tente de novo.','var(--danger)',[{t:'Fechar'}]); } },1000); }
+    if(Date.now()-t0>(ehBase?45:6)*60000){ kbRbFechar(); kbRbCaixa('O robô não terminou em '+(ehBase?45:6)+' minutos. Confira o Matriz e o robô e tente de novo.','var(--danger)',[{t:'Fechar'}]); } },1000); }
+/* ===== Botão "Atualizar base completa" (Base de Dados): o robô baixa do Matriz os relatórios da base e os do Kanban (uns 11 minutos);
+   no fim o painel lê a pasta, junta por mês e publica; se a leitura der aviso, pergunta antes. Usa a pasta já configurada na Base. */
+async function baseRbIniciar(){
+  if(KB_RB.rodando){ toast('O robô já está rodando.'); return; }
+  KB_RB.base=true; var no=function(h){ kbRbCaixa(h,'var(--danger)',[{t:'Fechar'}]); };
+  if(!/Windows/i.test(navigator.userAgent)||!window.showDirectoryPicker) return no('O robô só roda em computador com Windows e o Matriz instalado, pelo <b>Chrome</b> ou Edge.');
+  if(!dirHandle){ try{ dirHandle=await idbGet('dir'); }catch(e){} }
+  if(!ghToken()||!cryptoOn()) return no('<b>Este computador ainda não pode publicar</b>: falta a chave de gravação. Peça ao administrador para liberar.');
+  if(!dirHandle) return no('Primeiro escolha a pasta da base: clique em <b>Selecionar pasta</b> e escolha <b>Painel Operacional</b>.');
+  var pm=''; try{ pm=await dirHandle.queryPermission({mode:'readwrite'}); if(pm!=='granted') pm=await dirHandle.requestPermission({mode:'readwrite'}); }catch(e){}
+  if(pm!=='granted') return no('O navegador não liberou a pasta. Clique de novo e escolha <b>Permitir</b>.');
+  var sub=null; try{ await dirHandle.getDirectoryHandle(PASTA_BASE); sub=await dirHandle.getDirectoryHandle(PASTA_NOVOS); }catch(e){}
+  if(!sub) return no('A pasta configurada (<b>'+escapeHtml(dirHandle.name)+'</b>) não tem as subpastas <b>'+PASTA_NOVOS+'</b> e <b>'+PASTA_BASE+'</b>. Clique em <b>Alterar pasta</b> e escolha <b>Painel Operacional</b>.');
+  AUTO_DIR=sub; var v=null; try{ v=JSON.parse(await (await (await sub.getFileHandle('robo-vigia.json')).getFile()).text()); }catch(e){}
+  if(!v) return no('Este computador ainda não tem o robô. Ele é instalado pelo Kanban, no botão <b>Atualizar Kanban</b>.');
+  if(!v.base) return no('O robô deste computador ainda é o antigo. Clique uma vez em <b>Atualizar Kanban</b>, no Kanban: ele se atualiza sozinho. Depois volte aqui.');
+  if(Date.now()-v.at>60000) return no('O robô não está ligado neste computador. Clique uma vez no atalho <b>Atualizar Kanban</b> da área de trabalho e depois volte aqui.');
+  baseRbPronto(); }
+var SHOP_ADM='https://admin.shopify.com/store/dash-uniformes/';
+// clicou em Exportar nesta rodada: só serve e-mail que chegar depois disso
+function baseRbExp(q){ (KB_RB.shExp=KB_RB.shExp||{})[q]=Date.now(); }
+function baseRbLink(u,t){ return '<a class="ubtn" href="'+u+'" onclick="baseRbExp(\''+(/orders$/.test(u)?'pedidos':'produtos')+'\')" target="_blank" rel="noopener" style="display:inline-block;padding:7px 12px;margin:4px 6px 0 0;text-decoration:none">'+t+'</a>'; }
+function baseRbPronto(){ KB_RB.base=true; if(!KB_RB.shDesde){ KB_RB.shDesde=Math.min(new Date().setHours(0,0,0,0),Date.now()-3*36e5); KB_RB.shExp={}; } // Shopify: o e-mail mais recente de hoje
+  kbRbCaixa('<b>1. Shopify (08 e 19)</b><br>Abra as duas telas e clique em <b>Exportar</b>. Só isso: o robô acha os e-mails, baixa e guarda os arquivos.<br>'+baseRbLink(SHOP_ADM+'orders','Exportar pedidos ↗')+baseRbLink(SHOP_ADM+'products','Exportar produtos ↗')
+    +'<div style="margin-top:14px"><b>2. Matriz</b><br>Deixe o Matriz logado, <b>maximizado</b>, na <b>tela inicial</b>. Depois de clicar em <b>OK, pode começar</b>, não mexa no mouse nem no teclado por uns <b>12 minutos</b>.</div>'
+    +'<div style="font-size:13px;color:var(--muted);margin-top:12px">O robô baixa 01, 02, 03, 05, 07, 09, 10, 11, 12, 14, 16, 18, 20, 21 e 22. DRE (13), tabela de facção (15) e a planilha 04 continuam sendo salvos à mão.<br>No fim, o painel lê a pasta e <b>publica os dados sozinho</b>. Se aparecer algum aviso na leitura, ele para e mostra antes.</div>',
+    null,[{t:'Cancelar'},{t:'OK, pode começar',ok:true,f:function(){ kbRbRodar(); }}]); }
+/* Shopify: a pessoa só exporta. O robô acha os e-mails na janela dele, abre os links no Chrome (onde o Shopify está logado), confere, guarda na pasta
+   e responde no robo-shopify.json. */
+async function baseRbShopify(){
+  if(KB_RB.timer){ clearInterval(KB_RB.timer); KB_RB.timer=null; }
+  var t0=Date.now(), ult='', cont=false, grava=async function(nm,o){ try{ var fh=await AUTO_DIR.getFileHandle(nm,{create:true}), w=await fh.createWritable(); await w.write(JSON.stringify(o)); await w.close(); }catch(e){} };
+  var seguir=function(sem){ if(cont) return; cont=true; if(KB_RB.timer){ clearInterval(KB_RB.timer); KB_RB.timer=null; } KB_RB.shSem=!!sem; KB_RB.shDesde=0; if(sem) grava('robo-shopify-parar.json',{at:Date.now()}); baseRbLer(); };
+  await grava('robo-pedido-shopify.json',{at:t0,desde:KB_RB.shDesde||t0-3*36e5,pedidos:(KB_RB.shExp||{}).pedidos||0,produtos:(KB_RB.shExp||{}).produtos||0});
+  var lin=function(n,x){ return '<div>'+(x&&x.ok?'<span style="color:var(--f-green)">✓</span> ':'⏳ ')+n+(x&&x.ok?' · baixado em '+escapeHtml(x.txt):x&&x.txt?' · '+escapeHtml(x.txt):'')+(x&&x.aviso?' <span style="color:var(--f-amber)">⚠ '+escapeHtml(x.aviso)+'</span>':'')+'</div>'; };
+  var ler=async function(){ var j=null; try{ j=JSON.parse(await (await (await AUTO_DIR.getFileHandle('robo-shopify.json')).getFile()).text()); if(j.at<t0-1000) j=null; }catch(e){} if(cont) return;
+    var p=j&&j.pedidos, q=j&&j.produtos, ok=!!(p&&q&&p.ok&&q.ok), av=(p&&p.aviso)||(q&&q.aviso); if(ok&&!av){ seguir(); return; }
+    var msg=ok?'Confira antes de seguir.':(j&&j.msg)||(Date.now()-t0>45000?'O robô não respondeu. Confira se ele está ligado neste computador.':'Chamando o robô…'), er=!!(j&&j.erro), h=er+'|'+msg+lin('Pedidos (08)',p)+lin('Produtos (19)',q);
+    if(h===ult) return; ult=h;
+    kbRbCaixa('<div style="color:var(--f-green);font-weight:700;margin-bottom:8px">✓ O Matriz terminou.</div>Agora é o Shopify. O robô está pegando os arquivos pelos e-mails: <b>não mexa no mouse nem no teclado</b> enquanto ele baixa.'+kbRbBarra(16.2,17)
+      +'<div style="margin-top:8px;font-weight:600'+(er?';color:var(--danger)':'')+'">'+escapeHtml(msg)+'</div><div style="margin-top:8px">'+lin('Pedidos (08)',p)+lin('Produtos (19)',q)+'</div>'
+      +'<div style="margin-top:10px;font-size:13px;color:var(--muted)">Esqueceu de exportar? Ainda dá tempo:</div>'+baseRbLink(SHOP_ADM+'orders','Exportar pedidos ↗')+baseRbLink(SHOP_ADM+'products','Exportar produtos ↗'),
+      er?'var(--danger)':null,(er?[{t:'Tentar de novo',f:function(){ if(KB_RB.timer){ clearInterval(KB_RB.timer); KB_RB.timer=null; } cont=true; baseRbShopify(); }}]:[]).concat([{t:ok?'Seguir assim mesmo':'Seguir sem o Shopify',f:function(){ seguir(!ok); }}])); };
+  await ler(); if(!cont) KB_RB.timer=setInterval(ler,1500); }
+async function baseRbLer(){
+  kbRbCaixa('Os relatórios estão salvos. Agora estou lendo a pasta e juntando por mês…'+kbRbBarra(16.5,17),null,[]);
+  var m=$('kbRbModal'), t0=Date.now(), er=''; KB_RB.lendoBase=true; KB_RB.resumo='';
+  try{ if(APPMODE!=='base') openModule('base'); if(m) m.style.display='none'; await readDirHandle(dirHandle); }catch(e){ er=(e&&e.message)||String(e); }
+  KB_RB.lendoBase=false; KB_RB.rodando=false; if(!er&&importTs<t0) er='a pasta não foi lida.';
+  if(er){ kbRbCaixa('<div style="color:var(--danger);font-weight:700;margin-bottom:6px">Os relatórios foram baixados, mas não consegui ler a pasta.</div>'+escapeHtml(er)+'<br><br>Clique em <b>Ler a pasta</b>.','var(--danger)',[{t:'Fechar'}]); return; }
+  if(!/⚠/.test(KB_RB.resumo)) return baseRbPublicar(); // sem aviso: publica sozinho; com aviso, a pessoa decide
+  kbRbCaixa('<div style="color:var(--f-amber);font-size:18px;font-weight:700;margin-bottom:8px">Base lida, com avisos. Confira antes de publicar.</div>'
+    +baseRbResumo()+'<div style="margin-top:10px">Ainda não publiquei. A equipe continua vendo os dados anteriores.</div>','var(--f-amber)',
+    [{t:'Conferir antes'},{t:'☁ Publicar dados',ok:true,f:function(){ baseRbPublicar(); }}]); }
+function baseRbResumo(){ return '<div style="max-height:220px;overflow:auto;font-size:13px;color:var(--muted)">'+KB_RB.resumo+'</div>'+(KB_RB.shSem?'<div style="margin-top:10px;color:var(--f-amber)">Os arquivos do Shopify (08 e 19) não foram atualizados nesta rodada.</div>':''); }
+async function baseRbPublicar(){
+  var txt=function(){ var s=$('pubDataStatus'); return s?s.innerText.trim():''; }, ult='', cx=function(){ var t=txt(); if(t&&t===ult) return; ult=t;
+    kbRbCaixa('<div style="color:var(--f-green);font-weight:700;margin-bottom:8px">✓ Pasta lida.</div>Agora estou publicando os dados para a equipe. Não feche esta aba.'+kbRbBarra(16.8,17)+'<div style="font-size:13px;color:var(--muted)">'+escapeHtml(t)+'</div>',null,[]); };
+  var ok=false, er='', iv; KB_RB.rodando=true; KB_RB.pubAuto=true; pubDataStatus(''); cx(); iv=setInterval(cx,700);
+  try{ for(var n=0;n<2&&!ok;n++){ var antes=PUB.manifest; await publishData(); ok=!!PUB.manifest&&PUB.manifest!==antes&&PUB.manifest.by===((current&&current.name)||currentUserKey)&&/Dados publicados/.test(txt()); er=ok?'':txt(); if(!/ao mesmo tempo/.test(er)) break; } }
+  catch(e){ er=(e&&e.message)||String(e); }
+  finally{ clearInterval(iv); KB_RB.pubAuto=false; KB_RB.rodando=false; }
+  if(!ok){ kbRbCaixa('<div style="color:var(--danger);font-weight:700;margin-bottom:6px">Baixei e li tudo, mas não consegui publicar.</div>'+escapeHtml(er||'Motivo não informado.')+'<br><br>A equipe continua vendo os dados anteriores.','var(--danger)',[{t:'Fechar'},{t:'Tentar de novo',ok:true,f:function(){ baseRbPublicar(); }}]); return; }
+  var man=PUB.manifest; kbRbCaixa('<div style="color:var(--f-green);font-size:18px;font-weight:700;margin-bottom:8px">✓ Pronto! A base está atualizada e publicada ('+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+').</div>'+baseRbResumo()
+    +'<div style="margin-top:10px;font-size:13px;color:var(--muted)">Quem está com o painel aberto precisa apertar F5.</div>','var(--f-green)',[{t:'✉ Avisar o pessoal',f:function(){ kbRbFechar(); openNotify(man); }},{t:'OK',ok:true}]); }
 async function kbRbPublicar(){
   kbRbCaixa('Os 3 relatórios estão salvos. Agora estou atualizando o Kanban para todos… <b>quase lá!</b>'+kbRbBarra(4.5,5),null,[]);
   try{ openModule('expedicao'); if(EXP_ABA!=='kanban') expAbrir('kanban'); }catch(e){}
