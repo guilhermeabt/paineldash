@@ -7,7 +7,8 @@
 # Instalação: baixe pelo botão "🤖 Robô do Kanban" no Kanban do painel (instalar-robo-kanban.cmd), que baixa este arquivo e roda -Instalar.
 # Em cada computador: -Mapear uma vez (você aponta com o mouse onde ficam os botões; fica salvo em pontos.json).
 # Atualiza sozinho: a cada execução confere no site se há versão nova deste arquivo.
-param([switch]$SemPerguntar, [switch]$Mapear, [switch]$Instalar, [switch]$JaAtualizado, [switch]$DoPainel, [switch]$Vigia, [switch]$Postal, [switch]$Faturamento)   # -DoPainel: chamado pelo botão do painel (link robokanban:)
+param([switch]$SemPerguntar, [switch]$Mapear, [switch]$Instalar, [switch]$JaAtualizado, [switch]$DoPainel, [switch]$Vigia, [switch]$Postal, [switch]$Faturamento, [switch]$MapearFaturamento)   # -DoPainel: chamado pelo botão do painel (link robokanban:)
+if ($MapearFaturamento) { $Mapear = $true }   # só os 2 pontos do Faturamento (usuário do Matriz com menu diferente)
 $URL_ROBO = 'https://painel.dashuniformes.com.br/robo/robo-kanban.ps1'
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -229,10 +230,10 @@ if (-not $JaAtualizado -and -not $Mapear) {
       $ar = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-JaAtualizado'); if ($SemPerguntar) { $ar += '-SemPerguntar' }; if ($DoPainel) { $ar += '-DoPainel' }
       Start-Process "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $ar -WindowStyle Minimized; exit 0 } }
   catch { Log ('sem atualização pelo site: ' + $_.Exception.Message) } }
-# atalho para o login do Portal Postal (uma vez por computador): aparece na área de trabalho enquanto o login não foi feito aqui
+# atalho para o login do Portal Postal (uma vez por computador): aparece na área de trabalho enquanto as etiquetas não foram baixadas aqui
 function AtalhoPostal($arq, $desk) {
   try { $lk = Join-Path $desk 'Robô Kanban - login Portal Postal.lnk'
-    if (Test-Path (Join-Path $env:USERPROFILE 'RoboKanban-navegador')) { return }
+    if ((Test-Path (Join-Path $env:USERPROFILE 'RoboKanban-navegador')) -and (Test-Path (Join-Path $PASTA 'etiquetas_impressas.csv'))) { return }   # já baixou alguma vez aqui: o login funcionou
     if (Test-Path $lk) { return }
     $ws = New-Object -ComObject WScript.Shell; $l = $ws.CreateShortcut($lk); $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     $l.TargetPath = $ps; $l.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File `"$arq`" -Postal"; $l.WorkingDirectory = Split-Path $arq -Parent; $l.IconLocation = "$ps,0"; $l.Save() } catch { Log ('atalho do Portal Postal: ' + $_.Exception.Message) } }
@@ -267,10 +268,14 @@ $PT = @{
 # posições mapeadas neste computador (-Mapear) valem mais que as do computador do Guilherme
 if (Test-Path $PONTOS) { $pj = Get-Content $PONTOS -Raw -Encoding UTF8 | ConvertFrom-Json
   if (-not $Mapear -and (-not $pj.menuModulos -or -not $pj.opcoesAux)) { Falha 'O mapeamento deste computador é antigo (agora o robô também baixa o 03 – Pronta entrega). Clique no atalho "Robô Kanban - mapear" e faça os 10 pontos de novo.' }
-  foreach ($k in @($PT.Keys)) { if ($pj.$k) { $PT[$k] = @([int]($TELA.X + $pj.$k[0] * $TELA.Width), [int]($TELA.Y + $pj.$k[1] * $TELA.Height)) } } }
+  foreach ($k in @($PT.Keys) + 'fatModulo', 'fatConsulta') { if ($pj.$k) { $PT[$k] = @([int]($TELA.X + $pj.$k[0] * $TELA.Width), [int]($TELA.Y + $pj.$k[1] * $TELA.Height)) } } }
 # sem mapeamento neste computador: os pontos da janela de filtro (pronta entrega) não têm como ser adivinhados
 if (-not $Mapear -and -not (Test-Path $PONTOS)) { Falha 'Este computador ainda não foi mapeado. Clique no atalho "Robô Kanban - mapear" (10 pontos) e depois rode de novo.' }
 
+# grava os pontos novos sem perder os que já estavam salvos (os 10 do Kanban e os 2 do Faturamento são mapeados em separado)
+function SalvarPontos($res) {
+  if (Test-Path $PONTOS) { $ant = Get-Content $PONTOS -Raw -Encoding UTF8 | ConvertFrom-Json; foreach ($q in $ant.PSObject.Properties) { if (-not $res.ContainsKey($q.Name)) { $res[$q.Name] = $q.Value } } }
+  $res | ConvertTo-Json | Set-Content $PONTOS -Encoding UTF8 }
 if ($Mapear) {
   $passos = @(
     @('listaConsultas', 'Na TELA INICIAL do Matriz, aponte o 2º ícone da coluna da esquerda (o que abre "Selecione o Registro").'),
@@ -284,6 +289,9 @@ if ($Mapear) {
     @('aprovacao',      'Abra a Consulta de Pedidos Digitados. Aponte a lista "Aprovação do Pedido" (a caixinha).'),
     @('opcoesAux',      'Aponte a SETINHA ao lado do ícone de lista, no alto à direita ("Opções Auxiliares da Tela"). Depois feche a tela de pedidos.')
   )
+  if ($MapearFaturamento) { $passos = @(
+    @('fatModulo',   'Na TELA INICIAL do Matriz, clique no 3º ÍCONE da coluna da esquerda (o que mostra os módulos). Aponte o módulo FATURAMENTO.'),
+    @('fatConsulta', 'Clique em Faturamento. Aponte "Consulta de Faturamentos" (só aponte, não precisa abrir).')) }
   # a janela preta do PowerShell sai da frente (cobria o Matriz)
   try { Add-Type -Name CW -Namespace RKc -MemberDefinition '[DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();'; [void][RK]::ShowWindow([RKc.CW]::GetConsoleWindow(), 6) } catch {}
   # tamanho proporcional à escala da tela (em telas de alta resolução a caixinha ficava minúscula e cortava o texto)
@@ -300,7 +308,7 @@ if ($Mapear) {
       if ([RK]::GetAsyncKeyState(0x77) -band 0x8000) { $c = [System.Windows.Forms.Cursor]::Position
         $res[$passos[$i][0]] = @([math]::Round(($c.X - $TELA.X) / $TELA.Width, 4), [math]::Round(($c.Y - $TELA.Y) / $TELA.Height, 4))
         while ([RK]::GetAsyncKeyState(0x77) -band 0x8000) { Start-Sleep -Milliseconds 40 }; break } } }
-  $f.Close(); $res | ConvertTo-Json | Set-Content $PONTOS -Encoding UTF8
+  $f.Close(); SalvarPontos $res
   [System.Windows.Forms.MessageBox]::Show("Pronto! As posições deste computador foram salvas.`n`nAgora deixe o Matriz na tela inicial e clique no atalho Atualizar Kanban para testar.", 'Robô Kanban', 'OK', 'Information') | Out-Null
   exit 0 }
 
@@ -400,20 +408,30 @@ function Botoes($jan, [switch]$Itens) {
   @([RK]::Filhos($jan) | Where-Object { [RK]::IsWindowVisible($_) -and [RK]::Classe($_) -eq 'TPanel' } | ForEach-Object {
       $r = New-Object RK+RECT; [void][RK]::GetWindowRect($_, [ref]$r); $l = $r.R - $r.L; $a = $r.B - $r.T
       if ($a -ge 60 -and $l -le $a * 1.3) { $p = $l / $a; if (($Itens -and $p -gt 1.2 -and $p -lt 1.236) -or (-not $Itens -and $p -ge 1.236 -and $p -lt 1.27)) { [pscustomobject]@{ X = [int](($r.L + $r.R) / 2); Y = [int](($r.T + $r.B) / 2) } } } } | Sort-Object X, Y) }
+# atalho para mapear o Faturamento: só aparece no computador em que o menu do Matriz é diferente
+function AtalhoFaturamento($arq, $desk) {
+  try { $lk = Join-Path $desk 'Robô Kanban - mapear faturamento.lnk'; if (Test-Path $lk) { return }
+    $ws = New-Object -ComObject WScript.Shell; $l = $ws.CreateShortcut($lk); $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $l.TargetPath = $ps; $l.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File `"$arq`" -MapearFaturamento"; $l.WorkingDirectory = Split-Path $arq -Parent; $l.IconLocation = "$ps,0"; $l.Save() } catch { Log ('atalho do faturamento: ' + $_.Exception.Message) } }
+function PedirMapa($porque) { Log "faturamento: $porque"; AtalhoFaturamento $PSCommandPath ([Environment]::GetFolderPath('Desktop'))
+  Falha 'o menu do Matriz deste usuário é diferente. Clique no atalho "Robô Kanban - mapear faturamento", na área de trabalho, aponte os 2 botões e rode de novo.' }
 function AbrirFaturamento {
   for ($n = 0; $n -lt 20 -and -not ($x = AcharInicio); $n++) { Start-Sleep -Milliseconds 500 }; if (-not $x) { Falha 'não achei a tela inicial do Matriz.' }
   for ($t = 1; $t -le 3; $t++) {
     Frente $x; $m = Botoes $x.Key
     if (-not $m.Count) { Clique $PT.menuModulos; Start-Sleep -Milliseconds 1500; $m = Botoes $x.Key }
-    if (-not $m.Count) { continue }
-    if ($m.Count -ne 14) { Falha "o menu do Matriz está diferente ($($m.Count) módulos em vez de 14)." }
-    Clique @($m[8].X, $m[8].Y); Start-Sleep -Milliseconds 1500; $i = Botoes $x.Key -Itens     # 9º módulo: Faturamento
-    if ($i.Count -ne 21) { Log "menu Faturamento: $($i.Count) itens (tentativa $t)"; continue }
-    Clique @($i[5].X, $i[5].Y)                                                                  # 6º item: Consulta de Faturamentos
+    if ($PT.fatModulo -and $PT.fatConsulta) { Clique $PT.fatModulo; Start-Sleep -Milliseconds 1500; Clique $PT.fatConsulta }   # mapeado neste computador
+    else {
+      if (-not $m.Count) { continue }
+      if ($m.Count -ne 14) { PedirMapa "$($m.Count) módulos em vez de 14" }
+      Clique @($m[8].X, $m[8].Y); Start-Sleep -Milliseconds 1500; $i = Botoes $x.Key -Itens     # 9º módulo: Faturamento
+      if ($i.Count -ne 21) { Log "menu Faturamento: $($i.Count) itens (tentativa $t)"; $itens = $i.Count; continue }
+      Clique @($i[5].X, $i[5].Y) }                                                                # 6º item: Consulta de Faturamentos
     for ($k = 0; $k -lt 50; $k++) { Start-Sleep -Milliseconds 400; $j = Janela '^\d{5} - '; if ($j) { break } }
     if ($j -and $j.Value -match '^11007 - ') { return $j }
-    if ($j) { [void][RK]::PostMessage($j.Key, 0x0010, 0, 0); Falha "abriu a tela '$($j.Value)' no lugar da 11007 (já fechei)." } }
-  Falha 'não consegui abrir a tela 11007 – Consulta de Faturamentos.' }
+    if ($j) { [void][RK]::PostMessage($j.Key, 0x0010, 0, 0); AtalhoFaturamento $PSCommandPath ([Environment]::GetFolderPath('Desktop')); Falha "abriu a tela '$($j.Value)' no lugar da 11007 (já fechei). Mapeie pelo atalho 'Robô Kanban - mapear faturamento'." } }
+  if ($PT.fatModulo) { AtalhoFaturamento $PSCommandPath ([Environment]::GetFolderPath('Desktop')); Falha 'não consegui abrir a tela 11007 com os 2 pontos mapeados. Confira se este usuário tem acesso à Consulta de Faturamentos e mapeie de novo pelo atalho "Robô Kanban - mapear faturamento".' }
+  PedirMapa "não achei a Consulta de Faturamentos no menu (itens: $itens)" }
 # filtro Empresa (jeito do Guilherme): cursor no campo vazio + Enter abre a lista; marca a 3 (DASH UNIFORMES ECOMMERCE) e a 1 (MOD AMONT LTDA) + Enter
 function DuasEmpresas($t) { ($t -replace '\s*,\s*', ',') -in "'DASH UNIFORMES ECOMMERCE','MOD AMONT LTDA'", "'MOD AMONT LTDA','DASH UNIFORMES ECOMMERCE'" }
 # quantas linhas a lista mostra: olha se há uma caixinha desenhada (borda escura) em cada linha
