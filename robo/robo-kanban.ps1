@@ -7,7 +7,7 @@
 # Instalação: baixe pelo botão "🤖 Robô do Kanban" no Kanban do painel (instalar-robo-kanban.cmd), que baixa este arquivo e roda -Instalar.
 # Em cada computador: -Mapear uma vez (você aponta com o mouse onde ficam os botões; fica salvo em pontos.json).
 # Atualiza sozinho: a cada execução confere no site se há versão nova deste arquivo.
-param([switch]$SemPerguntar, [switch]$Mapear, [switch]$Instalar, [switch]$JaAtualizado, [switch]$DoPainel, [switch]$Vigia, [switch]$Postal)   # -DoPainel: chamado pelo botão do painel (link robokanban:)
+param([switch]$SemPerguntar, [switch]$Mapear, [switch]$Instalar, [switch]$JaAtualizado, [switch]$DoPainel, [switch]$Vigia, [switch]$Postal, [switch]$Faturamento)   # -DoPainel: chamado pelo botão do painel (link robokanban:)
 $URL_ROBO = 'https://painel.dashuniformes.com.br/robo/robo-kanban.ps1'
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -237,10 +237,13 @@ function AtalhoPostal($arq, $desk) {
     $ws = New-Object -ComObject WScript.Shell; $l = $ws.CreateShortcut($lk); $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     $l.TargetPath = $ps; $l.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File `"$arq`" -Postal"; $l.WorkingDirectory = Split-Path $arq -Parent; $l.IconLocation = "$ps,0"; $l.Save() } catch { Log ('atalho do Portal Postal: ' + $_.Exception.Message) } }
 function Aviso($texto, $icone) { [System.Windows.Forms.MessageBox]::Show($texto, 'Robô Kanban', 'OK', $icone, 'Button1', 'DefaultDesktopOnly') | Out-Null }   # DefaultDesktopOnly = na frente de tudo
+function Foto { try { $b = New-Object System.Drawing.Bitmap $TELA.Width, $TELA.Height; $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($TELA.X, $TELA.Y, 0, 0, $b.Size)
+    $b.Save((Join-Path $PSScriptRoot 'robo-erro.png')); $g.Dispose(); $b.Dispose(); return $true } catch { return $false } }
+$script:SUAVE = $false   # ligado nas etapas extras: a falha volta para a etapa, que avisa e segue
 function Falha($t) {
+  if ($script:SUAVE) { throw $t }
   Log "PAROU: $t"; Status 0 $t -Erro
-  try { $b = New-Object System.Drawing.Bitmap $TELA.Width, $TELA.Height; $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($TELA.X, $TELA.Y, 0, 0, $b.Size)
-        $b.Save((Join-Path $PSScriptRoot 'robo-erro.png')); $g.Dispose(); $b.Dispose(); $t += "`n`n(foto da tela salva em robo-erro.png, na pasta do robô)" } catch {}
+  if (Foto) { $t += "`n`n(foto da tela salva em robo-erro.png, na pasta do robô)" }
   if (-not $DoPainel) { Aviso "O robô parou:`n`n$t`n`nNada foi apagado. Confira o Matriz e rode de novo." 'Warning' }   # pelo painel, o aviso aparece lá
   exit 1 }
 
@@ -352,7 +355,7 @@ if ($av0) { Falha "o Matriz está com uma janela '$($av0.Value)' aberta (às vez
 if (-not $SemPerguntar) {   # aviso na frente de tudo por 3 s (sem pergunta: uma pergunta escondida atrás das janelas travava o robô)
   $av = New-Object System.Windows.Forms.Form; $av.TopMost = $true; $av.FormBorderStyle = 'None'; $av.StartPosition = 'CenterScreen'; $av.Width = 620; $av.Height = 120; $av.BackColor = 'DarkGreen'; $av.ShowInTaskbar = $false
   $al = New-Object System.Windows.Forms.Label; $al.Dock = 'Fill'; $al.ForeColor = 'White'; $al.TextAlign = 'MiddleCenter'; $al.Font = New-Object System.Drawing.Font('Segoe UI', 14)
-  $al.Text = "🤖 Robô do Kanban começando…`nNão mexa no mouse nem no teclado por 1 minuto."; $av.Controls.Add($al); $av.Show()
+  $al.Text = "🤖 Robô do Kanban começando…`nNão mexa no mouse nem no teclado por 2 minutos."; $av.Controls.Add($al); $av.Show()
   for ($n = 0; $n -lt 30; $n++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }; $av.Close() }
 
 function Exportar($nomeArq) {
@@ -378,6 +381,120 @@ function Exportar($nomeArq) {
   if (Janela '^Informa') { Falha "não consegui fechar o aviso de arquivo gerado do $nomeArq (clique em OK e rode de novo)." }
   if (-not (Test-Path $alvo) -or (Get-Item $alvo).LastWriteTime -le $antes) { Falha "o arquivo $nomeArq não foi gravado." }
   Log ("✓ $nomeArq salvo (" + [math]::Round((Get-Item $alvo).Length / 1KB) + ' KB)') }
+
+# controles das janelas do Matriz
+function Controle($pai, $classe, $texto) { [RK]::Filhos($pai) | Where-Object { [RK]::IsWindowVisible($_) -and [RK]::Classe($_) -eq $classe -and ($null -eq $texto -or [RK]::Texto($_) -eq $texto) } }
+function Apertar($pai, $classe, $texto) { $b = Controle $pai $classe $texto | Select-Object -First 1
+  if (-not $b) { Falha "não achei o botão '$texto' na janela de filtro." }; [void][RK]::PostMessage($b, 0x00F5, 0, 0); Start-Sleep -Milliseconds 700 }   # BM_CLICK
+# escolhe um item de uma lista do Matriz com o teclado de verdade (só assim o Matriz percebe a troca): deixa o anterior marcado, abre, desce 1 e Enter
+function EscolherNaLista($cb, $item) { $i = [RK]::Achar($cb, $item)
+  [void][RK]::SendMessage($cb, 0x014E, [IntPtr]($i - 1), [IntPtr]::Zero)   # CB_SETCURSEL
+  [RK]::ClicarNo($cb); Start-Sleep -Milliseconds 500; Teclas '{DOWN}'; Teclas '{ENTER}'; Start-Sleep -Milliseconds 500
+  if ([RK]::Num($cb, 0x0147, 0) -ne $i) { Falha "não consegui escolher '$item' na janela de filtro." } }
+# 09 — faturamento (11007 – Consulta de Faturamentos): do dia 1º do mês atual até hoje. O painel usa para achar a NF de cada pedido.
+# Etapa extra: se falhar, só avisa (o 01, o 02 e o 03 já estão salvos).
+$ARQ_FAT = 'robo_faturamento.txt'
+function Valor($h) { $s = New-Object Text.StringBuilder 300; [void][RK]::SendMessage($h, 0x000D, [IntPtr]290, $s); $s.ToString() }   # WM_GETTEXT
+# botões da tela inicial: não têm nome, mas têm tamanho e ordem fixos (coluna por coluna). Módulos: 100x80; itens do módulo: 110x90
+function Botoes($jan, [switch]$Itens) {
+  @([RK]::Filhos($jan) | Where-Object { [RK]::IsWindowVisible($_) -and [RK]::Classe($_) -eq 'TPanel' } | ForEach-Object {
+      $r = New-Object RK+RECT; [void][RK]::GetWindowRect($_, [ref]$r); $l = $r.R - $r.L; $a = $r.B - $r.T
+      if ($a -ge 60 -and $l -le $a * 1.3) { $p = $l / $a; if (($Itens -and $p -gt 1.2 -and $p -lt 1.236) -or (-not $Itens -and $p -ge 1.236 -and $p -lt 1.27)) { [pscustomobject]@{ X = [int](($r.L + $r.R) / 2); Y = [int](($r.T + $r.B) / 2) } } } } | Sort-Object X, Y) }
+function AbrirFaturamento {
+  for ($n = 0; $n -lt 20 -and -not ($x = AcharInicio); $n++) { Start-Sleep -Milliseconds 500 }; if (-not $x) { Falha 'não achei a tela inicial do Matriz.' }
+  for ($t = 1; $t -le 3; $t++) {
+    Frente $x; $m = Botoes $x.Key
+    if (-not $m.Count) { Clique $PT.menuModulos; Start-Sleep -Milliseconds 1500; $m = Botoes $x.Key }
+    if (-not $m.Count) { continue }
+    if ($m.Count -ne 14) { Falha "o menu do Matriz está diferente ($($m.Count) módulos em vez de 14)." }
+    Clique @($m[8].X, $m[8].Y); Start-Sleep -Milliseconds 1500; $i = Botoes $x.Key -Itens     # 9º módulo: Faturamento
+    if ($i.Count -ne 21) { Log "menu Faturamento: $($i.Count) itens (tentativa $t)"; continue }
+    Clique @($i[5].X, $i[5].Y)                                                                  # 6º item: Consulta de Faturamentos
+    for ($k = 0; $k -lt 50; $k++) { Start-Sleep -Milliseconds 400; $j = Janela '^\d{5} - '; if ($j) { break } }
+    if ($j -and $j.Value -match '^11007 - ') { return $j }
+    if ($j) { [void][RK]::PostMessage($j.Key, 0x0010, 0, 0); Falha "abriu a tela '$($j.Value)' no lugar da 11007 (já fechei)." } }
+  Falha 'não consegui abrir a tela 11007 – Consulta de Faturamentos.' }
+# filtro Empresa (jeito do Guilherme): cursor no campo vazio + Enter abre a lista; marca a 3 (DASH UNIFORMES ECOMMERCE) e a 1 (MOD AMONT LTDA) + Enter
+function DuasEmpresas($t) { ($t -replace '\s*,\s*', ',') -in "'DASH UNIFORMES ECOMMERCE','MOD AMONT LTDA'", "'MOD AMONT LTDA','DASH UNIFORMES ECOMMERCE'" }
+# quantas linhas a lista mostra: olha se há uma caixinha desenhada (borda escura) em cada linha
+function LinhasDaLista($r, $e) { $n = 0; $l = [int](24 * $e)
+  $b = New-Object System.Drawing.Bitmap $l, $l; $g = [System.Drawing.Graphics]::FromImage($b)
+  foreach ($y in 46, 75, 103, 132, 161, 189) { $g.CopyFromScreen([int]($r.L + 54 * $e - $l / 2), [int]($r.T + $y * $e - $l / 2), 0, 0, $b.Size); $esc = 0
+    for ($i = 0; $i -lt $l; $i++) { for ($k = 0; $k -lt $l; $k++) { if ($b.GetPixel($i, $k).GetBrightness() -lt 0.35) { $esc++ } } }
+    if ($esc -ge 36 * $e) { $n++ } }
+  $g.Dispose(); $b.Dispose(); return $n }
+function EscolherEmpresas($j) {
+  $ck = Controle $j.Key 'TCheckBox' 'Empresa' | Select-Object -First 1; if (-not $ck) { Falha 'não achei o filtro Empresa na tela 11007.' }
+  $a = New-Object RK+RECT; [void][RK]::GetWindowRect($ck, [ref]$a); $cp = $null; $menor = 99999
+  foreach ($h in @(Controle $j.Key 'TZEditBeleza' $null)) { $r = New-Object RK+RECT; [void][RK]::GetWindowRect($h, [ref]$r); $d = $r.T - $a.T; if ([math]::Abs($r.L - $a.L) -lt 12 -and $d -gt 0 -and $d -lt $menor) { $menor = $d; $cp = $h } }
+  if (-not $cp) { Falha 'não achei o campo Empresa na tela 11007.' }
+  if (-not (DuasEmpresas (Valor $cp))) {
+    if ([RK]::Num($ck, 0x00F0, 0) -ne 1) { [void][RK]::PostMessage($ck, 0x00F5, 0, 0); Start-Sleep -Milliseconds 500 }
+    # o campo precisa estar vazio: com a MOD AMONT já escrita, a lista abre sem a empresa 3
+    if (Valor $cp) { [RK]::ClicarNo($cp); Start-Sleep -Milliseconds 400; Teclas '^a'; Teclas '{DEL}'; if (Valor $cp) { Teclas '{BACKSPACE}' } }
+    if (Valor $cp) { foreach ($v in 1, 2) { [void][RK]::PostMessage($ck, 0x00F5, 0, 0); Start-Sleep -Milliseconds 500 } }   # desmarca e marca a caixinha
+    Log "empresa: campo limpo=[$(Valor $cp)] caixinha=$([RK]::Num($ck, 0x00F0, 0))"
+    if (Valor $cp) { Falha "não consegui limpar o campo Empresa (ficou: $(Valor $cp))." }
+    [RK]::ClicarNo($cp); Start-Sleep -Milliseconds 800; Teclas '{ENTER}'
+    $s = Esperar '^Selecione o Registro' 15 'a lista de empresas (Selecione o Registro)'; Start-Sleep -Milliseconds 800
+    Frente $s -SemMax; Start-Sleep -Milliseconds 600   # às vezes ela abre atrás da tela 11007
+    $g = [RK]::Filhos($s.Key) | Where-Object { [RK]::IsWindowVisible($_) -and [RK]::Classe($_) -match 'Grid' } | Select-Object -First 1
+    if (-not $g) { Falha 'não achei a lista dentro da janela de empresas.' }
+    $r = New-Object RK+RECT; [void][RK]::GetWindowRect($g, [ref]$r); $e = ($r.R - $r.L) / 1920; $nl = LinhasDaLista $r $e; Log "lista de empresas: $nl linhas"
+    if ($nl -ne 4) { Falha "a lista de empresas veio com $nl linhas em vez de 4." }
+    foreach ($y in 46, 132) { Clique @([int]($r.L + 54 * $e), [int]($r.T + $y * $e)); Start-Sleep -Milliseconds 700 }   # 1ª linha: código 3; 4ª linha: código 1
+    Teclas '{ENTER}'; for ($k = 0; $k -lt 15 -and (Janela '^Selecione o Registro'); $k++) { Start-Sleep -Milliseconds 300 }
+    if (Janela '^Selecione o Registro') { Falha 'a lista de empresas não fechou depois do Enter.' }
+    Frente $j; Log "empresas: $(Valor $cp)" }
+  if (-not (DuasEmpresas (Valor $cp))) { Falha "não consegui marcar as duas empresas (ficou: $(Valor $cp))." }
+  if ([RK]::Num($ck, 0x00F0, 0) -ne 1) { [void][RK]::PostMessage($ck, 0x00F5, 0, 0); Start-Sleep -Milliseconds 400; if ([RK]::Num($ck, 0x00F0, 0) -ne 1 -or -not (DuasEmpresas (Valor $cp))) { Falha 'não consegui ligar o filtro Empresa.' } }
+  return $cp }
+function BaixarFaturamento {
+  $ini = (Get-Date -Day 1).ToString('dd/MM/yyyy'); $fim = (Get-Date).ToString('dd/MM/yyyy')
+  $j = AbrirFaturamento; Frente $j; Start-Sleep -Seconds 1; $w = $j.Key
+  $datas = @(Controle $w 'TEdit_Calendario' $null)
+  if ($datas.Count -ne 2) { Teclas '%f'; Start-Sleep -Milliseconds 800; $datas = @(Controle $w 'TEdit_Calendario' $null) }   # Alt+F: aba "Filtros para Pesquisa"
+  if ($datas.Count -ne 2) { Falha 'não achei as datas de emissão na tela 11007.' }
+  # a ordem importa (Guilherme, 24/12/2026): data, empresa, consumíveis, CFOPs, devolvidas e só então pesquisar
+  $marcar = { param($so) foreach ($c in @(Controle $w 'TCheckBox' $null)) { $tx = [RK]::Texto($c); if ($tx -match '^Empresa' -or ($so -and $tx -notmatch $so)) { continue }
+      $quer = [int]($tx -match '^(Emiss|Notas Fiscais de Venda|Consum)'); if ([RK]::Num($c, 0x00F0, 0) -ne $quer) { Log "filtro '$tx': mudei para $quer"; [void][RK]::PostMessage($c, 0x00F5, 0, 0); Start-Sleep -Milliseconds 400
+        if ([RK]::Num($c, 0x00F0, 0) -ne $quer) { Falha "não consegui ajustar o filtro '$tx'." } } } }
+  # 1) data de emissão
+  & $marcar '^Emiss'
+  $pos = @{}; foreach ($d in $datas) { $r = New-Object RK+RECT; [void][RK]::GetWindowRect($d, [ref]$r); $pos[$d] = $r }
+  $datas = @($datas | Sort-Object { $pos[$_].L }); $quero = @($ini, $fim)
+  for ($n = 0; $n -lt 2; $n++) { $d = $datas[$n]; $r = $pos[$d]; $ok = $false
+    for ($t = 1; $t -le 2 -and -not $ok; $t++) { Clique @([int]($r.L + ($r.R - $r.L) * 0.2), [int](($r.T + $r.B) / 2)); Teclas '{HOME}'; Teclas ($quero[$n] -replace '/', ''); Teclas '{TAB}'; $ok = (Valor $d) -eq $quero[$n] }
+    if (-not $ok) { Falha "não consegui preencher a data $($quero[$n]) (ficou '$(Valor $d)')." } }
+  # 2) empresa   3) consumíveis (e os outros quadradinhos)   4) CFOPs   5) devolvidas (e canceladas/estornadas)
+  $cpEmp = EscolherEmpresas $j
+  & $marcar $null
+  foreach ($it in 'Somente CFOPs Vendas', 'Não Incluir') { foreach ($c in @(Controle $w 'TComboBox' $null)) { $i = [RK]::Achar($c, $it)
+      if ($i -ge 1 -and [RK]::Num($c, 0x0147, 0) -ne $i) { Log "filtro '$(Valor $c)': mudei para '$it'"; EscolherNaLista $c $it } } }
+  # confere tudo antes de pesquisar
+  if ((Valor $datas[0]) -ne $ini -or (Valor $datas[1]) -ne $fim -or -not (DuasEmpresas (Valor $cpEmp))) { Falha "os filtros mudaram antes de pesquisar (datas $(Valor $datas[0]) a $(Valor $datas[1]); empresas $(Valor $cpEmp))." }
+  Log ('faturamento: emissão de ' + (Valor $datas[0]) + ' a ' + (Valor $datas[1]))
+  Clique $PT.lupa; Start-Sleep -Seconds 10
+  if (@(Controle $w 'TEdit_Calendario' $null).Count) { Start-Sleep -Seconds 8 }   # ainda na aba dos filtros: a pesquisa não terminou
+  Exportar $ARQ_FAT
+  $li = @(Get-Content (Join-Path $PASTA $ARQ_FAT)); if ($li[0] -notmatch '^nf_saida\|') { Falha 'o arquivo do faturamento não tem as colunas esperadas.' }
+  $ie = [array]::IndexOf($li[0].Split('|'), 'Empresa'); $emp = @($li | Select-Object -Skip 1 | ForEach-Object { $_.Split('|')[$ie] } | Where-Object { $_ } | Group-Object)
+  if ($ie -lt 0 -or ($emp.Count -ne 2 -and (Get-Date).Day -gt 5)) { Falha ('o faturamento tinha que vir com as duas empresas e veio com: ' + (($emp | ForEach-Object { $_.Name }) -join ', ')) }
+  # (até o dia 5, uma das empresas pode ainda não ter nota no mês)
+  $a = [datetime]::ParseExact($ini, 'dd/MM/yyyy', $null); $fora = 0; $n = 0
+  foreach ($l in ($li | Select-Object -Skip 1)) { $c = $l.Split('|'); $dt = [datetime]::MinValue; if ($c.Count -gt 20 -and [datetime]::TryParseExact($c[6], 'dd/MM/yyyy', $null, 'None', [ref]$dt)) { $n++; if ($dt -lt $a -or $dt -gt (Get-Date)) { $fora++ } } }
+  if (-not $n) { Falha 'o arquivo do faturamento veio sem notas.' }; if ($fora) { Falha "o arquivo do faturamento veio com $fora notas fora do período." }
+  Log ("faturamento: $n notas (" + (($emp | ForEach-Object { "$($_.Name): $($_.Count)" }) -join ', ') + ')')
+  Frente $j; Clique $PT.sair; Start-Sleep -Seconds 1 }
+function EtapaFaturamento {
+  $o = [ordered]@{ ok = $true; txt = ''; at = [DateTimeOffset]::Now.ToUnixTimeMilliseconds() }; $script:SUAVE = $true
+  try { [void](BaixarFaturamento) } catch { $o.ok = $false; $o.txt = $_.Exception.Message; Log ('faturamento: ' + $o.txt); [void](Foto)
+    try { Teclas '{ESC}'; $sl = Janela '^Selecione o Registro'; if ($sl) { [void][RK]::PostMessage($sl.Key, 0x0010, 0, 0); Start-Sleep -Milliseconds 600 }; $sv = Janela '^Salvar como$'; if ($sv) { [void][RK]::PostMessage($sv.Key, 0x0010, 0, 0); Start-Sleep -Milliseconds 600 }
+      $jf = Janela '^11007 - '; if ($jf) { [void][RK]::PostMessage($jf.Key, 0x0010, 0, 0) } } catch {} }
+  $script:SUAVE = $false
+  try { [IO.File]::WriteAllText((Join-Path $PASTA 'robo-faturamento.json'), ($o | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false)) } catch {}
+  return $o }
+if ($Faturamento) { $r = EtapaFaturamento; Aviso $(if ($r.ok) { 'Faturamento baixado do Matriz.' } else { 'Faturamento: ' + $r.txt }) 'Information'; exit 0 }
 
 Log '--- início'; Status 1 'Comecei! Baixando do Matriz o relatório 01 – OPs x Pedidos…'
 # 01 — Consulta OPs x Pedidos (20069), sem filtro
@@ -411,14 +528,6 @@ Clique $PT.lupa; Start-Sleep -Seconds 10
 Exportar '02_Pedidos em aberto.txt'; Status 3 '02 salvo. Agora o 03 – Pronta entrega. Já estou quase acabando…'
 
 # 03 — mesma tela, só os de pronta entrega: Opções Auxiliares › Pesquisa Personalizada › filtro "v.Pronta_Entrega = 1"
-function Controle($pai, $classe, $texto) { [RK]::Filhos($pai) | Where-Object { [RK]::IsWindowVisible($_) -and [RK]::Classe($_) -eq $classe -and ($null -eq $texto -or [RK]::Texto($_) -eq $texto) } }
-function Apertar($pai, $classe, $texto) { $b = Controle $pai $classe $texto | Select-Object -First 1
-  if (-not $b) { Falha "não achei o botão '$texto' na janela de filtro." }; [void][RK]::PostMessage($b, 0x00F5, 0, 0); Start-Sleep -Milliseconds 700 }   # BM_CLICK
-# escolhe um item de uma lista do Matriz com o teclado de verdade (só assim o Matriz percebe a troca): deixa o anterior marcado, abre, desce 1 e Enter
-function EscolherNaLista($cb, $item) { $i = [RK]::Achar($cb, $item)
-  [void][RK]::SendMessage($cb, 0x014E, [IntPtr]($i - 1), [IntPtr]::Zero)   # CB_SETCURSEL
-  [RK]::ClicarNo($cb); Start-Sleep -Milliseconds 500; Teclas '{DOWN}'; Teclas '{ENTER}'; Start-Sleep -Milliseconds 500
-  if ([RK]::Num($cb, 0x0147, 0) -ne $i) { Falha "não consegui escolher '$item' na janela de filtro." } }
 # Opções Auxiliares › Pesquisa Personalizada; com $pe: Campos = Pronta_Entrega, Cláusula '=', Valor Sim, Adicionar; sem: só limpa. Depois Ok.
 function FiltroPersonalizado([switch]$pe) {
   Frente $j; Clique $PT.opcoesAux; Start-Sleep -Milliseconds 700; Teclas '{DOWN}'; Teclas '{ENTER}'   # 1º item do menu: Pesquisa Personalizada
@@ -450,6 +559,8 @@ Log "linhas: 02 = $n2, 03 = $n3"
 # (não precisa tirar o filtro: ao fechar a tela 05002 o Matriz já esquece)
 if ($n3 -ge $n2) { Falha "o 03 saiu igual ao 02 ($n3 linhas): o filtro de pronta entrega não pegou. Confira se o campo Pronta_Entrega ainda existe na Pesquisa Personalizada da 05002." }
 Frente $j; Clique $PT.sair; Start-Sleep -Seconds 1
+
+Status 4 'Relatórios dos pedidos salvos. Agora o faturamento…'; [void](EtapaFaturamento)
 
 # etiquetas do Portal Postal (rastreios): se falhar, só avisa; os relatórios do Matriz já estão salvos
 if (Test-Path (Join-Path $env:USERPROFILE 'RoboKanban-navegador')) { Status 4 'Matriz pronto. Agora as etiquetas do Portal Postal…'; [void](EtapaPostal) }

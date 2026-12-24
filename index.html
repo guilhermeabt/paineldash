@@ -823,6 +823,7 @@ function feedSlots(pk){return relevantSlots(pk).filter(s=>!s.nofeed);}
 function reqOf(pk){return (PANELCFG[pk]&&PANELCFG[pk].required)||[];}
 function norm(x){return String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
 function matchSlot(name){
+  if(/^robo_/i.test(name)) return null; // arquivos de apoio do robô (ex.: robo_faturamento.txt): não são relatórios publicados
   const n=norm(name);
   if(/cod.*barra|cod\s*bar\b|cod\s*bar\.|barcode|etiqueta|\.cbz$/.test(n)) return 'codbarras';
   if(/piloto/.test(n)) return 'pilotos';
@@ -1480,7 +1481,7 @@ async function relReadDir(h){
     REL_NOTE=_relMsg('var(--danger)','<span style="color:var(--danger)"><b>Não consegui ler a pasta '+escapeHtml(h&&h.name||'')+'</b>'+(nf?' — ela foi movida, renomeada ou apagada?':': '+escapeHtml(e&&e.message||e))+'</span> Use <b>trocar pasta</b> e escolha a pasta onde estão os arquivos.'); renderBase(); return; }
   await relApplyFiles(await expandShopZips(files),h&&h.name);
 }
-async function relApplyFiles(list,pasta){ list=await txtsDoMatriz([...list]);
+async function relApplyFiles(list,pasta){ list=await txtsDoMatriz([...list].filter(f=>f.name!==NF_ARQ));
   const vis=visibleSlots(current).map(s=>s.key), cands={}, todos=[...list].filter(f=>/\.(xlsx|xls|xlsm|csv)$/i.test(f.name)&&f.name!==PP_ARQ), semNome=[];
   todos.forEach(f=>{ const k=matchSlot(f.name); if(k&&vis.indexOf(k)>=0)(cands[k]=cands[k]||[]).push(f); else if(!k) semNome.push(f.name); });
   const usados=[], usK=[], mantidos=[], dt=t=>t?fmtTs(t):'?';
@@ -9600,7 +9601,7 @@ async function autoKbLer(){
   var txt=String(REL_NOTE||'').replace(/<br\s*\/?>|<\/div>/gi,' ').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim(), hr=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
   var falhou=pend().length>0, nada=/Nada foi atualizado/.test(txt);
   try{ kbMostrar('kanban'); }catch(e){}
-  var pp=await ppRodar(AUTO_DIR);
+  var pp=await nfRodar(AUTO_DIR)+await ppRodar(AUTO_DIR);
   autoKbBarra((falhou?'<b>Não consegui publicar.</b> '+escapeHtml(txt):nada?'<b>Nada novo na pasta</b> ('+hr+'): a publicação já é igual ou mais nova que os arquivos. '+escapeHtml(txt):'<b>✓ Kanban atualizado para todos às '+hr+'.</b> Quem está com o painel aberto vê na próxima atualização (ou clicando em Atualizar dados).')+pp,falhou?'var(--danger)':nada?'var(--f-amber)':'var(--f-green)',nada||falhou?'📁 Trocar a pasta do robô':'');
   var tb=$('autoKbBtn'); if(tb) tb.onclick=async function(){ try{ var h=await window.showDirectoryPicker(); AUTO_DIR=h; try{ await idbSet('dirRobo:'+currentUserKey,h); }catch(e){} autoKbLer(); }catch(e){} }; }
 /* ===== Etiquetas do Portal Postal: o robô deixa etiquetas_impressas.csv na pasta; aqui o rastreio entra no pedido que tem a mesma NF.
@@ -9650,6 +9651,56 @@ async function ppRodar(dir){ try{ var av=null; try{ av=JSON.parse(await (await (
     if(c.conf.length) h+='<div style="margin-top:8px"><b>Para conferir ('+c.conf.length+'), não mexi:</b><div style="max-height:180px;overflow:auto">'+c.conf.map(function(x){ return '#'+escapeHtml(x.n)+' · NF '+escapeHtml(x.nf)+' · '+escapeHtml(x.r)+'<br><span style="color:var(--muted)">'+escapeHtml(x.pq)+'</span>'; }).join('<br>')+'</div></div>';
     return cx+h+'</div>'; }
   catch(e){ return '<div style="margin-top:12px;color:var(--danger);font-size:13.5px">🏷 Portal Postal: não consegui gravar os rastreios ('+escapeHtml((e&&e.message)||e)+').</div>'; } }
+/* ===== Notas emitidas: o robô deixa robo_faturamento.txt (tela 11007 do Matriz) na pasta; aqui o número da NF entra no pedido.
+   Só grava nota com NF-e já gerada (a apenas digitada ainda pode mudar) e quando cliente, valor e quantidade batem e há uma nota só para um pedido só. Dúvida só aparece na lista. O arquivo não é publicado: só o número da NF vai para o Kanban. */
+var NF_ARQ='robo_faturamento.txt';
+function nfNum(s){ s=String(s||'').trim(); return s?+s.replace(/\./g,'').replace(',','.')||0:0; }
+function nfTxt(t){ var L=String(t||'').split(/\r?\n/).map(function(l){ return l.split('|'); }), H=(L.shift()||[]).map(function(c){ return norm(c.trim()); }), ix=function(n){ return H.indexOf(n); };
+  var c={nf:ix('nf_saida'),cod:ix('cod. cliente'),tipo:ix('tipo nf'),em:ix('emissao'),q:ix('qtde'),vl:ix('vr liquido mercadorias'),ca:ix('cancelada?'),dv:ix('devolvida?'),ge:ix('nfe gerada em')};
+  if(['nf','cod','tipo','em','q','vl','ca','ge'].some(function(k){ return c[k]<0; })) return null;
+  return L.filter(function(r){ return r.length>10&&/\d/.test(r[c.nf]); }).map(function(r){ return {nf:_kbNfNum(r[c.nf]),cod:_kbNfNum(r[c.cod]),tipo:r[c.tipo],em:ppData(r[c.em]),q:nfNum(r[c.q]),vl:nfNum(r[c.vl]),dig:!/\d/.test(r[c.ge]||'')||/^30\/12\/(18)?99/.test(r[c.ge].trim()),fora:/^s/i.test(r[c.ca]||'')||(c.dv>=0&&/^s/i.test(r[c.dv]||''))||/devol|remessa|simples/i.test(r[c.tipo]||'')}; }).filter(function(r){ return r.nf&&!r.fora; }); }
+function nfCruzar(R,K){ var usada={}, porCli={}, cand={}, dis={}, ok=[], conf=[];
+  Object.keys(K.fat||{}).forEach(function(n){ kbNfsDe((K.fat[n]||{}).nf).forEach(function(v){ usada[v]=1; }); });
+  R.forEach(function(r){ if(!usada[r.nf]) (porCli[r.cod]=porCli[r.cod]||[]).push(r); });
+  Object.keys(K._todos||{}).forEach(function(n){ var x=K._todos[n], f=(K.fat||{})[n], cod=_kbNfNum((K.codCli||{})[n]), q=(K.pedQV||{})[n];
+    if(!/^\d+$/.test(n)||!cod||!q||!q.v||(f&&kbNfsDe(f.nf).length)||(K.desp||{})[n]) return; // saldo (-B), já tem nota ou já foi enviado
+    var onde=x._auto||(x._mov?x._mov.para:x._o); if(onde==='env'||onde==='ret') return;
+    var fq=q.f!=null?q.f:(q.qe!=null?q.q-q.qe:null); if(fq===0) return; // o 02 diz que nada deste pedido foi faturado
+    var vf=q.ve!=null?q.v-q.ve:null;
+    var C=(porCli[cod]||[]).filter(function(r){ return (!q.cad||!r.em||r.em>=q.cad-864e5)&&(Math.abs(r.vl-q.v)<=1||(vf&&Math.abs(r.vl-vf)<=1)); }); if(!C.length) return;
+    cand[n]=C; C.forEach(function(r){ (dis[r.nf]=dis[r.nf]||[]).push(n); }); });
+  Object.keys(cand).forEach(function(n){ var C=cand[n], x=K._todos[n], q=K.pedQV[n], f=(K.fat||{})[n]||{}, r=C[0], pq='', onde=x._auto||(x._mov?x._mov.para:x._o);
+    if(C.length>1) pq='tem mais de uma nota possível ('+C.map(function(c){ return c.nf; }).join(', ')+')';
+    else if(dis[r.nf].length>1) pq='a nota serve para mais de um pedido ('+dis[r.nf].join(', ')+')';
+    else if(r.dig) pq='a nota está digitada no Matriz, mas a NF-e ainda não foi emitida';
+    else if(Math.abs(r.vl-q.v)>1) pq='a nota cobre só parte do pedido';
+    else if(r.q!==q.q) pq='a quantidade é diferente (nota '+r.q+', pedido '+q.q+')';
+    else if(onde==='producao') pq='o pedido ainda está em produção (pode ser adiantamento)';
+    else if((f.fatModo&&f.fatModo!=='tudo')||f.simples==='fazer') pq='o faturamento está marcado como parcial ou simples faturamento';
+    var it={n:n,nf:C.length>1?'':r.nf,cli:x.cli||'',cod:_kbNfNum((K.codCli||{})[n]),em:r.em}; if(pq){ it.pq=pq; conf.push(it); } else ok.push(it); });
+  return {ok:ok,conf:conf}; }
+async function nfGravar(ok){ var feitos=[], quem='Faturamento (robô)', por=(current&&current.name)||currentUserKey||'';
+  await _kbGravar(function(g){ feitos=[]; g.fat=g.fat||{}; g.hist=g.hist||[]; var us={}; Object.keys(g.fat).forEach(function(k){ kbNfsDe((g.fat[k]||{}).nf).forEach(function(v){ us[v]=1; }); });
+    ok.forEach(function(x){ var f0=g.fat[x.n]; if(us[x.nf]||(f0&&kbNfsDe(f0.nf).length)||(g.desp||{})[x.n]) return; // mudou enquanto isso: não mexe
+      var ts=Date.now(); us[x.nf]=1;
+      g.fat[x.n]=Object.assign(f0?{}:{cod:x.cod,envio:'',ri:'',doc:'',ie:'',difal:'',simples:'',boleto:'',fatModo:'tudo',fatTxt:'',fatItens:null,fatNota:'',agenda:null,obs:'',adiant:'',por:por,quem:quem},f0||{},{nf:x.nf,nfTs:ts,ts:ts}); feitos.push(x);
+      var it=(KB.itens||{})[x.n]; if(it&&it.length){ g.itens=g.itens||{}; g.itens[x.n]=it; }
+      if(g.histIni) g.hist.push({id:ts.toString(36)+Math.random().toString(36).slice(2,7),ts:ts,por:por,quem:quem,n:x.n,cli:x.cli,tipo:'nf',area:'Faturamento',acao:'lançada',det:'NF '+x.nf+' (achada no relatório de faturamento)'}); }); },
+    'Kanban: notas do relatório de faturamento ('+ok.length+')');
+  await kbMovCarregar(); return feitos; }
+async function nfRodar(dir){ var cx='<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:13.5px;text-align:left"><b>🧾 Notas emitidas</b><br>';
+  try{ var av=null, a=null; try{ av=JSON.parse(await (await (await dir.getFileHandle('robo-faturamento.json')).getFile()).text()); }catch(e){}
+    try{ var fl=await (await dir.getFileHandle(NF_ARQ)).getFile(); a={t:new TextDecoder('windows-1252').decode(await fl.arrayBuffer()),em:fl.lastModified}; }catch(e){}
+    var h=''; if(av&&!av.ok) h='<span style="color:var(--f-amber)">Não consegui baixar o faturamento agora: '+escapeHtml(av.txt||'')+(a?' Usei o arquivo de '+fmtTs(a.em)+'.':'')+'</span><br>';
+    if(!a) return h?cx+h+'</div>':'';
+    var R=nfTxt(a.t); if(!R) return cx+h+'O arquivo do faturamento não tem as colunas esperadas.</div>';
+    for(var i=0;i<60&&!(KB.itensLido&&Object.keys(KB._todos||{}).length);i++) await _autoKbEspera(500);
+    await kbMovCarregar(); if(!KB.bkLido||!KB.itensLido) return cx+h+'Não consegui ler o Kanban. Nada foi gravado.</div>';
+    var c=nfCruzar(R,KB), f=c.ok.length?await nfGravar(c.ok):[]; try{ kbRender(); }catch(e){}
+    h+=f.length?'✓ '+f.length+' pedido'+(f.length===1?' recebeu':'s receberam')+' a nota: '+f.map(function(x){ return '#'+escapeHtml(x.n)+' (NF '+escapeHtml(x.nf)+')'; }).join(', ')+'.':'Nenhuma nota nova para lançar.';
+    if(c.conf.length) h+='<div style="margin-top:8px"><b>Para conferir ('+c.conf.length+'), não mexi:</b><div style="max-height:180px;overflow:auto">'+c.conf.map(function(x){ return '#'+escapeHtml(x.n)+(x.nf?' · NF '+escapeHtml(x.nf):'')+'<br><span style="color:var(--muted)">'+escapeHtml(x.pq)+'</span>'; }).join('<br>')+'</div></div>';
+    return cx+h+'</div>'; }
+  catch(e){ return cx+'<span style="color:var(--danger)">Não consegui gravar as notas ('+escapeHtml((e&&e.message)||e)+').</span></div>'; } }
 /* ===== Botão "Atualizar Kanban": o painel chama o robô deste computador pelo link robokanban: (o robô registra o link ao rodar/instalar)
    e acompanha o andamento no robo-status.json que o robô grava na pasta "Arquivos atualizados até hoje"; no fim lê a pasta e publica. */
 var KB_RB={rodando:false,timer:null};
@@ -9727,7 +9778,7 @@ async function kbRbPublicar(){
   for(var j=0;j<360&&pend().length&&!/Não consegui compartilhar|vale só no seu painel/.test(REL_NOTE||'');j++) await _autoKbEspera(500);
   var txt=String(REL_NOTE||'').replace(/<br\s*\/?>|<\/div>/gi,' ').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim(), hr=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
   var falhou=pend().length>0, nada=/Nada foi atualizado/.test(txt);
-  try{ kbMostrar('kanban'); }catch(e){} var pp=await ppRodar(AUTO_DIR); KB_RB.rodando=false;
+  try{ kbMostrar('kanban'); }catch(e){} var pp=await nfRodar(AUTO_DIR)+await ppRodar(AUTO_DIR); KB_RB.rodando=false;
   if(falhou) kbRbCaixa('<div style="color:var(--danger);font-weight:700;margin-bottom:6px">Baixei os relatórios, mas não consegui publicar.</div>'+escapeHtml(txt)+pp,'var(--danger)',[{t:'Fechar'}]);
   else if(nada) kbRbCaixa('<b>Nada novo para publicar</b> ('+hr+'): a publicação já é igual ou mais nova que os relatórios. '+escapeHtml(txt)+pp,'var(--f-amber)',[{t:'OK',ok:true}]);
   else kbRbCaixa('<div style="color:var(--f-green);font-size:18px;font-weight:700">✓ Pronto! O Kanban está totalmente atualizado ('+hr+').</div>'+kbRbBarra(5,5)+'<div style="font-size:13px;color:var(--muted)">Publicado para todos: quem está com o painel aberto vê na próxima atualização.</div>'+pp,'var(--f-green)',[{t:'OK',ok:true}]); }
