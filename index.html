@@ -7322,6 +7322,9 @@ function kbMostrar(modo){ KB.modo=modo==='hist'?'hist':'kanban'; activeView='kan
 function kbAltura(host){ try{ host=host||$('kanView'); var g=host&&$('kbGrade'); if(!g) return; var hr=host.getBoundingClientRect(), t=g.getBoundingClientRect().top-hr.top+host.scrollTop;
     host.style.setProperty('--kbH',Math.max(360,Math.floor(host.clientHeight-t-26))+'px'); }catch(e){} }
 window.addEventListener('resize',function(){ clearTimeout(window._kbAltT); window._kbAltT=setTimeout(function(){ kbAltura(); },150); });
+// pedidos vistos no 01 nos últimos 30 dias que não estão mais no 02/03 e não têm nenhum registro no Kanban (nem nos envios parciais -B, -C…)
+function kbSumidos(M,AB,REG,hoje){ if(!Object.keys(AB).length) return []; var tem={}; REG.forEach(function(o){ Object.keys(o).forEach(function(k){ tem[k.split('-')[0]]=1; }); });
+  return Object.keys(M).filter(function(n){ return /^\d{6}$/.test(n)&&!AB[n]&&!tem[n]&&hoje-(M[n].v||0)<=30; }); }
 function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none') return;
   if(KB.itensLido&&KB_ITENS_SIG!==kbItensSig()) kbItensLer().then(function(){ kbRender(); });
   if(KB.modo==='hist'){ kbHistRender(host); return; }
@@ -7400,6 +7403,10 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
   (function(){ if(!KB_ENC12.L) return; var ja={}, K=[KB.mov||{},KB.fat||{},KB.obs||{},KB.desp||{}]; prod.concat(pront,emb,env).forEach(function(x){ ja[x.n]=1; });
     KB_ENC12.L.forEach(function(r){ var n=r.n; if(ja[n]||!r.cad||r.cad<KB_CORTE04||K.some(function(o){ return o[n]; })) return; ja[n]=1;
       enc.push({n:n,cli:r.cli,prev:r.prev?new Date(r.prev):null,valor:r.valor||0,transp:_kbTranspNome(r.tr),pe:r.pe,mat12:1}); }); })();
+  // pedido que saiu do 02/03 sem nada registrado no Kanban (NF emitida direto no Matriz): continua aparecendo, com aviso
+  (function(){ if(!filesArr('sistema').length||!filesArr('pronta').length||(_kbKey()&&!KB.bkLido)) return; var ja={}; prod.concat(pront,emb,env,enc).forEach(function(x){ ja[x.n]=1; });
+    kbSumidos(kbOpp(),KB.pedAb||{},[KB.mov||{},KB.fat||{},KB.obs||{},KB.desp||{}],_kbDia()).forEach(function(n){ if(ja[n]||INFO[n]||envTodos[n]||embSet[n]) return; var q=(KB.pedQV||{})[n]||{}, sn=kbSnapLer()[n]||{};
+      enc.push({n:n,cli:q.cli||sn.cli||'',prev:PV[n]||(sn.prev?new Date(sn.prev):null),valor:q.v||sn.valor||0,transp:_kbTranspNome(q.tr||sn.transp||''),pe:/shopify|pronta/i.test(q.tb||'')?1:0,saiu02:1}); }); })();
   // cartões guardados na memória (embalagem/enviados): a data de entrega vem do 12 quando ele tem o pedido (datas antigas da memória podiam estar com dia e mês trocados)
   (function(){ if(!KB_ENC12.L) return; var M12={}; KB_ENC12.L.forEach(function(r){ if(r.prev) M12[r.n]=r.prev; }); emb.concat(env).forEach(function(x){ if(x.mem&&M12[x.n]) x.prev=new Date(M12[x.n]); }); })();
   var M=KB.mov||{}, todos={}, dest={producao:[],pronto:[],emb:[],etq:[],ret:[],env:[]};
@@ -7499,7 +7506,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
         chips:chip(!tot?'sem OP aberta · conferir':oc.txt,tot&&ok<tot?'#d99a52':'#c9b38a')+(fs.length?chip('falta: '+fs.slice(0,2).map(function(f){ return f.charAt(0)+f.slice(1).toLowerCase(); }).join(', ')+(fs.length>2?'…':'')):'')+chip(x.valor?'R$ '+Math.round(x.valor).toLocaleString('pt-BR'):'')+chip(x.transp)}; },
     // cartão limpo: sem valor, sem contagem de OPs e sem "movido por" (tudo isso continua no detalhe do pedido)
     pronto:function(x){ return {topo:'',chips:trChip(x)}; },
-    emb:function(x){ return {topo:'',chips:kbEtapasHTML(x)+trChip(x)}; },
+    emb:function(x){ return {topo:x.saiu02?'<span style="font-size:11.5px;color:var(--st-atencao);font-weight:700" title="O pedido não está mais no 02/03 e ninguém registrou nada nele aqui. Confira se a NF foi emitida no Matriz ou se o pedido foi cancelado.">⚠ saiu do Matriz sem registro · conferir NF</span>':'',chips:kbEtapasHTML(x)+trChip(x)}; },
     env:function(x){ return {topo:x.d?'<span style="font-size:11.5px;color:#5aa0d0">saiu '+_kbDM(x.d)+'</span>':'',chips:chip(x.modo)+chip(x.nf&&!x.nfFat?String(x.nf).trim().slice(0,30):'')+chip(x.rastr?String(x.rastr).trim().slice(0,40):'')}; } };
   var colunas=[
     // a coluna "A sair: em produção" foi retirada (não ajudava); os pedidos em produção seguem no relatório da Expedição
