@@ -7472,7 +7472,7 @@ function kbRender(){ var host=$('kanView'); if(!host||host.style.display==='none
     if(feito){ rel=''; cor='var(--muted)'; } else if(dif<0){ rel=' · '+(-dif)+' dia'+(dif<-1?'s':'')+' atrasado'; cor='var(--st-erro)'; } else if(dif===0){ rel=' · hoje'; cor='var(--st-atencao)'; } else if(dif===1){ rel=' · amanhã'; cor='var(--st-atencao)'; } else { rel=' · em '+dif+' dias'; cor='var(--st-ok)'; }
     return '<div style="font-size:12.5px;font-weight:700;color:'+cor+'">📅 Entrega '+_kbDM(d)+' ('+DSEM[d.getDay()]+')'+rel+'</div>'; };
   var kbSaldoCard=function(x){ var s=x._saldo, a=String(x.n).split('-')[1], t='';
-    if(a) t+='<div><span class="etq mini info">'+('BCDEFGH'.indexOf(a)+2)+'º ENVIO · SALDO DO #'+uEsc(String(x.n).split('-')[0])+'</span></div>';
+    if(a) t+='<div><span class="etq mini info">'+('BCDEFGH'.indexOf(a)+2)+'º ENVIO · SALDO DO #'+uEsc(String(x.n).split('-')[0])+'</span></div>'+(kbEnviadoAntesTxt(x.n)?'<div style="font-size:11.5px;color:var(--muted)">'+uEsc(kbEnviadoAntesTxt(x.n))+'</div>':'');
     if(!s) return t; var fz=function(f){ return f.charAt(0)+f.slice(1).toLowerCase(); };
     var it=s.ops.filter(function(o){ return !o.mem; }).map(function(o){ return [o.ref,o.cor].filter(Boolean).join(' ')+(o.qtd?' ('+o.qtd+')':'')+' · OP '+o.op+' · '+(o.ok&&!(o.fases||[]).length?'concluída':((o.fases||[]).map(fz).join(', ')||'em produção')); });
     var txt=it.length?it.join(' / '):(s.qe?s.qe+' peça'+(s.qe===1?'':'s')+' a entregar no 02 · OPs já fora do 01':'');
@@ -8018,9 +8018,16 @@ function kbGradeTab(ref,Q,B){ var g=(kbGradeDe(ref)||[]).map(function(v){ return
     q+='<td style="'+td+(ok?';background:rgba(78,203,143,.15)':'')+'">'+(n||'')+'</td>';
     if(B) b+='<td style="'+td+';font-size:11.5px;font-weight:400;color:'+(!n?'var(--muted)':ok?'#4ecb8f':c?'#f5a524':'var(--muted)')+'">'+(n?c:'')+'</td>'; }
   return '<div style="overflow-x:auto;margin-top:4px"><table style="border-collapse:collapse"><tr>'+(B?'<th style="'+th+';text-align:left">Tam.</th>':'')+h+'</tr><tr>'+(B?'<td style="'+td+';text-align:left;font-size:11.5px;color:var(--muted)">Qtd</td>':'')+q+'</tr>'+(B?'<tr><td style="'+td+';text-align:left;font-size:11.5px;font-weight:400;color:var(--muted)">Bipado</td>'+b+'</tr>':'')+'</table></div>'; }
+// envio parcial (909102-B, -C…): o que já foi bipado nos envios anteriores do mesmo pedido. sem = envios anteriores fechados sem bipar
+function kbEnviadoAntes(n){ var a=String(n).split('-'), L='BCDEFGH', i=a[1]?L.indexOf(a[1]):-1; if(i<0) return null;
+  var r={c:{},tot:0,sem:[]}, ant=[a[0]].concat(L.slice(0,i).split('').map(function(l){ return a[0]+'-'+l; }));
+  ant.forEach(function(p){ var b=((KB.obs||{})[p]||{}).bip||{}, ks=Object.keys(b).filter(function(k){ return +b[k]>0; }); if(!ks.length) r.sem.push(p); ks.forEach(function(k){ r.c[k]=(r.c[k]||0)+(+b[k]); r.tot+=+b[k]; }); });
+  return r; }
+function kbEnviadoAntesTxt(n){ var e=kbEnviadoAntes(n); if(!e) return ''; return (e.tot?'✓ '+e.tot+(e.tot===1?' peça já foi':' peças já foram')+' no envio anterior':'')+(e.sem.length?(e.tot?' · ':'')+'⚠ o envio #'+e.sem.join(', #')+' foi fechado sem bipar: confira na nota o que já foi':''); }
 function kbObsLinhas(n){ var V=(KB_V16.map||{})[String(n).replace(/\D/g,'')]||[], ag={}, L=[];
   V.forEach(function(v){ var k=(v.ref+'|'+v.cor).toUpperCase(), a=ag[k]||(ag[k]={ref:v.ref,cor:v.cor,corD:v.corD,desc:v.desc,q:[]}); (v.q||[]).forEach(function(q,i){ a.q[i]=(a.q[i]||0)+(+q||0); }); });
   Object.keys(ag).forEach(function(k){ var a=ag[k], g=kbGradeDe(a.ref); a.q.forEach(function(q,i){ if(q>0) L.push({k:k+'|'+i,it:k,ref:a.ref,cor:a.cor,corD:a.corD,desc:a.desc,pos:i,lab:(g&&g[i])||'',qtd:q}); }); });
+  var an=kbEnviadoAntes(n); if(an&&an.tot){ var R=L.map(function(l){ return Object.assign({},l,{qtd:l.qtd-Math.min(l.qtd,an.c[l.k]||0)}); }).filter(function(l){ return l.qtd>0; }); if(R.length) L=R; } // 2º envio em diante: só o que falta mandar
   return L; }
 function _refSemPE(r){ return _nzC(r).replace(/^PE(?=[A-Z]{3}\d{4})/,''); }
 function kbBipCasa(pc,L,C){ var cand=L.filter(function(l){ return _refSemPE(l.ref)===_refSemPE(pc.ref)&&(!pc.cor&&!pc.corD||[pc.cor,pc.corD].filter(Boolean).some(function(c){ c=_nzC(c); return c===_nzC(l.cor)||(l.corD&&c===_nzC(l.corD)); })); });
@@ -8048,7 +8055,7 @@ function kbObsItensHTML(n,x,conf,C){ C=C||{}; var L=kbObsLinhas(n);
       +'<div style="flex:1;min-width:0"><div style="font-size:14px;color:var(--ink)"><b>'+uEsc(a.ref)+'</b> · '+uEsc(a.cor)+(a.corD?' <span style="color:var(--muted)">'+uEsc(a.corD)+'</span>':'')+' · <b>'+bip+' de '+tot+' pç</b></div>'
       +'<div style="font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+uEsc(a.desc||'')+'</div>'
       +'<div>'+gr+'</div>'+(opTxt?'<div style="font-size:11.5px;color:'+(op.every(function(o){ return o.ok; })?'#4ecb8f':'#d99a52')+';margin-top:3px">'+opTxt+'</div>':'')+'</div></div>'; }).join('');
-  return '<div style="font-size:12.5px;color:'+(tb>=tq?'#4ecb8f':'var(--muted)')+';margin-bottom:6px;font-weight:'+(tb>=tq?'700':'400')+'">'+(tb>=tq?'✓ Todas as '+tq+' peças bipadas':'Bipadas '+tb+' de '+tq+' peças')+' · '+ord.length+' ite'+(ord.length===1?'m':'ns')+'</div>'+html; }
+  var jaT=kbEnviadoAntesTxt(n); return (jaT?'<div style="font-size:12.5px;color:var(--ink);margin-bottom:6px;padding:7px 10px;border:1px solid var(--line);border-radius:8px"><b>Saldo do envio parcial.</b> '+uEsc(jaT)+'</div>':'')+'<div style="font-size:12.5px;color:'+(tb>=tq?'#4ecb8f':'var(--muted)')+';margin-bottom:6px;font-weight:'+(tb>=tq?'700':'400')+'">'+(tb>=tq?'✓ Todas as '+tq+' peças bipadas':'Bipadas '+tb+' de '+tq+' peças')+' · '+ord.length+' ite'+(ord.length===1?'m':'ns')+'</div>'+html; }
 function kbObsEditar(n,doArrasto){ var x=KB._todos&&KB._todos[n]; if(!x) return; if(!kbPodeMover()){ alert('Este computador ainda não pode preencher a embalagem: falta a chave de gravação. Peça ao administrador para liberar.'); return; }
   var o=(KB.obs||{})[n]||{q:1,t:'CX',parc:false,fat:'tudo'}, z=$('kbObsM');
   var BK='kb_bip_'+n, B=null; try{ B=JSON.parse(localStorage.getItem(BK)||'null'); }catch(e){} if(!B) B={c:Object.assign({},o.bip||{}),novos:{}}; B.c=B.c||{}; B.novos=B.novos||{};
