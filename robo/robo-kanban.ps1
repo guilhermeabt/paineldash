@@ -7,7 +7,7 @@
 # Instalação: baixe pelo botão "🤖 Robô do Kanban" no Kanban do painel (instalar-robo-kanban.cmd), que baixa este arquivo e roda -Instalar.
 # Em cada computador: -Mapear uma vez (você aponta com o mouse onde ficam os botões; fica salvo em pontos.json).
 # Atualiza sozinho: a cada execução confere no site se há versão nova deste arquivo.
-param([switch]$SemPerguntar, [switch]$Mapear, [switch]$Instalar, [switch]$JaAtualizado, [switch]$DoPainel, [switch]$Vigia)   # -DoPainel: chamado pelo botão do painel (link robokanban:)
+param([switch]$SemPerguntar, [switch]$Mapear, [switch]$Instalar, [switch]$JaAtualizado, [switch]$DoPainel, [switch]$Vigia, [switch]$Postal)   # -DoPainel: chamado pelo botão do painel (link robokanban:)
 $URL_ROBO = 'https://painel.dashuniformes.com.br/robo/robo-kanban.ps1'
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -137,6 +137,87 @@ if ($Instalar) {
   if ($r -eq 'OK') { & $ps -NoProfile -ExecutionPolicy Bypass -File $alvo -Mapear }
   exit 0 }
 
+# ---- -Postal: só as etiquetas do Portal Postal (atalho "login Portal Postal": uma vez em cada computador, espera o login por até 10 min) ----
+# (a etapa roda no robô só onde esse login já foi feito alguma vez)
+# ---- Portal Postal: etiquetas impressas (rastreio dos Correios) ----
+# Abre uma janela do Chrome só do robô (pasta RoboKanban-navegador do usuário), que guarda o login do site; a senha é digitada pela pessoa, no próprio site,
+# e nunca passa pelo robô. Baixa Etiquetas › Impressas (últimos 30 dias, Modelo CSV) em etiquetas_impressas.csv. Se falhar, avisa e o resto segue normal.
+$PP_URL = 'https://cliente.portalpostal.com.br/etiquetas/impressas'
+function PPChamar($c, $metodo, $params) {
+  $c.id++; $id = $c.id; $txt = @{ id = $id; method = $metodo; params = $(if ($params) { $params } else { @{} }) } | ConvertTo-Json -Compress -Depth 6
+  $by = [Text.Encoding]::UTF8.GetBytes($txt); $lim = New-Object Threading.CancellationTokenSource 30000
+  [void]$c.ws.SendAsync((New-Object 'ArraySegment[byte]' -ArgumentList @(, $by)), 'Text', $true, $lim.Token).GetAwaiter().GetResult()
+  $buf = New-Object byte[] 65536
+  while ($true) {
+    $ms = New-Object IO.MemoryStream
+    do { $r = $c.ws.ReceiveAsync((New-Object 'ArraySegment[byte]' -ArgumentList @(, $buf)), $lim.Token).GetAwaiter().GetResult(); $ms.Write($buf, 0, $r.Count) } while (-not $r.EndOfMessage)
+    $m = [Text.Encoding]::UTF8.GetString($ms.ToArray()) | ConvertFrom-Json
+    if ($m.id -eq $id) { if ($m.error) { throw "navegador: $($m.error.message)" }; return $m.result } } }   # o resto são avisos do navegador
+function PPJs($c, $js) { $r = PPChamar $c 'Runtime.evaluate' @{ expression = $js; returnByValue = $true; awaitPromise = $true }
+  if ($r.exceptionDetails) { throw "página: $($r.exceptionDetails.exception.description)" }; return $r.result.value }
+function PPEsperar($c, $js, $seg) { $fim = (Get-Date).AddSeconds($seg)
+  while ((Get-Date) -lt $fim) { try { $v = PPJs $c $js; if ($v) { return $v } } catch { if ($c.ws.State -ne 'Open') { throw 'a janela do Portal Postal foi fechada.' } }; Start-Sleep -Milliseconds 500 }
+  return $null }
+function PortalPostal([int]$segLogin = 120) {
+  $chr = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+  if (-not $chr) { throw 'o Chrome não está instalado neste computador.' }
+  $perf = Join-Path $env:USERPROFILE 'RoboKanban-navegador'; $baixa = Join-Path $perf 'baixados'
+  New-Item -ItemType Directory -Force $baixa | Out-Null; Get-ChildItem $baixa -File | Remove-Item -Force
+  $pa = Join-Path $perf 'DevToolsActivePort'; if (Test-Path $pa) { Remove-Item $pa -Force -ErrorAction SilentlyContinue }
+  Start-Process $chr -ArgumentList "--user-data-dir=`"$perf`"", '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--disable-sync', '--window-size=1200,850', $PP_URL
+  $c = @{ ws = $null; id = 0 }
+  try {
+    for ($n = 0; $n -lt 40 -and -not (Test-Path $pa); $n++) { Start-Sleep -Milliseconds 500 }
+    if (-not (Test-Path $pa)) { throw 'a janela do robô não abriu (feche a janela antiga do Portal Postal, se houver, e tente de novo).' }
+    $porta = [int]((Get-Content $pa)[0]); $alvo = $null
+    for ($n = 0; $n -lt 20 -and -not $alvo; $n++) { Start-Sleep -Milliseconds 500; try { $alvo = @((Invoke-RestMethod "http://127.0.0.1:$porta/json" -TimeoutSec 5) | Where-Object { $_.type -eq 'page' -and $_.url -match 'portalpostal' })[0] } catch {} }
+    if (-not $alvo) { throw 'não achei a página do Portal Postal na janela do robô.' }
+    $c.ws = New-Object Net.WebSockets.ClientWebSocket
+    [void]$c.ws.ConnectAsync([Uri]$alvo.webSocketDebuggerUrl, (New-Object Threading.CancellationTokenSource 15000).Token).GetAwaiter().GetResult()
+    # 1) logado? (sem login o site leva para a tela com a senha)
+    $tela = "(location.host==='cliente.portalpostal.com.br'&&/impressas/.test(location.pathname)&&/Etiquetas Impressas \/ /.test(document.body.innerText))?'ok':(document.querySelector('input[type=password]')?'login':(location.host==='cliente.portalpostal.com.br'&&document.body.innerText.length>300?'dentro':''))"
+    $st = PPEsperar $c $tela 30
+    if ($st -eq 'login') {
+      Log 'Portal Postal: esperando a pessoa fazer o login'; Status 4 'O Portal Postal pediu login. Entre com usuário e senha na janela dele que está aberta (espero 2 minutos)…'
+      [void](PPChamar $c 'Page.bringToFront' $null)
+      if (-not (PPEsperar $c "location.host==='cliente.portalpostal.com.br'&&!document.querySelector('input[type=password]')&&document.body.innerText.length>300" $segLogin)) { throw 'o Portal Postal está pedindo login. Rode de novo e entre na janela dele.' }
+      Start-Sleep -Seconds 2; $st = 'dentro' }
+    if ($st -ne 'ok') { [void](PPChamar $c 'Page.navigate' @{ url = $PP_URL }); if ((PPEsperar $c "($tela)==='ok'" 30) -ne $true) { throw 'a tela Etiquetas › Impressas não abriu.' } }
+    Start-Sleep -Seconds 1
+    # 2) datas (últimos 30 dias) e Pesquisar
+    $d1 = (Get-Date).AddDays(-30).ToString('dd/MM/yyyy', [Globalization.CultureInfo]::InvariantCulture); $d2 = (Get-Date).ToString('dd/MM/yyyy', [Globalization.CultureInfo]::InvariantCulture)
+    $dt = PPJs $c "(function(){var L=[].slice.call(document.querySelectorAll('input[placeholder^=`"Data `"]'));if(L.length!==2)return 'campos de data: '+L.length;['$d1','$d2'].forEach(function(v,i){var e=L[i];e.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));e.blur();});return L.map(function(e){return e.value;}).join(' a ');})()"
+    if ($dt -ne "$d1 a $d2") { throw "não consegui preencher as datas ($dt)." }
+    $antes = PPJs $c "(document.body.innerText.match(/(\d[\d.]*) Etiquetas Impressas/)||[])[1]"
+    $ok = PPJs $c "(function(){var b=[].slice.call(document.querySelectorAll('button')).filter(function(x){return /Pesquisar/.test(x.innerText);})[0];if(!b||b.disabled)return false;b.click();return true;})()"
+    if (-not $ok) { throw 'não achei o botão Pesquisar.' }
+    [void](PPEsperar $c "(document.body.innerText.match(/(\d[\d.]*) Etiquetas Impressas/)||[])[1]!=='$antes'" 20); Start-Sleep -Seconds 2
+    $qt = [int]((PPJs $c "(document.body.innerText.match(/(\d[\d.]*) Etiquetas Impressas/)||[])[1]||'0'") -replace '\D', '')
+    if ($qt -lt 1) { throw "a busca de $dt não trouxe etiquetas." }
+    # 3) setinha para baixo › Modelo CSV, direto numa pasta do robô (sem janela de salvar)
+    [void](PPChamar $c 'Browser.setDownloadBehavior' @{ behavior = 'allow'; downloadPath = $baixa })
+    $ok = PPJs $c "(function(){var b=[].slice.call(document.querySelectorAll('button')).filter(function(x){return /Exportar Arquivo/.test(x.textContent)||/delete icon/.test(x.getAttribute('aria-label')||'');})[0];if(!b)return false;b.click();return true;})()"
+    if (-not $ok) { throw 'não achei o botão de baixar.' }
+    if (-not (PPEsperar $c "(function(){var i=[].slice.call(document.querySelectorAll('[role=menuitem],.mat-mdc-menu-item,.mat-menu-item')).filter(function(x){return /^\s*Modelo CSV\s*$/.test(x.innerText);})[0];if(!i)return false;i.click();return true;})()" 10)) { throw 'não achei o Modelo CSV na lista.' }
+    $arq = $null
+    for ($n = 0; $n -lt 60 -and -not $arq; $n++) { Start-Sleep -Milliseconds 500; $arq = Get-ChildItem $baixa -File | Where-Object { $_.Extension -ne '.crdownload' -and $_.Extension -ne '.tmp' -and $_.Length -gt 0 } | Select-Object -First 1 }
+    if (-not $arq) { throw 'o arquivo não baixou.' }
+    # 4) confere antes de trocar o arquivo da pasta
+    $li = [IO.File]::ReadAllLines($arq.FullName, [Text.Encoding]::UTF8)
+    if ($li[0] -notmatch 'OBJETO;' -or $li[0] -notmatch 'NF_PEDIDO') { throw 'o arquivo baixado não tem as colunas esperadas.' }
+    $nl = @($li | Select-Object -Skip 1 | Where-Object { $_ -match '^"?[A-Z]{2}\d{9}[A-Z]{2}' }).Count
+    if ($nl -lt $qt) { throw "o arquivo veio incompleto ($nl de $qt etiquetas)." }
+    Move-Item $arq.FullName (Join-Path $PASTA 'etiquetas_impressas.csv') -Force
+    Log "✓ etiquetas_impressas.csv salvo ($nl etiquetas, $dt)"; return $nl
+  } finally {
+    try { if ($c.ws -and $c.ws.State -eq 'Open') { [void](PPChamar $c 'Browser.close' $null) } } catch {} } }
+function EtapaPostal([int]$segLogin = 120) {
+  $o = [ordered]@{ ok = $true; txt = ''; at = [DateTimeOffset]::Now.ToUnixTimeMilliseconds() }
+  try { [void](PortalPostal $segLogin) } catch { $o.ok = $false; $o.txt = $_.Exception.Message; Log ('Portal Postal: ' + $o.txt) }
+  try { [IO.File]::WriteAllText((Join-Path $PASTA 'robo-postal.json'), ($o | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false)) } catch {}
+  return $o }
+if ($Postal) { $r = EtapaPostal 600; [void][System.Windows.Forms.MessageBox]::Show($(if ($r.ok) { 'Etiquetas do Portal Postal baixadas. O login ficou guardado na janela do robô.' } else { 'Portal Postal: ' + $r.txt }), 'Robô Kanban'); exit 0 }
+
 # ---- atualiza sozinho pelo site (se não tiver internet, segue com a versão que tem) ----
 if (-not $JaAtualizado -and -not $Mapear) {
   try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -148,6 +229,13 @@ if (-not $JaAtualizado -and -not $Mapear) {
       $ar = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-JaAtualizado'); if ($SemPerguntar) { $ar += '-SemPerguntar' }; if ($DoPainel) { $ar += '-DoPainel' }
       Start-Process "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $ar -WindowStyle Minimized; exit 0 } }
   catch { Log ('sem atualização pelo site: ' + $_.Exception.Message) } }
+# atalho para o login do Portal Postal (uma vez por computador): aparece na área de trabalho enquanto o login não foi feito aqui
+function AtalhoPostal($arq, $desk) {
+  try { $lk = Join-Path $desk 'Robô Kanban - login Portal Postal.lnk'
+    if (Test-Path (Join-Path $env:USERPROFILE 'RoboKanban-navegador')) { return }
+    if (Test-Path $lk) { return }
+    $ws = New-Object -ComObject WScript.Shell; $l = $ws.CreateShortcut($lk); $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $l.TargetPath = $ps; $l.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File `"$arq`" -Postal"; $l.WorkingDirectory = Split-Path $arq -Parent; $l.IconLocation = "$ps,0"; $l.Save() } catch { Log ('atalho do Portal Postal: ' + $_.Exception.Message) } }
 function Aviso($texto, $icone) { [System.Windows.Forms.MessageBox]::Show($texto, 'Robô Kanban', 'OK', $icone, 'Button1', 'DefaultDesktopOnly') | Out-Null }   # DefaultDesktopOnly = na frente de tudo
 function Falha($t) {
   Log "PAROU: $t"; Status 0 $t -Erro
@@ -157,7 +245,7 @@ function Falha($t) {
   exit 1 }
 
 # tela inteira (pixels de verdade); posições mapeadas numa referência de 1389 x 868
-RegistrarLink $PSCommandPath; LigarVigia $PSCommandPath
+RegistrarLink $PSCommandPath; LigarVigia $PSCommandPath; AtalhoPostal $PSCommandPath ([Environment]::GetFolderPath('Desktop'))
 if (-not $Mapear) { $RMX = New-Object Threading.Mutex($false, 'Local\RoboKanbanRobo'); $livre = try { $RMX.WaitOne(0) } catch [Threading.AbandonedMutexException] { $true }; if (-not $livre) { Log 'já tem um robô rodando; esta chamada foi ignorada'; exit 0 } }   # nunca dois robôs ao mesmo tempo (vigia + link)
 $TELA = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 function P($x, $y) { @([int]($TELA.X + $x / 1389 * $TELA.Width), [int]($TELA.Y + $y / 868 * $TELA.Height)) }
@@ -363,7 +451,9 @@ Log "linhas: 02 = $n2, 03 = $n3"
 if ($n3 -ge $n2) { Falha "o 03 saiu igual ao 02 ($n3 linhas): o filtro de pronta entrega não pegou. Confira se o campo Pronta_Entrega ainda existe na Pesquisa Personalizada da 05002." }
 Frente $j; Clique $PT.sair; Start-Sleep -Seconds 1
 
-Status 4 'Os 3 relatórios estão salvos. Terminei no Matriz!' -Fim
+# etiquetas do Portal Postal (rastreios): se falhar, só avisa; os relatórios do Matriz já estão salvos
+if (Test-Path (Join-Path $env:USERPROFILE 'RoboKanban-navegador')) { Status 4 'Matriz pronto. Agora as etiquetas do Portal Postal…'; [void](EtapaPostal) }
+Status 4 'Os relatórios estão salvos. Terminei!' -Fim
 if ($DoPainel) { Log '--- arquivos baixados; o painel que chamou publica'
   $nv = [RK]::Janelas(0) | Where-Object { $_.Value -match '^Painel Operacional' } | Select-Object -First 1; if ($nv) { try { Frente $nv -SemMax } catch {} }   # traz o navegador de volta para a frente
   exit 0 }

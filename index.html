@@ -1481,7 +1481,7 @@ async function relReadDir(h){
   await relApplyFiles(await expandShopZips(files),h&&h.name);
 }
 async function relApplyFiles(list,pasta){ list=await txtsDoMatriz([...list]);
-  const vis=visibleSlots(current).map(s=>s.key), cands={}, todos=[...list].filter(f=>/\.(xlsx|xls|xlsm|csv)$/i.test(f.name)), semNome=[];
+  const vis=visibleSlots(current).map(s=>s.key), cands={}, todos=[...list].filter(f=>/\.(xlsx|xls|xlsm|csv)$/i.test(f.name)&&f.name!==PP_ARQ), semNome=[];
   todos.forEach(f=>{ const k=matchSlot(f.name); if(k&&vis.indexOf(k)>=0)(cands[k]=cands[k]||[]).push(f); else if(!k) semNome.push(f.name); });
   const usados=[], usK=[], mantidos=[], dt=t=>t?fmtTs(t):'?';
   Object.keys(cands).forEach(k=>{
@@ -9600,8 +9600,56 @@ async function autoKbLer(){
   var txt=String(REL_NOTE||'').replace(/<br\s*\/?>|<\/div>/gi,' ').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim(), hr=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
   var falhou=pend().length>0, nada=/Nada foi atualizado/.test(txt);
   try{ kbMostrar('kanban'); }catch(e){}
-  autoKbBarra(falhou?'<b>Não consegui publicar.</b> '+escapeHtml(txt):nada?'<b>Nada novo na pasta</b> ('+hr+'): a publicação já é igual ou mais nova que os arquivos. '+escapeHtml(txt):'<b>✓ Kanban atualizado para todos às '+hr+'.</b> Quem está com o painel aberto vê na próxima atualização (ou clicando em Atualizar dados).',falhou?'var(--danger)':nada?'var(--f-amber)':'var(--f-green)',nada||falhou?'📁 Trocar a pasta do robô':'');
+  var pp=await ppRodar(AUTO_DIR);
+  autoKbBarra((falhou?'<b>Não consegui publicar.</b> '+escapeHtml(txt):nada?'<b>Nada novo na pasta</b> ('+hr+'): a publicação já é igual ou mais nova que os arquivos. '+escapeHtml(txt):'<b>✓ Kanban atualizado para todos às '+hr+'.</b> Quem está com o painel aberto vê na próxima atualização (ou clicando em Atualizar dados).')+pp,falhou?'var(--danger)':nada?'var(--f-amber)':'var(--f-green)',nada||falhou?'📁 Trocar a pasta do robô':'');
   var tb=$('autoKbBtn'); if(tb) tb.onclick=async function(){ try{ var h=await window.showDirectoryPicker(); AUTO_DIR=h; try{ await idbSet('dirRobo:'+currentUserKey,h); }catch(e){} autoKbLer(); }catch(e){} }; }
+/* ===== Etiquetas do Portal Postal: o robô deixa etiquetas_impressas.csv na pasta; aqui o rastreio entra no pedido que tem a mesma NF.
+   Só grava quando a NF é de um pedido só, a embalagem está fechada e o nome bate. Qualquer dúvida só aparece na lista para conferir. Só o código de rastreio é publicado. */
+var PP_ARQ='etiquetas_impressas.csv', PP_GEN=/^(LTDA|EIRELI|EPP|CIA|COMERCIO|COMERCIAL|INDUSTRIA|SERVICOS|RESTAURANTE|HOTEL|ALIMENTOS|ALIMENTACAO|EMPRESA|GRUPO|BRASIL|PARA|DOS|DAS|SILVA|SANTOS|SOUZA|OLIVEIRA|MARIA|JOSE)$/;
+function ppCsv(t){ var L=[], l=[], c='', q=false; t=String(t||'').replace(/^\uFEFF/,'');
+  for(var i=0;i<t.length;i++){ var h=t.charAt(i); if(q){ if(h==='"'){ if(t.charAt(i+1)==='"'){ c+='"'; i++; } else q=false; } else c+=h; }
+    else if(h==='"') q=true; else if(h===';'){ l.push(c); c=''; } else if(h==='\n'){ l.push(c.replace(/\r$/,'')); L.push(l); l=[]; c=''; } else c+=h; }
+  if(c||l.length){ l.push(c.replace(/\r$/,'')); L.push(l); }
+  var cab=(L.shift()||[]).map(function(x){ return x.trim(); }); if(cab.indexOf('OBJETO')<0||cab.indexOf('NF_PEDIDO')<0) return null;
+  return L.filter(function(r){ return r.length>1; }).map(function(r){ var o={}; cab.forEach(function(k,i){ o[k]=(r[i]||'').trim(); }); return o; }); }
+function ppData(s){ var m=/(\d\d)\/(\d\d)\/(\d{4})(?:\s+(\d\d):(\d\d))?/.exec(s||''); return m?+new Date(+m[3],m[2]-1,+m[1],+(m[4]||0),+(m[5]||0)):0; }
+function ppNomes(s){ return _nzC(s).split(/[^A-Z0-9]+/).filter(function(w){ return w.length>2&&!PP_GEN.test(w); }); }
+function ppNomeBate(e,cli){ var a=ppNomes(e.DESTINATARIO+' '+e.EMPRESA+' '+e.AOS_CUIDADOS), b=ppNomes(cli); return !!b.length&&b.some(function(w){ return a.indexOf(w)>=0; }); }
+function ppCruzar(et,K,cliDe){ var porNf={}, dono={}, ok=[], conf=[];
+  et.forEach(function(e){ var r=(e.OBJETO||'').toUpperCase(), m=/^0*(\d{3,6})(?:-\d+)?$/.exec(e.NF_PEDIDO||''); if(!m||!/^[A-Z]{2}\d{9}[A-Z]{2}$/.test(r)) return; (porNf[m[1]]=porNf[m[1]]||[]).push({r:r,t:ppData(e.DATA_IMPRESSAO),e:e}); });
+  Object.keys(K.fat||{}).forEach(function(n){ kbNfsDe((K.fat[n]||{}).nf).forEach(function(nf){ (dono[nf]=dono[nf]||[]).push(n); }); });
+  Object.keys(porNf).forEach(function(nf){ var P=(dono[nf]||[]).filter(function(n){ return !(K.desp||{})[n]; }); if(!P.length) return; // sem pedido com essa NF, ou já enviado
+    var L=porNf[nf].sort(function(a,b){ return a.t-b.t; }), n=P[0], f=K.fat[n]||{}, o=(K.obs||{})[n], cli=cliDe(n)||'', pq='';
+    if(dono[nf].length>1) pq='a NF está em mais de um pedido ('+dono[nf].join(', ')+')';
+    else if(kbNfsDe(f.nf).length>1) pq='o pedido tem mais de uma NF ('+f.nf+')';
+    else if(/RETIRADA/i.test(f.envio||'')) pq='está como retirada, mas tem etiqueta';
+    else if(String(f.envio||'').trim()&&!/CORREIO|SEDEX|PAC/i.test(f.envio)) pq='o envio está como '+f.envio+', mas a etiqueta é dos Correios';
+    else if(!ppNomeBate(L[0].e,cli)) pq='o nome na etiqueta é diferente ('+(L[0].e.DESTINATARIO||'sem nome')+')';
+    else if(L[L.length-1].t-L[0].t>15*60000) pq='tem etiquetas impressas em horários diferentes (pode ser reimpressão)';
+    else if(!(o&&(o.fechado||o.ts))) pq='a embalagem não está fechada no Kanban';
+    var it={n:n,nf:nf,cli:cli,r:L.map(function(x){ return x.r; }).filter(function(x,i,a){ return a.indexOf(x)===i; }).join(' / ')}; if(pq){ it.pq=pq; conf.push(it); } else ok.push(it); });
+  return {ok:ok,conf:conf}; }
+async function ppLer(dir){ try{ var f=await (await dir.getFileHandle(PP_ARQ)).getFile(); return {t:await f.text(),em:f.lastModified}; }catch(e){ return null; } }
+async function ppGravar(ok){ var feitos=[], quem='Portal Postal (robô)', por=(current&&current.name)||currentUserKey||'';
+  await _kbGravar(function(g){ feitos=[]; g.desp=g.desp||{}; g.hist=g.hist||[];
+    ok.forEach(function(x){ var f=(g.fat||{})[x.n], o=(g.obs||{})[x.n]; if(g.desp[x.n]||!f||kbNfsDe(f.nf).join()!==x.nf||!(o&&(o.fechado||o.ts))) return; // mudou enquanto isso: não mexe
+      var ts=Date.now(); g.desp[x.n]={rastreio:x.r,sem:false,foto:null,quem:quem,por:por,ts:ts}; feitos.push(x);
+      if(g.histIni) g.hist.push({id:ts.toString(36)+Math.random().toString(36).slice(2,7),ts:ts,por:por,quem:quem,n:String(x.n),cli:x.cli,tipo:'desp',area:'Despacho',acao:'enviado',det:'Etiqueta '+x.r}); }); },
+    'Kanban: rastreios do Portal Postal ('+ok.length+')');
+  await kbMovCarregar(); return feitos; }
+// roda no fim do robô: devolve o texto que aparece na caixa de resultado
+async function ppRodar(dir){ try{ var av=null; try{ av=JSON.parse(await (await (await dir.getFileHandle('robo-postal.json')).getFile()).text()); }catch(e){}
+    var a=await ppLer(dir); if(!a) return ''; var h='', cx='<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:13.5px;text-align:left"><b>🏷 Portal Postal</b><br>';
+    if(av&&!av.ok) h+='<span style="color:var(--f-amber)">Não consegui baixar as etiquetas agora: '+escapeHtml(av.txt||'')+' Usei o arquivo de '+fmtTs(a.em)+'.</span><br>';
+    var et=ppCsv(a.t); if(!et) return cx+h+'O arquivo de etiquetas não tem as colunas esperadas.</div>';
+    for(var i=0;i<40&&!Object.keys(KB._todos||{}).length;i++) await _autoKbEspera(500);
+    await kbMovCarregar(); if(!KB.bkLido) return cx+h+'Não consegui ler o Kanban. Nada foi gravado.</div>';
+    var c=ppCruzar(et,KB,function(n){ return ((KB._todos||{})[n]||{}).cli||((KB._todos||{})[String(n).split('-')[0]]||{}).cli||''; }), f=c.ok.length?await ppGravar(c.ok):[];
+    try{ kbRender(); }catch(e){}
+    h+=f.length?'✓ '+f.length+' pedido'+(f.length===1?' recebeu':'s receberam')+' o rastreio: '+f.map(function(x){ return '#'+escapeHtml(x.n); }).join(', ')+'.':'Nenhum rastreio novo.';
+    if(c.conf.length) h+='<div style="margin-top:8px"><b>Para conferir ('+c.conf.length+'), não mexi:</b><div style="max-height:180px;overflow:auto">'+c.conf.map(function(x){ return '#'+escapeHtml(x.n)+' · NF '+escapeHtml(x.nf)+' · '+escapeHtml(x.r)+'<br><span style="color:var(--muted)">'+escapeHtml(x.pq)+'</span>'; }).join('<br>')+'</div></div>';
+    return cx+h+'</div>'; }
+  catch(e){ return '<div style="margin-top:12px;color:var(--danger);font-size:13.5px">🏷 Portal Postal: não consegui gravar os rastreios ('+escapeHtml((e&&e.message)||e)+').</div>'; } }
 /* ===== Botão "Atualizar Kanban": o painel chama o robô deste computador pelo link robokanban: (o robô registra o link ao rodar/instalar)
    e acompanha o andamento no robo-status.json que o robô grava na pasta "Arquivos atualizados até hoje"; no fim lê a pasta e publica. */
 var KB_RB={rodando:false,timer:null};
@@ -9679,10 +9727,10 @@ async function kbRbPublicar(){
   for(var j=0;j<360&&pend().length&&!/Não consegui compartilhar|vale só no seu painel/.test(REL_NOTE||'');j++) await _autoKbEspera(500);
   var txt=String(REL_NOTE||'').replace(/<br\s*\/?>|<\/div>/gi,' ').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim(), hr=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
   var falhou=pend().length>0, nada=/Nada foi atualizado/.test(txt);
-  try{ kbMostrar('kanban'); }catch(e){} KB_RB.rodando=false;
-  if(falhou) kbRbCaixa('<div style="color:var(--danger);font-weight:700;margin-bottom:6px">Baixei os relatórios, mas não consegui publicar.</div>'+escapeHtml(txt),'var(--danger)',[{t:'Fechar'}]);
-  else if(nada) kbRbCaixa('<b>Nada novo para publicar</b> ('+hr+'): a publicação já é igual ou mais nova que os relatórios. '+escapeHtml(txt),'var(--f-amber)',[{t:'OK',ok:true}]);
-  else kbRbCaixa('<div style="color:var(--f-green);font-size:18px;font-weight:700">✓ Pronto! O Kanban está totalmente atualizado ('+hr+').</div>'+kbRbBarra(5,5)+'<div style="font-size:13px;color:var(--muted)">Publicado para todos: quem está com o painel aberto vê na próxima atualização.</div>','var(--f-green)',[{t:'OK',ok:true}]); }
+  try{ kbMostrar('kanban'); }catch(e){} var pp=await ppRodar(AUTO_DIR); KB_RB.rodando=false;
+  if(falhou) kbRbCaixa('<div style="color:var(--danger);font-weight:700;margin-bottom:6px">Baixei os relatórios, mas não consegui publicar.</div>'+escapeHtml(txt)+pp,'var(--danger)',[{t:'Fechar'}]);
+  else if(nada) kbRbCaixa('<b>Nada novo para publicar</b> ('+hr+'): a publicação já é igual ou mais nova que os relatórios. '+escapeHtml(txt)+pp,'var(--f-amber)',[{t:'OK',ok:true}]);
+  else kbRbCaixa('<div style="color:var(--f-green);font-size:18px;font-weight:700">✓ Pronto! O Kanban está totalmente atualizado ('+hr+').</div>'+kbRbBarra(5,5)+'<div style="font-size:13px;color:var(--muted)">Publicado para todos: quem está com o painel aberto vê na próxima atualização.</div>'+pp,'var(--f-green)',[{t:'OK',ok:true}]); }
 function startApp(user){ current=user; HOME_MSG_I=null; temaAplicar(temaDe(currentUserKey)); if(typeof SNAP_MODE!=='undefined'&&SNAP_MODE){ enterRelatorios(user); return; } showModules(); try{ ckSyncStart().catch(function(){}).then(function(){ return pgSyncStart(); }).catch(function(e){ console.warn('[painel] programação da equipe',e); }); }catch(e){} try{ if(_kbKey()&&_temExpRel(current)){ setTimeout(kbMovCarregar,3000); clearInterval(window.__kbBkIv); window.__kbBkIv=setInterval(function(){ kbMovCarregar(); try{ sideRender(); }catch(e){} },36e5); } }catch(e){}  try{ if(AUTO_KB) setTimeout(autoKanban,800); }catch(e){} }
 (function(){
   var nb=document.getElementById('newUserBtn'); if(nb)nb.onclick=function(){ openUserForm(null); };
