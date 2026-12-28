@@ -1548,7 +1548,7 @@ function renderBase(){
     '</div>';
   html+='<div class="update-bar">'+
     '<button class="apply-btn big" id="updateBtn">↻ Ler a pasta</button>'+
-    (SNAP_MODE?'':'<button class="ubtn" id="baseRoboBtn" style="padding:10px 16px;font-size:15px" title="O robô baixa do Matriz os relatórios da base e o painel lê a pasta">🤖 Atualizar base completa</button>')+
+    (!baseRbDono()?'':'<button class="ubtn" id="baseRoboBtn" style="padding:10px 16px;font-size:15px" title="O robô baixa do Matriz os relatórios da base e o painel lê a pasta">🤖 Atualizar base completa</button>')+
     '<div class="folder-info">'+(folderLabel?('Pasta configurada: <b>'+escapeHtml(folderLabel)+'</b>'):'<span style="color:var(--f-amber)">Nenhuma pasta configurada ainda</span>')+' · <button class="linkbtn" id="changeFolder">'+(folderLabel?'Alterar pasta':'Selecionar pasta')+'</button>'+(SNAP_MODE?'':' · <button class="linkbtn" id="exportFilled">⬇ Exportar preenchido (compartilhar)</button>')+(importTs?'<div class="folder-note">'+importNote+'</div>':'')+'</div>'+
     '<input type="file" id="folderInp" webkitdirectory directory multiple style="display:none">'+
     '</div>';
@@ -9775,7 +9775,10 @@ function kbRbRodar(semChamar){
     if(Date.now()-t0>(ehBase?45:6)*60000){ kbRbFechar(); kbRbCaixa('O robô não terminou em '+(ehBase?45:6)+' minutos. Confira o Matriz e o robô e tente de novo.','var(--danger)',[{t:'Fechar'}]); } },1000); }
 /* ===== Botão "Atualizar base completa" (Base de Dados): o robô baixa do Matriz os relatórios da base e os do Kanban (uns 11 minutos);
    no fim o painel lê a pasta, junta por mês e publica; se a leitura der aviso, pergunta antes. Usa a pasta já configurada na Base. */
+// o robô da base completa é só do Guilherme; os outros usuários têm apenas o "Atualizar Kanban"
+function baseRbDono(){ return !SNAP_MODE&&currentUserKey==='guilherme'; }
 async function baseRbIniciar(){
+  if(!baseRbDono()) return;
   if(KB_RB.rodando){ toast('O robô já está rodando.'); return; }
   KB_RB.base=true; var no=function(h){ kbRbCaixa(h,'var(--danger)',[{t:'Fechar'}]); };
   if(!/Windows/i.test(navigator.userAgent)||!window.showDirectoryPicker) return no('O robô só roda em computador com Windows e o Matriz instalado, pelo <b>Chrome</b> ou Edge.');
